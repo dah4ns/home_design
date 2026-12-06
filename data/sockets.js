@@ -17,6 +17,7 @@
             "name": "Gniazdo ze stykiem ochronnym",
             "shortCode": "G",
             "color": "#ef4444",
+            "labelColor": "#fecaca",
             "defaultHeightMm": 300,
             "snapToWall": true,
             "standard": "PN-EN 60617 / ProfiCAD 528"
@@ -25,7 +26,8 @@
             "type": "socket_pe_shutter",
             "name": "Gniazdo z klapką (IP44 ze stykiem ochronnym i zaślepką)",
             "shortCode": "GZ",
-            "color": "#0ea5e9",
+            "color": "#38bdf8",
+            "labelColor": "#7dd3fc",
             "defaultHeightMm": 300,
             "snapToWall": true,
             "standard": "PN-EN 60617 / ProfiCAD 1589 (IP44 Covered)"
@@ -35,9 +37,30 @@
             "name": "Gniazdo podłogowe",
             "shortCode": "GP",
             "color": "#f59e0b",
+            "labelColor": "#fde68a",
             "defaultHeightMm": 0,
             "snapToWall": false,
             "standard": "PN-EN 60617 Floor Box"
+        },
+        "socket_tv": {
+            "type": "socket_tv",
+            "name": "Gniazdo antenowe TV / RTV-SAT",
+            "shortCode": "TV",
+            "color": "#a855f7",
+            "labelColor": "#d8b4fe",
+            "defaultHeightMm": 300,
+            "snapToWall": true,
+            "standard": "PN-EN 60617-11-13-09 / TV (RTV-SAT Coaxial)"
+        },
+        "socket_sc": {
+            "type": "socket_sc",
+            "name": "Gniazdo światłowodowe SC (FTTH)",
+            "shortCode": "SC",
+            "color": "#10b981",
+            "labelColor": "#6ee7b7",
+            "defaultHeightMm": 300,
+            "snapToWall": true,
+            "standard": "PN-EN 60617 / FTTH Optical SC/APC"
         }
     };
 

@@ -2743,7 +2743,7 @@
 
           var lineTarget = effectiveFront
             ? ((isMetallic || role === 'handle_bar') ? bFurnLinesFrontMetal : bFurnLinesFrontWood)
-            : ((isMetallic || isReflectiveGlass)
+            : ((isMetallic || isReflectiveGlass || role.indexOf('socket_') === 0)
                 ? bFurnLinesSkeletonMetal
                 : ((role === 'countertop_slab' || isUpholstery) ? bFurnLinesSkeletonStone : bFurnLinesSkeletonWood));
 

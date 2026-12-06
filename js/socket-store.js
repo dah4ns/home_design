@@ -28,6 +28,7 @@
             name: 'Gniazdo ze stykiem ochronnym',
             shortCode: 'G',
             color: '#ef4444',
+            labelColor: '#fecaca',
             defaultHeightMm: 300,
             snapToWall: true,
             standard: 'PN-EN 60617 / ProfiCAD 528'
@@ -36,7 +37,8 @@
             type: 'socket_pe_shutter',
             name: 'Gniazdo z klapką (IP44 ze stykiem ochronnym i zaślepką)',
             shortCode: 'GZ',
-            color: '#0ea5e9',
+            color: '#38bdf8',
+            labelColor: '#7dd3fc',
             defaultHeightMm: 300,
             snapToWall: true,
             standard: 'PN-EN 60617 / ProfiCAD 1589 (IP44 Covered)'
@@ -46,9 +48,30 @@
             name: 'Gniazdo podłogowe',
             shortCode: 'GP',
             color: '#f59e0b',
+            labelColor: '#fde68a',
             defaultHeightMm: 0,
             snapToWall: false,
             standard: 'PN-EN 60617 Floor Box'
+        },
+        socket_tv: {
+            type: 'socket_tv',
+            name: 'Gniazdo antenowe TV / RTV-SAT',
+            shortCode: 'TV',
+            color: '#a855f7',
+            labelColor: '#d8b4fe',
+            defaultHeightMm: 300,
+            snapToWall: true,
+            standard: 'PN-EN 60617-11-13-09 / TV (RTV-SAT Coaxial)'
+        },
+        socket_sc: {
+            type: 'socket_sc',
+            name: 'Gniazdo światłowodowe SC (FTTH)',
+            shortCode: 'SC',
+            color: '#10b981',
+            labelColor: '#6ee7b7',
+            defaultHeightMm: 300,
+            snapToWall: true,
+            standard: 'PN-EN 60617 / FTTH Optical SC/APC'
         }
     };
 
@@ -67,11 +90,15 @@
             copy.type = 'socket_pe_shutter';
         } else if (copy.type === 'floor_box') {
             copy.type = 'socket_floor';
+        } else if (copy.type === 'tv' || copy.type === 'TV' || copy.type === 'rtv') {
+            copy.type = 'socket_tv';
+        } else if (copy.type === 'sc' || copy.type === 'SC' || copy.type === 'Sc' || copy.type === 'fiber' || copy.type === 'ftth') {
+            copy.type = 'socket_sc';
         }
 
         if (typeof copy.id !== 'string' || !copy.id) return null;
         if (copy.floor !== 'ground' && copy.floor !== 'first') return null;
-        if (!DEFAULT_CATALOG[copy.type]) return null;
+        if (!Object.prototype.hasOwnProperty.call(DEFAULT_CATALOG, copy.type)) return null;
 
         copy.x = Number(copy.x);
         copy.z = Number(copy.z);
@@ -361,6 +388,251 @@
             const uCenter = (g - (totalGangs - 1) / 2) * pitchMm;
             const gangSpec = gangs[g];
             const isShutter = (gangSpec.type === 'socket_pe_shutter');
+
+            // -----------------------------------------------------------------
+            // 2-TV. TV / RTV-SAT COAXIAL WALL SOCKET (56×56 mm Plate + Dual IEC/F Coaxial Connectors)
+            // -----------------------------------------------------------------
+            if (gangSpec.type === 'socket_tv') {
+                // Flat 56x56 mm white square modular faceplate
+                skeletonParts3D.push(
+                    buildLocalBoxPart(
+                        `${bundleId}_GANG_${g + 1}_TV_PLATE`,
+                        `Gang #${g + 1} TV / RTV-SAT Square Faceplate (56×56 mm)`,
+                        'socket_insert',
+                        [0.975, 0.98, 0.99],
+                        pt3D,
+                        uCenter - insertHalf, uCenter + insertHalf,
+                        -insertHalf, insertHalf,
+                        dFrameFront, dInsertFront,
+                        U, V, N
+                    )
+                );
+
+                // Central horizontal coaxial escutcheon trim
+                skeletonParts3D.push(
+                    buildLocalBoxPart(
+                        `${bundleId}_GANG_${g + 1}_TV_BEZEL`,
+                        `Gang #${g + 1} Coaxial Connector Trim Plate (42×19 mm)`,
+                        'socket_tv_bezel',
+                        [0.89, 0.91, 0.94],
+                        pt3D,
+                        uCenter - 21, uCenter + 21,
+                        -9.5, 9.5,
+                        dInsertFront, dInsertFront + 0.7,
+                        U, V, N
+                    )
+                );
+
+                // Top violet TV badge strip (matches 2D floor plan TV color coding)
+                const tvAccent = buildLocalBoxPart(
+                    `${bundleId}_GANG_${g + 1}_TV_BADGE`,
+                    `Gang #${g + 1} TV Identification Accent Bar (24×4 mm)`,
+                    'socket_tv_accent',
+                    [0.60, 0.32, 0.88],
+                    pt3D,
+                    uCenter - 12, uCenter + 12,
+                    15.5, 19.5,
+                    dInsertFront, dInsertFront + 0.9,
+                    U, V, N
+                );
+                tvAccent.wireColorRgba = [0.42, 0.18, 0.68, 0.95];
+                skeletonParts3D.push(tvAccent);
+
+                // Dual cylindrical metallic coaxial barrels (Left: TV IEC, Right: R/SAT F-connector)
+                const coaxBarrelFaces = [];
+                const coaxBarrelWire = [];
+                const coaxBarrelPts = [];
+                const coaxInnerFaces = [];
+                const coaxInnerPts = [];
+                const coaxPinFaces = [];
+                const coaxPinPts = [];
+                const coaxSegs = 12;
+                const outerR = 4.8;
+                const innerR = 3.1;
+                const pinR = 1.0;
+
+                [-10.5, 10.5].forEach(du => {
+                    const baseLoop = [];
+                    const tipLoop = [];
+                    const innerLoop = [];
+                    const pinBaseLoop = [];
+                    const pinTipLoop = [];
+                    for (let cs = 0; cs < coaxSegs; cs++) {
+                        const ang = (cs / coaxSegs) * Math.PI * 2;
+                        const cosA = Math.cos(ang);
+                        const sinA = Math.sin(ang);
+                        baseLoop.push(pt3D(uCenter + du + cosA * outerR, sinA * outerR, dInsertFront + 0.4));
+                        tipLoop.push(pt3D(uCenter + du + cosA * outerR, sinA * outerR, dInsertFront + 8.4));
+                        innerLoop.push(pt3D(uCenter + du + cosA * innerR, sinA * innerR, dInsertFront + 8.55));
+                        pinBaseLoop.push(pt3D(uCenter + du + cosA * pinR, sinA * pinR, dInsertFront + 8.45));
+                        pinTipLoop.push(pt3D(uCenter + du + cosA * pinR, sinA * pinR, dInsertFront + 9.4));
+                    }
+                    for (let cs = 0; cs < coaxSegs; cs++) {
+                        const nextCs = (cs + 1) % coaxSegs;
+                        const angMid = ((cs + 0.5) / coaxSegs) * Math.PI * 2;
+                        const outNorm = [
+                            round1(Math.cos(angMid) * U[0] + Math.sin(angMid) * V[0]),
+                            round1(Math.cos(angMid) * U[1] + Math.sin(angMid) * V[1]),
+                            round1(Math.cos(angMid) * U[2] + Math.sin(angMid) * V[2])
+                        ];
+                        coaxBarrelFaces.push({
+                            loop3D: [baseLoop[cs], baseLoop[nextCs], tipLoop[nextCs], tipLoop[cs]],
+                            normal: outNorm,
+                            noWireframe: true
+                        });
+                        coaxPinFaces.push({
+                            loop3D: [pinBaseLoop[cs], pinBaseLoop[nextCs], pinTipLoop[nextCs], pinTipLoop[cs]],
+                            normal: outNorm,
+                            noWireframe: true
+                        });
+                    }
+                    coaxBarrelFaces.push({ loop3D: tipLoop, normal: N, noWireframe: true });
+                    coaxBarrelWire.push(tipLoop.concat([tipLoop[0]]));
+                    coaxBarrelPts.push(...baseLoop, ...tipLoop);
+
+                    coaxInnerFaces.push({ loop3D: innerLoop, normal: N, noWireframe: true });
+                    coaxInnerPts.push(...innerLoop);
+
+                    coaxPinFaces.push({ loop3D: pinTipLoop, normal: N, noWireframe: true });
+                    coaxPinPts.push(...pinBaseLoop, ...pinTipLoop);
+                });
+
+                skeletonParts3D.push({
+                    id: `${bundleId}_GANG_${g + 1}_TV_COAX_BARRELS`,
+                    name: `Gang #${g + 1} Dual Coaxial Connectors (TV IEC + SAT/R Ø9.6 mm)`,
+                    role: 'sink_faucet',
+                    colorRgb: [0.78, 0.80, 0.84],
+                    x0: round1(Math.min(...coaxBarrelPts.map(p => p[0]))),
+                    x1: round1(Math.max(...coaxBarrelPts.map(p => p[0]))),
+                    y0: round1(Math.min(...coaxBarrelPts.map(p => p[1]))),
+                    y1: round1(Math.max(...coaxBarrelPts.map(p => p[1]))),
+                    z0: round1(Math.min(...coaxBarrelPts.map(p => p[2]))),
+                    z1: round1(Math.max(...coaxBarrelPts.map(p => p[2]))),
+                    faces3D: coaxBarrelFaces,
+                    wireframeLines3D: coaxBarrelWire
+                });
+
+                skeletonParts3D.push({
+                    id: `${bundleId}_GANG_${g + 1}_TV_COAX_DIELECTRIC`,
+                    name: `Gang #${g + 1} Coaxial Inner Dielectric Recesses (2× Ø6.2 mm)`,
+                    role: 'handle_bar',
+                    colorRgb: [0.13, 0.15, 0.19],
+                    x0: round1(Math.min(...coaxInnerPts.map(p => p[0]))),
+                    x1: round1(Math.max(...coaxInnerPts.map(p => p[0]))),
+                    y0: round1(Math.min(...coaxInnerPts.map(p => p[1]))),
+                    y1: round1(Math.max(...coaxInnerPts.map(p => p[1]))),
+                    z0: round1(Math.min(...coaxInnerPts.map(p => p[2]))),
+                    z1: round1(Math.max(...coaxInnerPts.map(p => p[2]))),
+                    faces3D: coaxInnerFaces,
+                    wireframeLines3D: []
+                });
+
+                skeletonParts3D.push({
+                    id: `${bundleId}_GANG_${g + 1}_TV_COAX_PINS`,
+                    name: `Gang #${g + 1} Coaxial Brass Center Conductors (2× Ø2.0 mm)`,
+                    role: 'sink_faucet',
+                    colorRgb: [0.84, 0.68, 0.32],
+                    x0: round1(Math.min(...coaxPinPts.map(p => p[0]))),
+                    x1: round1(Math.max(...coaxPinPts.map(p => p[0]))),
+                    y0: round1(Math.min(...coaxPinPts.map(p => p[1]))),
+                    y1: round1(Math.max(...coaxPinPts.map(p => p[1]))),
+                    z0: round1(Math.min(...coaxPinPts.map(p => p[2]))),
+                    z1: round1(Math.max(...coaxPinPts.map(p => p[2]))),
+                    faces3D: coaxPinFaces,
+                    wireframeLines3D: []
+                });
+
+                continue;
+            }
+
+            // -----------------------------------------------------------------
+            // 2-SC. FTTH FIBER OPTIC SC/APC WALL SOCKET (56×56 mm Plate + Green SC/APC Adapter)
+            // -----------------------------------------------------------------
+            if (gangSpec.type === 'socket_sc') {
+                // Flat 56x56 mm white square modular faceplate
+                skeletonParts3D.push(
+                    buildLocalBoxPart(
+                        `${bundleId}_GANG_${g + 1}_SC_PLATE`,
+                        `Gang #${g + 1} FTTH Fiber Optic SC Faceplate (56×56 mm)`,
+                        'socket_insert',
+                        [0.975, 0.98, 0.99],
+                        pt3D,
+                        uCenter - insertHalf, uCenter + insertHalf,
+                        -insertHalf, insertHalf,
+                        dFrameFront, dInsertFront,
+                        U, V, N
+                    )
+                );
+
+                // Recessed keystone adapter housing surround
+                skeletonParts3D.push(
+                    buildLocalBoxPart(
+                        `${bundleId}_GANG_${g + 1}_SC_BEZEL`,
+                        `Gang #${g + 1} Optical Keystone Module Surround (27×29 mm)`,
+                        'socket_sc_bezel',
+                        [0.87, 0.90, 0.92],
+                        pt3D,
+                        uCenter - 13.5, uCenter + 13.5,
+                        -14.5, 14.5,
+                        dInsertFront, dInsertFront + 1.6,
+                        U, V, N
+                    )
+                );
+
+                // Iconic emerald-green SC/APC optical adapter housing + top keying slot outline
+                const scKeyNotchWire = [
+                    pt3D(uCenter - 2.2, 9.5, dInsertFront + 5.9),
+                    pt3D(uCenter - 2.2, 5.5, dInsertFront + 5.9),
+                    pt3D(uCenter + 2.2, 5.5, dInsertFront + 5.9),
+                    pt3D(uCenter + 2.2, 9.5, dInsertFront + 5.9)
+                ];
+                const scPort = buildLocalBoxPart(
+                    `${bundleId}_GANG_${g + 1}_SC_ADAPTER`,
+                    `Gang #${g + 1} Green SC/APC Optical Fiber Adapter (17×19×4.6 mm)`,
+                    'socket_sc_port',
+                    [0.06, 0.62, 0.42],
+                    pt3D,
+                    uCenter - 8.5, uCenter + 8.5,
+                    -9.5, 9.5,
+                    dInsertFront + 1.2, dInsertFront + 5.8,
+                    U, V, N,
+                    [scKeyNotchWire]
+                );
+                scPort.wireColorRgba = [0.04, 0.38, 0.26, 0.96];
+                skeletonParts3D.push(scPort);
+
+                // Dark internal optical dust shutter / SC receptacle slot
+                skeletonParts3D.push(
+                    buildLocalBoxPart(
+                        `${bundleId}_GANG_${g + 1}_SC_SHUTTER`,
+                        `Gang #${g + 1} SC Optical Dust Shutter & Ferrule Port (9.6×8.4 mm)`,
+                        'handle_bar',
+                        [0.10, 0.14, 0.13],
+                        pt3D,
+                        uCenter - 4.8, uCenter + 4.8,
+                        -4.2, 4.2,
+                        dInsertFront + 5.7, dInsertFront + 6.3,
+                        U, V, N
+                    )
+                );
+
+                // Central white zirconia ceramic alignment sleeve core
+                skeletonParts3D.push(
+                    buildLocalBoxPart(
+                        `${bundleId}_GANG_${g + 1}_SC_FERRULE`,
+                        `Gang #${g + 1} Ceramic Optical Alignment Sleeve (2.8×2.8 mm)`,
+                        'socket_insert',
+                        [0.93, 0.95, 0.96],
+                        pt3D,
+                        uCenter - 1.4, uCenter + 1.4,
+                        -1.4, 1.4,
+                        dInsertFront + 6.3, dInsertFront + 6.65,
+                        U, V, N
+                    )
+                );
+
+                continue;
+            }
 
             // 2A. 56x56 mm Square Insert Plate Rim around the Ø 42 mm Circular Well
             // Divided into 4 corner/edge sectors between the 56x56 square perimeter and the Ø42 circle
@@ -702,14 +974,21 @@
         const labelsList = cluster.map(s => s.label || s.id).filter(Boolean);
         const labelSummary = labelsList.join(' + ');
         const catDef = DEFAULT_CATALOG[primary.type] || DEFAULT_CATALOG.socket_pe;
+        const uniqueTypes = Array.from(new Set(gangs.map(g => g.type)));
+        const isMixedFrame = uniqueTypes.length > 1;
         const hasAnyShutter = gangs.some(g => g.type === 'socket_pe_shutter');
+        const hasAnyTv = gangs.some(g => g.type === 'socket_tv');
+        const hasAnySc = gangs.some(g => g.type === 'socket_sc');
+        const compiledDepthMm = hasAnyShutter ? 21 : (hasAnyTv ? 20 : (hasAnySc ? 17 : 12));
 
         return {
             id: bundleId,
             socketId: primary.id,
             memberIds: cluster.map(s => s.id),
             name: totalGangs > 1
-                ? `${totalGangs}× ${catDef.name} (${labelSummary}) — ${totalGangs}-Gang Frame`
+                ? (isMixedFrame
+                    ? `${totalGangs}-Gang Mixed Frame (${labelSummary})`
+                    : `${totalGangs}× ${catDef.name} (${labelSummary}) — ${totalGangs}-Gang Frame`)
                 : `${catDef.name} (${labelSummary})`,
             shortName: totalGangs > 1
                 ? `⚡ ${totalGangs}× Socket Frame (${labelSummary})`
@@ -728,7 +1007,7 @@
             mountHeightMm: heightMm,
             centerHeightMm: heightMm,
             widthMm: frameW,
-            depthMm: hasAnyShutter ? 21 : 12,
+            depthMm: compiledDepthMm,
             plinthHeightMm: 0,
             bodyHeightMm: frameH,
             carcassDepthMm: 12,
@@ -769,7 +1048,7 @@
 
     const SocketStore = {
         /**
-         * Return a copy of the socket type catalog (`socket_pe`, `socket_pe_shutter`, `socket_floor`)
+         * Return a copy of the socket type catalog (`socket_pe`, `socket_pe_shutter`, `socket_floor`, `socket_tv`, `socket_sc`)
          * @returns {object}
          */
         getCatalog: function () {
@@ -816,7 +1095,7 @@
          * @returns {object} created socket
          */
         add: function (props) {
-            const typeKey = (props && DEFAULT_CATALOG[props.type]) ? props.type : 'socket_pe';
+            const typeKey = (props && Object.prototype.hasOwnProperty.call(DEFAULT_CATALOG, props.type)) ? props.type : 'socket_pe';
             const def = DEFAULT_CATALOG[typeKey];
             const seq = _nextSequenceNumber();
             const id = (props && props.id) ? String(props.id) : ('obj_' + seq + '_' + (Date.now() % 100000));
@@ -914,6 +1193,30 @@
                         count: 1,
                         snappedToWall: true,
                         label: 'G2 (Living Room)'
+                    },
+                    {
+                        id: 'SAMPLE_TV_LIVING',
+                        floor: 'ground',
+                        type: 'socket_tv',
+                        x: 6315,
+                        z: 7850,
+                        heightMm: 300,
+                        rotation: 90,
+                        count: 1,
+                        snappedToWall: true,
+                        label: 'TV-1 (RTV-SAT)'
+                    },
+                    {
+                        id: 'SAMPLE_SC_LIVING',
+                        floor: 'ground',
+                        type: 'socket_sc',
+                        x: 6315,
+                        z: 7921,
+                        heightMm: 300,
+                        rotation: 90,
+                        count: 1,
+                        snappedToWall: true,
+                        label: 'SC-1 (FTTH Fiber)'
                     }
                 ];
             }

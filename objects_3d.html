@@ -2237,7 +2237,7 @@
                                         ? [0.42, 0.33, 0.27, 0.90]
                                         : (part.role === 'worktop'
                                             ? [0.68, 0.60, 0.48, 0.94]
-                                            : ((isMetallicPart || part.role === 'socket_frame' || part.role === 'socket_insert' || part.role === 'socket_shutter')
+                                            : ((isMetallicPart || (part.role && part.role.indexOf('socket_') === 0))
                                                 ? [0.34, 0.39, 0.45, 0.94]
                                                 : [0.56, 0.42, 0.28, 0.92]))));
                             const partAlpha = isBacksplashGlass ? 0.912 : (isMetallicPart ? 0.985 : 0.98);

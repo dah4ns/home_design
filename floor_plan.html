@@ -677,6 +677,25 @@
                         </svg>
                         <span><strong>GP</strong> • Floor Box Socket</span>
                     </button>
+                    <button class="ctrl-btn tool-btn" id="tool-socket_tv" onclick="setActiveTool('socket_tv')">
+                        <svg width="18" height="18" viewBox="-260 -520 520 560" style="flex-shrink:0;">
+                            <line x1="0" y1="0" x2="0" y2="-170" stroke="#a855f7" stroke-width="44" stroke-linecap="butt"/>
+                            <path d="M -190 -360 A 190 190 0 0 0 190 -360" fill="rgba(168, 85, 247, 0.22)" stroke="#a855f7" stroke-width="44" stroke-linecap="butt"/>
+                            <line x1="0" y1="-170" x2="0" y2="-350" stroke="#a855f7" stroke-width="40" stroke-linecap="round"/>
+                            <path d="M -135 -475 L 0 -335 L 135 -475" fill="none" stroke="#a855f7" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <span><strong>TV</strong> • TV / Antenna Socket (RTV-SAT)</span>
+                    </button>
+                    <button class="ctrl-btn tool-btn" id="tool-socket_sc" onclick="setActiveTool('socket_sc')">
+                        <svg width="18" height="18" viewBox="-260 -500 520 540" style="flex-shrink:0;">
+                            <line x1="0" y1="0" x2="0" y2="-145" stroke="#10b981" stroke-width="44" stroke-linecap="butt"/>
+                            <rect x="-185" y="-455" width="370" height="310" rx="28" fill="rgba(16, 185, 129, 0.24)" stroke="#10b981" stroke-width="42"/>
+                            <rect x="-90" y="-375" width="180" height="150" fill="none" stroke="#10b981" stroke-width="34"/>
+                            <line x1="0" y1="-455" x2="0" y2="-380" stroke="#10b981" stroke-width="36" stroke-linecap="butt"/>
+                            <circle cx="0" cy="-300" r="34" fill="#10b981"/>
+                        </svg>
+                        <span><strong>SC</strong> • Fiber Optic Socket (SC/APC)</span>
+                    </button>
                 </div>
 
                 <!-- Step 3: Default Center Mounting Height Preset + Optional Multi-Place Toggle -->
@@ -695,7 +714,7 @@
                 </label>
 
                 <div class="hint-box" style="margin-top: 6px;">
-                    <strong>Tip:</strong> Choose <strong>1×..4×</strong> and click a socket type (<strong>G / GZ / GP</strong>), then click once on a wall to place it — the tool automatically switches back to <em>Select / Drag</em> mode so you can move or adjust it right away.
+                    <strong>Tip:</strong> Choose <strong>1×..4×</strong> and click a socket type (<strong>G / GZ / GP / TV / SC</strong>), then click once on a wall to place it — the tool automatically switches back to <em>Select / Drag</em> mode so you can move or adjust it right away.
                 </div>
             </div>
         </aside>
@@ -776,6 +795,16 @@
                             Individual Socket in Bundle (Click to Inspect / Measure):
                         </div>
                         <div id="obj-gang-buttons" class="btn-grid" style="grid-template-columns: repeat(4, 1fr);"></div>
+                    </div>
+                    <div class="form-row">
+                        <label for="obj-type-input">Socket Type</label>
+                        <select class="form-input" id="obj-type-input" onchange="onSelectedObjectFieldChange()">
+                            <option value="socket_pe">G • Standard Wall Socket (PE)</option>
+                            <option value="socket_pe_shutter">GZ • Socket with Cover (IP44 Flap)</option>
+                            <option value="socket_floor">GP • Floor Box Socket</option>
+                            <option value="socket_tv">TV • TV / Antenna Socket (RTV-SAT)</option>
+                            <option value="socket_sc">SC • Fiber Optic Socket (SC/APC)</option>
+                        </select>
                     </div>
                     <div class="btn-grid">
                         <div class="form-row">
@@ -1462,6 +1491,7 @@
                     name: 'Gniazdo ze stykiem ochronnym',
                     shortCode: 'G',
                     color: '#ef4444',
+                    labelColor: '#fecaca',
                     defaultHeightMm: 300,
                     snapToWall: true
                 },
@@ -1469,7 +1499,8 @@
                     type: 'socket_pe_shutter',
                     name: 'Gniazdo z klapką (IP44 ze stykiem ochronnym i zaślepką)',
                     shortCode: 'GZ',
-                    color: '#0ea5e9',
+                    color: '#38bdf8',
+                    labelColor: '#7dd3fc',
                     defaultHeightMm: 300,
                     snapToWall: true
                 },
@@ -1478,8 +1509,27 @@
                     name: 'Gniazdo podłogowe',
                     shortCode: 'GP',
                     color: '#f59e0b',
+                    labelColor: '#fde68a',
                     defaultHeightMm: 0,
                     snapToWall: false
+                },
+                socket_tv: {
+                    type: 'socket_tv',
+                    name: 'Gniazdo antenowe TV / RTV-SAT',
+                    shortCode: 'TV',
+                    color: '#a855f7',
+                    labelColor: '#d8b4fe',
+                    defaultHeightMm: 300,
+                    snapToWall: true
+                },
+                socket_sc: {
+                    type: 'socket_sc',
+                    name: 'Gniazdo światłowodowe SC (FTTH)',
+                    shortCode: 'SC',
+                    color: '#10b981',
+                    labelColor: '#6ee7b7',
+                    defaultHeightMm: 300,
+                    snapToWall: true
                 }
             };
 
@@ -2973,6 +3023,63 @@
             for (let i = 0; i < cnt; i++) {
                 const xc = (i - (cnt - 1) / 2) * unitPitch;
 
+                // TV / RTV-SAT Coaxial Socket (PN-EN 60617-11-13-09 telecom bowl + antenna V-dipole, no PE bar)
+                if (type === 'socket_tv') {
+                    const yNeck = -25;
+                    const yArcTop = -52;
+                    symG.appendChild(svgEl('line', {
+                        x1: xc, y1: yBase, x2: xc, y2: yNeck,
+                        stroke: strokeColor, 'stroke-width': sw, 'stroke-linecap': 'butt'
+                    }));
+                    symG.appendChild(svgEl('path', {
+                        d: `M ${xc - r} ${yArcTop} A ${r} ${r} 0 0 0 ${xc + r} ${yArcTop}`,
+                        fill: 'rgba(168, 85, 247, 0.20)',
+                        stroke: strokeColor,
+                        'stroke-width': sw,
+                        'stroke-linecap': 'butt'
+                    }));
+                    symG.appendChild(svgEl('line', {
+                        x1: xc, y1: yNeck, x2: xc, y2: -50,
+                        stroke: strokeColor, 'stroke-width': Math.max(6, sw - 1), 'stroke-linecap': 'round'
+                    }));
+                    symG.appendChild(svgEl('path', {
+                        d: `M ${xc - 19} -69 L ${xc} -49 L ${xc + 19} -69`,
+                        fill: 'none',
+                        stroke: strokeColor,
+                        'stroke-width': Math.max(6, sw - 1),
+                        'stroke-linecap': 'round',
+                        'stroke-linejoin': 'round'
+                    }));
+                    continue;
+                }
+
+                // FTTH Fiber Optic SC/APC Socket (wall stem + square SC connector bezel + inner ferrule + keying notch)
+                if (type === 'socket_sc') {
+                    symG.appendChild(svgEl('line', {
+                        x1: xc, y1: yBase, x2: xc, y2: -22,
+                        stroke: strokeColor, 'stroke-width': sw, 'stroke-linecap': 'butt'
+                    }));
+                    symG.appendChild(svgEl('rect', {
+                        x: xc - 26, y: -68, width: 52, height: 46, rx: 4,
+                        fill: 'rgba(16, 185, 129, 0.22)',
+                        stroke: strokeColor, 'stroke-width': sw
+                    }));
+                    symG.appendChild(svgEl('rect', {
+                        x: xc - 13, y: -56, width: 26, height: 22,
+                        fill: 'none',
+                        stroke: strokeColor, 'stroke-width': Math.max(5, sw - 2)
+                    }));
+                    symG.appendChild(svgEl('line', {
+                        x1: xc, y1: -68, x2: xc, y2: -57,
+                        stroke: strokeColor, 'stroke-width': Math.max(6, sw - 1), 'stroke-linecap': 'butt'
+                    }));
+                    symG.appendChild(svgEl('circle', {
+                        cx: xc, cy: -45, r: 5.5,
+                        fill: strokeColor
+                    }));
+                    continue;
+                }
+
                 // 1. Perpendicular stem from wall face (xc, 0) -> (xc, yBar)
                 symG.appendChild(svgEl('line', {
                     x1: xc, y1: yBase, x2: xc, y2: yBar,
@@ -3111,9 +3218,7 @@
                     }));
                 }
 
-                const baseColor = obj.type === 'socket_pe_shutter'
-                    ? '#38bdf8'
-                    : (obj.type === 'socket_floor' ? '#f59e0b' : (def.color || '#ef4444'));
+                const baseColor = def.color || '#ef4444';
                 const strokeColor = isSelected ? '#facc15' : baseColor;
                 const sw = 9;
                 drawSocketUnitsIntoGroup(symG, obj.type, cnt, strokeColor, sw);
@@ -3129,7 +3234,7 @@
 
                     const labelFill = isSelected
                         ? '#fde047'
-                        : (obj.type === 'socket_pe_shutter' ? '#7dd3fc' : (obj.type === 'socket_floor' ? '#fde68a' : '#fecaca'));
+                        : (def.labelColor || '#fecaca');
 
                     g.appendChild(svgEl('text', {
                         x: lx, y: ly,
@@ -3165,9 +3270,8 @@
                 const rawRot = gp.rotation !== undefined ? gp.rotation : (gp.rot || 0);
                 const svgRot = planState.westOnLeft ? rawRot : ((360 - rawRot) % 360);
                 const cnt = Math.max(1, Math.min(6, Math.round(Number(planState.placementCount) || 1)));
-                const ghostColor = planState.activeTool === 'socket_pe_shutter'
-                    ? '#38bdf8'
-                    : (planState.activeTool === 'socket_floor' ? '#f59e0b' : '#ef4444');
+                const ghostDef = OBJECT_CATALOG[planState.activeTool] || OBJECT_CATALOG.socket_pe;
+                const ghostColor = ghostDef.color || '#ef4444';
 
                 const ghostG = svgEl('g', {
                     transform: `translate(${gsx}, ${gsz})`,
@@ -5308,6 +5412,8 @@
                 ];
                 populateKvRows(kvListEl, rows);
 
+                const typeInputEl = document.getElementById('obj-type-input');
+                if (typeInputEl) typeInputEl.value = obj.type;
                 document.getElementById('obj-label-input').value = obj.label;
                 const countInputEl = document.getElementById('obj-count-input');
                 if (countInputEl) countInputEl.value = String(count);
@@ -5435,6 +5541,8 @@
             const obj = planState.placedObjects.find(o => o.id === planState.selectedItem.id);
             if (!obj) return;
 
+            const typeInputEl = document.getElementById('obj-type-input');
+            const nextType = typeInputEl ? typeInputEl.value : obj.type;
             const labelVal = document.getElementById('obj-label-input').value.trim();
             const countInputEl = document.getElementById('obj-count-input');
             const countVal = countInputEl ? parseInt(countInputEl.value, 10) : NaN;
@@ -5443,11 +5551,33 @@
             const hVal = parseInt(document.getElementById('obj-h-input').value, 10);
             const rVal = parseInt(document.getElementById('obj-rot-input').value, 10);
 
-            if (labelVal) obj.label = labelVal.slice(0, 40);
+            let typeChanged = false;
+            if (Object.prototype.hasOwnProperty.call(OBJECT_CATALOG, nextType) && nextType !== obj.type) {
+                const oldDef = OBJECT_CATALOG[obj.type] || OBJECT_CATALOG.socket_pe;
+                const newDef = OBJECT_CATALOG[nextType];
+                obj.type = nextType;
+                typeChanged = true;
+
+                // Auto-update auto-generated shortCode prefix (e.g. G-1 -> TV-1) when label wasn't customized
+                if (oldDef && newDef && obj.label === labelVal) {
+                    const autoPrefix = oldDef.shortCode + '-';
+                    if (obj.label.startsWith(autoPrefix)) {
+                        obj.label = (newDef.shortCode + '-' + obj.label.slice(autoPrefix.length)).slice(0, 40);
+                    }
+                }
+                if (nextType === 'socket_floor') {
+                    obj.heightMm = 0;
+                    obj.snappedToWall = false;
+                } else if (obj.heightMm === 0) {
+                    obj.heightMm = newDef.defaultHeightMm || 300;
+                }
+            }
+
+            if (labelVal && !typeChanged) obj.label = labelVal.slice(0, 40);
             if (!Number.isNaN(countVal)) obj.count = Math.max(1, Math.min(6, countVal));
             if (!Number.isNaN(xVal)) obj.x = xVal;
             if (!Number.isNaN(zVal)) obj.z = zVal;
-            if (!Number.isNaN(hVal)) obj.heightMm = hVal;
+            if (!Number.isNaN(hVal) && !typeChanged) obj.heightMm = hVal;
             if (!Number.isNaN(rVal)) {
                 const newRot = ((rVal % 360) + 360) % 360;
                 if (newRot !== obj.rotation) {
@@ -5780,10 +5910,15 @@
             } else if (planState.placementHeightMm === 0) {
                 setPlacementHeightMm(300);
             }
-            ['select', 'distance', 'socket_pe', 'socket_pe_shutter', 'socket_floor'].forEach(k => {
+            ['select', 'distance', ...Object.keys(OBJECT_CATALOG)].forEach(k => {
                 const b = document.getElementById('tool-' + k);
                 if (b) b.classList.toggle('active', k === toolKey);
             });
+            const snapBadge = document.getElementById('snap-badge');
+            if (snapBadge && Object.prototype.hasOwnProperty.call(OBJECT_CATALOG, toolKey)) {
+                const def = OBJECT_CATALOG[toolKey];
+                snapBadge.textContent = def.snapToWall ? 'Wall Snap' : 'Free / Grid';
+            }
             ['ground', 'first'].forEach(f => {
                 const vp = document.getElementById('viewport-' + f);
                 if (vp) vp.classList.toggle('placing-mode', toolKey !== 'select');
