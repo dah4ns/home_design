@@ -793,6 +793,7 @@
                 <a href="index.html" class="nav-btn">🏠 Dashboard</a>
                 <a href="materials.html" class="nav-btn" style="border-color: rgba(56,189,248,0.45); color: #7dd3fc;">🎨 Finishing Materials</a>
                 <a href="furniture_layout.html" class="nav-btn" style="border-color: rgba(16,185,129,0.45); color: #6ee7b7;">🛋️ 2D Furniture</a>
+                <a href="plumbing.html" class="nav-btn" style="border-color: rgba(249,115,22,0.55); color: #fb923c;">🟠 Sewage Pipes</a>
                 <a href="kitchen.html" class="nav-btn">🍳 Kitchen 2D</a>
                 <a href="floor_plan.html" class="nav-btn">📐 2D Floor Plan</a>
                 <a href="walkthrough_3d.html" class="nav-btn">🚶 3D Walkthrough</a>
@@ -926,6 +927,7 @@
                         <span>3. Quick Object &amp; Context Presets</span>
                     </div>
                     <div class="preset-grid">
+                        <button type="button" class="ctrl-btn" id="preset-sewage-pipes" style="grid-column: span 2; border-color: rgba(249,115,22,0.55); color: #fb923c;">🟠 Sewage Pipes (PVC-U) + 20 cm Concrete Slab</button>
                         <button type="button" class="ctrl-btn" id="preset-sockets-only" style="grid-column: span 2; border-color: rgba(56,189,248,0.55); color: #7dd3fc;">⚡ Electrical Sockets &amp; Multi-Gang Frames</button>
                         <button type="button" class="ctrl-btn" id="preset-sofa-living" style="grid-column: span 2; border-color: rgba(16,185,129,0.45); color: #6ee7b7;">🛋️ Living Room Corner Sofa (SOFA_LIVING_1)</button>
                         <button type="button" class="ctrl-btn" id="preset-cab-pantry" style="grid-column: span 2; border-color: rgba(245,158,11,0.55); color: #fcd34d;">🥫 Pantry Room (0.14 Spiżarnia — Full Designer Suite)</button>
@@ -1040,9 +1042,11 @@
     <script src="data/furniture.js"></script>
     <script src="data/room_furniture.js"></script>
     <script src="data/sockets.js"></script>
+    <script src="data/pipes.js"></script>
     <script src="js/persistence.js"></script>
     <script src="js/room-furniture-store.js"></script>
     <script src="js/socket-store.js"></script>
+    <script src="js/pipe-store.js"></script>
     <script src="js/material-store.js"></script>
     <script src="js/window-store.js"></script>
     <script src="js/coordinate-service.js"></script>
@@ -1130,7 +1134,10 @@
                 const socks = (typeof WallService.getSockets3D === 'function')
                     ? WallService.getSockets3D({ includeSampleIfEmpty: true })
                     : [];
-                return furn.concat(socks);
+                const pipes = (typeof WallService.getPipes3D === 'function')
+                    ? WallService.getPipes3D()
+                    : [];
+                return furn.concat(socks, pipes);
             }
 
             let allFurniture = getCombinedFurnitureAndSockets();
@@ -3010,12 +3017,16 @@
                 const oq = appState.objectSearchQuery.trim().toLowerCase();
                 const furnGroups = [
                     {
+                        title: '🟠 Sewage Pipes — Orange PVC-U / KG (data/pipes.js)',
+                        filter: fn => !!fn.isPipe
+                    },
+                    {
                         title: '⚡ Electrical Sockets & Multi-Gang Frames (data/sockets.js)',
                         filter: fn => !!fn.isSocketBundle
                     },
                     {
                         title: '🛋️ Living Room & Room Furniture (data/room_furniture.js)',
-                        filter: fn => !!fn.isRoomFurniture && !fn.isSocketBundle
+                        filter: fn => !!fn.isRoomFurniture && !fn.isSocketBundle && !fn.isPipe
                     },
                     {
                         title: 'Kitchen Island, Countertop, 5mm Glass Backsplash & 90cm Sink (KITCHEN_ISLAND, KITCHEN_COUNTERTOP, KITCHEN_SPLASHBACK_GLASS, KITCHEN_SINK_N2)',
@@ -3076,16 +3087,19 @@
                             renderScene();
                         });
 
-                        const iconPrefix = fn.isSocketBundle ? '⚡' : '🗄️';
+                        const iconPrefix = fn.isPipe ? '🟠' : (fn.isSocketBundle ? '⚡' : '🗄️');
                         const idSpan = createEl('span', 'wall-option-id', `${iconPrefix} ${fn.id}`);
                         const nameSpan = createEl('span', '', fn.shortName || fn.name);
-                        nameSpan.style.color = fn.isSocketBundle ? '#7dd3fc' : '#fde68a';
+                        nameSpan.style.color = fn.isPipe ? '#fb923c' : (fn.isSocketBundle ? '#7dd3fc' : '#fde68a');
                         nameSpan.style.fontSize = '11px';
                         nameSpan.style.overflow = 'hidden';
                         nameSpan.style.textOverflow = 'ellipsis';
                         nameSpan.style.whiteSpace = 'nowrap';
 
-                        const metaSpan = createEl('span', 'wall-option-meta', `${fn.widthMm}×${fn.depthMm}×${fn.heightMm}`);
+                        const metaText = fn.isPipe
+                            ? `${(fn.segments || []).length} seg • ${(fn.totalLengthMm / 1000).toFixed(2)} m`
+                            : `${fn.widthMm}×${fn.depthMm}×${fn.heightMm}`;
+                        const metaSpan = createEl('span', 'wall-option-meta', metaText);
 
                         row.appendChild(cb);
                         row.appendChild(idSpan);
@@ -3097,7 +3111,7 @@
 
                 selectedFurnIds.forEach(id => {
                     const fnObj = furnitureById[id];
-                    const iconPrefix = (fnObj && fnObj.isSocketBundle) ? '⚡' : '🗄️';
+                    const iconPrefix = (fnObj && fnObj.isPipe) ? '🟠' : ((fnObj && fnObj.isSocketBundle) ? '⚡' : '🗄️');
                     const chip = createEl('span', 'wall-chip amber', `${iconPrefix} ${id} ✕`);
                     chip.title = 'Click to remove from selection';
                     chip.addEventListener('click', () => {
@@ -3112,34 +3126,42 @@
                 allFurniture.forEach(fn => {
                     const isSelected = appState.selectedIds.has(fn.id);
                     const frontsOn = appState.furnitureFrontsById[fn.id] !== false;
-                    const iconPrefix = fn.isSocketBundle ? '⚡' : '🗄️';
+                    const iconPrefix = fn.isPipe ? '🟠' : (fn.isSocketBundle ? '⚡' : '🗄️');
 
                     const partCard = createEl('div', 'furniture-part-card');
                     const headerRow = createEl('div', 'furniture-part-header');
 
                     const leftInfo = createEl('span', 'wall-option-id', `${iconPrefix} ${fn.id}`);
-                    leftInfo.style.color = isSelected ? (fn.isSocketBundle ? '#7dd3fc' : '#fde68a') : '#94a3b8';
+                    leftInfo.style.color = isSelected ? (fn.isPipe ? '#fb923c' : (fn.isSocketBundle ? '#7dd3fc' : '#fde68a')) : '#94a3b8';
 
                     const btnGroup = createEl('div', '');
                     btnGroup.style.display = 'flex';
                     btnGroup.style.gap = '6px';
                     btnGroup.style.alignItems = 'center';
 
-                    const frontsBtn = createEl(
-                        'button',
-                        'fronts-pill-btn ' + (frontsOn ? 'on' : 'off'),
-                        frontsOn ? '🚪 Fronts: ON' : '🦴 Fronts: OFF'
-                    );
-                    frontsBtn.type = 'button';
-                    frontsBtn.title = 'Toggle fronts for this specific object';
-                    frontsBtn.addEventListener('click', () => {
-                        appState.furnitureFrontsById[fn.id] = !frontsOn;
-                        if (!appState.selectedIds.has(fn.id)) {
-                            appState.selectedIds.add(fn.id);
-                        }
-                        renderDropdownAndInspector();
-                        renderScene();
-                    });
+                    if (fn.isPipe) {
+                        const pipePill = createEl('span', 'tech-pill', `PVC-U • ${(fn.segments || []).length} segs`);
+                        pipePill.style.color = '#fdba74';
+                        pipePill.style.borderColor = 'rgba(249,115,22,0.45)';
+                        btnGroup.appendChild(pipePill);
+                    } else {
+                        const frontsBtn = createEl(
+                            'button',
+                            'fronts-pill-btn ' + (frontsOn ? 'on' : 'off'),
+                            frontsOn ? '🚪 Fronts: ON' : '🦴 Fronts: OFF'
+                        );
+                        frontsBtn.type = 'button';
+                        frontsBtn.title = 'Toggle fronts for this specific object';
+                        frontsBtn.addEventListener('click', () => {
+                            appState.furnitureFrontsById[fn.id] = !frontsOn;
+                            if (!appState.selectedIds.has(fn.id)) {
+                                appState.selectedIds.add(fn.id);
+                            }
+                            renderDropdownAndInspector();
+                            renderScene();
+                        });
+                        btnGroup.appendChild(frontsBtn);
+                    }
 
                     const focusBtn = createEl('button', 'ctrl-btn', '🎯');
                     focusBtn.type = 'button';
@@ -3152,15 +3174,17 @@
                     });
 
                     btnGroup.style.flexShrink = '0';
-                    btnGroup.appendChild(frontsBtn);
                     btnGroup.appendChild(focusBtn);
                     headerRow.appendChild(leftInfo);
                     headerRow.appendChild(btnGroup);
                     partCard.appendChild(headerRow);
 
                     const subRow = createEl('div', 'furniture-part-sub');
-                    subRow.appendChild(createEl('span', 'furniture-part-desc', `${fn.shortName || fn.name} (${fn.hostWallId})`));
-                    subRow.appendChild(createEl('span', 'furniture-part-counts', `${fn.skeletonParts3D.length} skel + ${fn.frontParts3D.length} fronts`));
+                    subRow.appendChild(createEl('span', 'furniture-part-desc', `${fn.shortName || fn.name} (${fn.isPipe ? fn.room : fn.hostWallId})`));
+                    const countsLabel = fn.isPipe
+                        ? `${(fn.segments || []).length} segs • ${(fn.penetrations || []).length} slab drops`
+                        : `${fn.skeletonParts3D.length} skel + ${fn.frontParts3D.length} fronts`;
+                    subRow.appendChild(createEl('span', 'furniture-part-counts', countsLabel));
                     partCard.appendChild(subRow);
 
                     perObjFrontsContainer.appendChild(partCard);
@@ -3239,30 +3263,39 @@
                     return;
                 }
 
-                // 1. Furniture / Cabinet / Socket Inspector Cards
+                // 1. Furniture / Cabinet / Socket / Sewage Pipe Inspector Cards
                 selectedFurn.forEach(fn => {
                     const frontsOn = appState.furnitureFrontsById[fn.id] !== false;
-                    const iconPrefix = fn.isSocketBundle ? '⚡' : '🗄️';
+                    const iconPrefix = fn.isPipe ? '🟠' : (fn.isSocketBundle ? '⚡' : '🗄️');
                     const card = createEl('div', 'inspector-wall-card');
-                    card.style.borderColor = fn.isSocketBundle ? 'rgba(56, 189, 248, 0.5)' : 'rgba(245, 158, 11, 0.45)';
+                    card.style.borderColor = fn.isPipe
+                        ? 'rgba(249, 115, 22, 0.55)'
+                        : (fn.isSocketBundle ? 'rgba(56, 189, 248, 0.5)' : 'rgba(245, 158, 11, 0.45)');
 
                     const header = createEl('div', 'inspector-wall-header');
                     const idTitle = createEl('span', 'inspector-wall-id', `${iconPrefix} ${fn.id}`);
-                    idTitle.style.color = fn.isSocketBundle ? '#7dd3fc' : '#fbbf24';
+                    idTitle.style.color = fn.isPipe ? '#fb923c' : (fn.isSocketBundle ? '#7dd3fc' : '#fbbf24');
                     header.appendChild(idTitle);
 
-                    const toggleFrontsBtn = createEl(
-                        'button',
-                        'fronts-pill-btn ' + (frontsOn ? 'on' : 'off'),
-                        frontsOn ? '🚪 Fronts: ON (Click to Remove)' : '🦴 Fronts: OFF (Click to Restore)'
-                    );
-                    toggleFrontsBtn.type = 'button';
-                    toggleFrontsBtn.addEventListener('click', () => {
-                        appState.furnitureFrontsById[fn.id] = !frontsOn;
-                        renderDropdownAndInspector();
-                        renderScene();
-                    });
-                    header.appendChild(toggleFrontsBtn);
+                    if (fn.isPipe) {
+                        const pipeBadge = createEl('span', 'tech-pill', `${(fn.segments || []).length} segs • ${((fn.totalLengthMm || 0) / 1000).toFixed(2)} m`);
+                        pipeBadge.style.color = '#fdba74';
+                        pipeBadge.style.borderColor = 'rgba(249,115,22,0.5)';
+                        header.appendChild(pipeBadge);
+                    } else {
+                        const toggleFrontsBtn = createEl(
+                            'button',
+                            'fronts-pill-btn ' + (frontsOn ? 'on' : 'off'),
+                            frontsOn ? '🚪 Fronts: ON (Click to Remove)' : '🦴 Fronts: OFF (Click to Restore)'
+                        );
+                        toggleFrontsBtn.type = 'button';
+                        toggleFrontsBtn.addEventListener('click', () => {
+                            appState.furnitureFrontsById[fn.id] = !frontsOn;
+                            renderDropdownAndInspector();
+                            renderScene();
+                        });
+                        header.appendChild(toggleFrontsBtn);
+                    }
                     card.appendChild(header);
 
                     card.appendChild(createEl('div', 'inspector-wall-name', fn.name));
@@ -3274,23 +3307,48 @@
                         card.appendChild(r);
                     };
 
-                    addKv('Room & Host Wall', `${fn.room} • ${fn.hostWallId} (n = [${fn.normal.join(', ')}])`);
-                    if (fn.isSocketBundle) {
-                        addKv('Multi-Gang Frame', `${fn.gangCount}-Gang Frame (${fn.widthMm} × ${fn.heightMm} × ${fn.depthMm} mm)`);
-                    } else {
-                        addKv('Dimensions (W×D×H)', `${fn.widthMm} × ${fn.depthMm} × ${fn.heightMm} mm (Plinth ${fn.plinthHeightMm} + Body ${fn.bodyHeightMm} mm)`);
-                    }
-                    addKv('3D Bounding Box', `X: ${fn.xMin}..${fn.xMax} | Y: ${fn.yMin}..${fn.yMax} | Z: ${fn.zBottom}..${fn.zTop} mm`);
-                    addKv('Part 1: Skeleton', `${fn.skeletonParts3D.length} B-Rep parts (${fn.carcassDepthMm} mm deep)`);
-                    addKv('Part 2: Fronts / Pins', `${fn.frontParts3D.length} B-Rep parts (${fn.frontThicknessMm} mm, ${frontsOn ? 'VISIBLE' : 'HIDDEN'})`);
+                    if (fn.isPipe) {
+                        const dnEntries = Object.keys(fn.lengthByDn || {})
+                            .sort((a, b) => Number(a) - Number(b))
+                            .map(dn => `Ø${dn}: ${(fn.lengthByDn[dn] / 1000).toFixed(2)} m`)
+                            .join(' • ');
+                        const penCount = (fn.penetrations || []).length;
+                        addKv('Room & Floor', `${fn.room || 'Unassigned'} • ${fn.floor || 'first'} floor`);
+                        addKv('Pipe Material', fn.materialLabel || 'PVC-U / KG Orange Sewage Pipe');
+                        addKv('Total Length & DNs', `${((fn.totalLengthMm || 0) / 1000).toFixed(2)} m${dnEntries ? ` (${dnEntries})` : ''}`);
+                        addKv('Joints & Slab Drops', `${fn.jointCount || 0} elbows/tees • ${penCount} concrete floor penetrations`);
+                        addKv('3D Bounding Box', `X: ${fn.xMin}..${fn.xMax} | Y: ${fn.yMin}..${fn.yMax} | Z: ${fn.zBottom}..${fn.zTop} mm`);
 
-                    const partsBreakdown = [
-                        `[SKELETON — ${fn.skeletonParts3D.length} parts]`,
-                        ...fn.skeletonParts3D.map(p => `  • ${p.name}: X=${p.x0}..${p.x1}, Y=${p.y0}..${p.y1}, Z=${p.z0}..${p.z1}`),
-                        `[FRONTS (${frontsOn ? 'VISIBLE' : 'REMOVED'}) — ${fn.frontParts3D.length} parts]`,
-                        ...fn.frontParts3D.map(p => `  • ${p.name}: X=${p.x0}..${p.x1}, Y=${p.y0}..${p.y1}, Z=${p.z0}..${p.z1}`)
-                    ].join('\n');
-                    card.appendChild(createEl('div', 'coord-block', partsBreakdown));
+                        const segBreakdown = [
+                            `[SEGMENTS — ${(fn.segments || []).length} PVC-U segments, ${fn.skeletonParts3D.length} 3D B-Rep parts]`,
+                            ...(fn.segments || []).map(s =>
+                                `  • ${s.id} (Ø${s.diameterMm}${s.isVertical ? ' VERT' : ` ${s.slopePct}%`}): [${s.p1.join(',')}] → [${s.p2.join(',')}] (${s.totalLenMm} mm) — ${s.layerBadge}`
+                            ),
+                            ...(penCount > 0 ? [
+                                `[CONCRETE SLAB PENETRATIONS (+2.96..+3.16 m)]`,
+                                ...fn.penetrations.map(p => `  • ${p.segmentId}: X=${p.x}, Y=${p.y} mm • Pipe Ø${p.diameterMm} (Core drill Ø${p.coreDrillMm} mm)`)
+                            ] : [])
+                        ].join('\n');
+                        card.appendChild(createEl('div', 'coord-block', segBreakdown));
+                    } else {
+                        addKv('Room & Host Wall', `${fn.room} • ${fn.hostWallId} (n = [${fn.normal.join(', ')}])`);
+                        if (fn.isSocketBundle) {
+                            addKv('Multi-Gang Frame', `${fn.gangCount}-Gang Frame (${fn.widthMm} × ${fn.heightMm} × ${fn.depthMm} mm)`);
+                        } else {
+                            addKv('Dimensions (W×D×H)', `${fn.widthMm} × ${fn.depthMm} × ${fn.heightMm} mm (Plinth ${fn.plinthHeightMm} + Body ${fn.bodyHeightMm} mm)`);
+                        }
+                        addKv('3D Bounding Box', `X: ${fn.xMin}..${fn.xMax} | Y: ${fn.yMin}..${fn.yMax} | Z: ${fn.zBottom}..${fn.zTop} mm`);
+                        addKv('Part 1: Skeleton', `${fn.skeletonParts3D.length} B-Rep parts (${fn.carcassDepthMm} mm deep)`);
+                        addKv('Part 2: Fronts / Pins', `${fn.frontParts3D.length} B-Rep parts (${fn.frontThicknessMm} mm, ${frontsOn ? 'VISIBLE' : 'HIDDEN'})`);
+
+                        const partsBreakdown = [
+                            `[SKELETON — ${fn.skeletonParts3D.length} parts]`,
+                            ...fn.skeletonParts3D.map(p => `  • ${p.name}: X=${p.x0}..${p.x1}, Y=${p.y0}..${p.y1}, Z=${p.z0}..${p.z1}`),
+                            `[FRONTS (${frontsOn ? 'VISIBLE' : 'REMOVED'}) — ${fn.frontParts3D.length} parts]`,
+                            ...fn.frontParts3D.map(p => `  • ${p.name}: X=${p.x0}..${p.x1}, Y=${p.y0}..${p.y1}, Z=${p.z0}..${p.z1}`)
+                        ].join('\n');
+                        card.appendChild(createEl('div', 'coord-block', partsBreakdown));
+                    }
 
                     inspectorContainer.appendChild(card);
                 });
@@ -3515,6 +3573,22 @@
             }
 
             // Menu 2 (Objects) Presets
+            const sewagePresetBtn = document.getElementById('preset-sewage-pipes');
+            if (sewagePresetBtn) {
+                sewagePresetBtn.addEventListener('click', () => {
+                    const pipeObjs = allFurniture.filter(fn => fn.isPipe);
+                    const pipeIds = pipeObjs.map(fn => fn.id);
+                    appState.selectedIds = new Set(pipeIds.concat(['FLOOR_UPPER_CONCRETE', 'UW_NORTH_MAIN', 'FW_1', 'FW_3', 'FW_5', 'FW_2a']));
+                    appState.yaw = 52 * Math.PI / 180;
+                    appState.pitch = 26 * Math.PI / 180;
+                    renderDropdownAndInspector();
+                    if (pipeObjs.length > 0) {
+                        focusSingleObject(pipeObjs[0]);
+                    } else {
+                        focusSelectedObjects();
+                    }
+                });
+            }
             const socketsPresetBtn = document.getElementById('preset-sockets-only');
             if (socketsPresetBtn) {
                 socketsPresetBtn.addEventListener('click', () => {
@@ -3532,7 +3606,7 @@
             const sofaBtn = document.getElementById('preset-sofa-living');
             if (sofaBtn) {
                 sofaBtn.addEventListener('click', () => {
-                    const roomIds = allFurniture.filter(fn => fn.isRoomFurniture && !fn.isSocketBundle).map(fn => fn.id);
+                    const roomIds = allFurniture.filter(fn => fn.isRoomFurniture && !fn.isSocketBundle && !fn.isPipe).map(fn => fn.id);
                     const idsToSelect = roomIds.length > 0 ? roomIds.concat(['FLOOR_LOWER', 'GW_14', 'EW_EAST']) : ['SOFA_LIVING_1', 'FLOOR_LOWER'];
                     appState.selectedIds = new Set(idsToSelect);
                     appState.yaw = 52 * Math.PI / 180;
@@ -3617,14 +3691,14 @@
                 });
             }
             document.getElementById('preset-cab-only').addEventListener('click', () => {
-                appState.selectedIds = new Set(allFurniture.map(fn => fn.id));
+                appState.selectedIds = new Set(allFurniture.filter(fn => !fn.isPipe).map(fn => fn.id));
                 appState.yaw = 132 * Math.PI / 180;
                 appState.pitch = 22 * Math.PI / 180;
                 renderDropdownAndInspector();
                 focusSelectedFurniture();
             });
             document.getElementById('preset-cab-kitchen').addEventListener('click', () => {
-                appState.selectedIds = new Set(allFurniture.map(fn => fn.id).concat(['EW_NORTH_RECESSED', 'GW_3', 'GW_13', 'FLOOR_LOWER']));
+                appState.selectedIds = new Set(allFurniture.filter(fn => !fn.isPipe).map(fn => fn.id).concat(['EW_NORTH_RECESSED', 'GW_3', 'GW_13', 'FLOOR_LOWER']));
                 appState.yaw = 132 * Math.PI / 180;
                 appState.pitch = 22 * Math.PI / 180;
                 renderDropdownAndInspector();
@@ -3825,6 +3899,9 @@
             }
             if (typeof SocketStore !== 'undefined' && typeof SocketStore.subscribe === 'function') {
                 SocketStore.subscribe(refreshFurnitureAndSocketsFromStores);
+            }
+            if (typeof PipeStore !== 'undefined' && typeof PipeStore.subscribe === 'function') {
+                PipeStore.subscribe(refreshFurnitureAndSocketsFromStores);
             }
             if (typeof MaterialStore !== 'undefined' && typeof MaterialStore.subscribe === 'function') {
                 MaterialStore.subscribe(refreshFurnitureAndSocketsFromStores);

@@ -3890,6 +3890,30 @@
             const list = this.getSockets3D(options);
             if (!id) return list[0] || null;
             return list.find(item => item.id === id || item.socketId === id || (Array.isArray(item.memberIds) && item.memberIds.includes(id))) || null;
+        },
+
+        getPipes3D: function () {
+            if (typeof PipeStore !== 'undefined' && typeof PipeStore.getAllCompiled3D === 'function') {
+                return PipeStore.getAllCompiled3D();
+            }
+            if (typeof globalThis !== 'undefined' && globalThis.PipeStore && typeof globalThis.PipeStore.getAllCompiled3D === 'function') {
+                return globalThis.PipeStore.getAllCompiled3D();
+            }
+            if (typeof require === 'function') {
+                try {
+                    const ps = require('./pipe-store.js');
+                    if (ps && typeof ps.getAllCompiled3D === 'function') {
+                        return ps.getAllCompiled3D();
+                    }
+                } catch (_e) { /* ignore */ }
+            }
+            return [];
+        },
+
+        getPipe3DById: function (id) {
+            const list = this.getPipes3D();
+            if (!id) return list[0] || null;
+            return list.find(item => item.id === id) || null;
         }
     };
 

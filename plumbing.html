@@ -1,0 +1,3691 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- TODO(security): Enforce strict Content-Security-Policy and X-Frame-Options headers at the web server level when deployed -->
+    <title>3D Sewage Pipe Planner (Kanalizacja PVC-U) — Synchronized 2D + 3D Cutaway</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-dark: #090d16;
+            --panel-bg: rgba(15, 23, 42, 0.94);
+            --card-bg: rgba(30, 41, 59, 0.70);
+            --panel-border: rgba(148, 163, 184, 0.20);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --pvc-orange: #ea580c;
+            --pvc-orange-bright: #fb923c;
+            --accent-blue: #38bdf8;
+            --accent-emerald: #10b981;
+            --accent-amber: #facc15;
+            --accent-rose: #f43f5e;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        /* Top Header */
+        .top-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding: 9px 16px;
+            background: rgba(15, 23, 42, 0.97);
+            border-bottom: 1px solid var(--panel-border);
+            z-index: 40;
+        }
+
+        .header-title-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .header-title-group h1 {
+            margin: 0;
+            font-size: 16.5px;
+            font-weight: 700;
+            letter-spacing: -0.01em;
+            color: #ffffff;
+        }
+
+        .tech-pill {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background: rgba(234, 88, 12, 0.18);
+            color: #fdba74;
+            border: 1px solid rgba(251, 146, 60, 0.42);
+            white-space: nowrap;
+        }
+
+        .tech-pill.blue {
+            background: rgba(56, 189, 248, 0.15);
+            color: #7dd3fc;
+            border-color: rgba(56, 189, 248, 0.35);
+        }
+
+        .view-mode-group {
+            display: inline-flex;
+            background: rgba(2, 6, 23, 0.72);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            border-radius: 8px;
+            padding: 2px;
+            gap: 2px;
+        }
+
+        .view-mode-btn {
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 5px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+
+        .view-mode-btn.active {
+            background: linear-gradient(135deg, #ea580c, #c2410c);
+            color: #ffffff;
+            box-shadow: 0 2px 8px rgba(234, 88, 12, 0.35);
+        }
+
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .nav-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 5px 10px;
+            border-radius: 7px;
+            font-size: 12px;
+            font-weight: 600;
+            text-decoration: none;
+            color: var(--text-main);
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            transition: all 0.15s ease;
+        }
+
+        .nav-btn:hover {
+            background: rgba(255, 255, 255, 0.14);
+            border-color: var(--pvc-orange-bright);
+        }
+
+        /* 3-Column Workspace */
+        .workspace {
+            display: grid;
+            grid-template-columns: 310px 1fr 330px;
+            gap: 10px;
+            padding: 10px;
+            flex: 1;
+            min-height: 0;
+        }
+
+        @media (max-width: 1320px) {
+            .workspace {
+                grid-template-columns: 275px 1fr 295px;
+            }
+        }
+
+        .side-panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--panel-border);
+            border-radius: 12px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+            overflow-y: auto;
+            max-height: 100%;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        }
+
+        .panel-section {
+            background: var(--card-bg);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            border-radius: 10px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .section-title {
+            font-size: 11.5px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: #fdba74;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+        }
+
+        .section-title.blue {
+            color: #7dd3fc;
+        }
+
+        .form-select, .form-input {
+            width: 100%;
+            background: rgba(2, 6, 23, 0.78);
+            color: var(--text-main);
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            border-radius: 7px;
+            padding: 6px 9px;
+            font-family: inherit;
+            font-size: 12.5px;
+            outline: none;
+        }
+
+        .form-select:focus, .form-input:focus {
+            border-color: var(--pvc-orange-bright);
+        }
+
+        .form-input.mono {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11.5px;
+            padding: 5px 7px;
+        }
+
+        .btn-grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+        }
+
+        .btn-grid-3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 5px;
+        }
+
+        .btn-grid-4 {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 5px;
+        }
+
+        .ctrl-btn {
+            border: 1px solid rgba(148, 163, 184, 0.26);
+            background: rgba(15, 23, 42, 0.85);
+            color: var(--text-main);
+            font-family: inherit;
+            font-size: 11.5px;
+            font-weight: 600;
+            padding: 6px 8px;
+            border-radius: 7px;
+            cursor: pointer;
+            transition: all 0.14s ease;
+            text-align: center;
+        }
+
+        .ctrl-btn:hover {
+            border-color: var(--pvc-orange-bright);
+            background: rgba(234, 88, 12, 0.16);
+        }
+
+        .ctrl-btn.active {
+            background: linear-gradient(135deg, #ea580c, #c2410c);
+            border-color: #fb923c;
+            color: #ffffff;
+            box-shadow: 0 2px 10px rgba(234, 88, 12, 0.32);
+        }
+
+        .ctrl-btn.blue.active {
+            background: linear-gradient(135deg, #0284c7, #0369a1);
+            border-color: #38bdf8;
+        }
+
+        .ctrl-btn.emerald {
+            border-color: rgba(16, 185, 129, 0.45);
+            color: #6ee7b7;
+        }
+
+        .ctrl-btn.emerald:hover, .ctrl-btn.emerald.active {
+            background: linear-gradient(135deg, #059669, #047857);
+            border-color: #34d399;
+            color: #ffffff;
+            box-shadow: 0 2px 10px rgba(16, 185, 129, 0.32);
+        }
+
+        .measure-box {
+            display: none;
+            flex-direction: column;
+            gap: 4px;
+            padding: 7px 9px;
+            border-radius: 8px;
+            background: rgba(6, 78, 59, 0.28);
+            border: 1px solid rgba(52, 211, 153, 0.48);
+            font-size: 11px;
+            color: #d1fae5;
+        }
+
+        .measure-box.visible {
+            display: flex;
+        }
+
+        .measure-box-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            font-weight: 700;
+            color: #6ee7b7;
+        }
+
+        .wall-dist-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 4px 8px;
+            padding: 6px 8px;
+            border-radius: 7px;
+            background: rgba(14, 116, 144, 0.16);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10.5px;
+            color: #bae6fd;
+            margin-top: 6px;
+        }
+
+        .ctrl-btn.danger {
+            border-color: rgba(244, 63, 94, 0.42);
+            color: #fda4af;
+        }
+
+        .ctrl-btn.danger:hover {
+            background: rgba(244, 63, 94, 0.20);
+            border-color: #f43f5e;
+            color: #ffffff;
+        }
+
+        .ctrl-btn.penetration {
+            background: linear-gradient(135deg, rgba(225, 29, 72, 0.25), rgba(234, 88, 12, 0.25));
+            border-color: rgba(251, 113, 133, 0.55);
+            color: #fecdd3;
+        }
+
+        .ctrl-btn.penetration:hover, .ctrl-btn.penetration.active {
+            background: linear-gradient(135deg, #e11d48, #ea580c);
+            border-color: #fda4af;
+            color: #ffffff;
+        }
+
+        .checkbox-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 12px;
+            color: #e2e8f0;
+            cursor: pointer;
+            padding: 3px 4px;
+            border-radius: 6px;
+        }
+
+        .checkbox-row:hover {
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .checkbox-left {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+
+        .swatch-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 3px;
+            flex-shrink: 0;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .meta-tag {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            color: var(--text-muted);
+        }
+
+        /* Center Synchronized Split Viewport */
+        .center-stage {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            min-width: 0;
+            min-height: 0;
+        }
+
+        .center-stage.mode-2d {
+            grid-template-columns: 1fr;
+        }
+
+        .center-stage.mode-2d .pane-3d {
+            display: none;
+        }
+
+        .center-stage.mode-3d {
+            grid-template-columns: 1fr;
+        }
+
+        .center-stage.mode-3d .pane-2d {
+            display: none;
+        }
+
+        .viewport-pane {
+            position: relative;
+            background: #070b14;
+            border: 1px solid var(--panel-border);
+            border-radius: 12px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            min-height: 0;
+        }
+
+        .pane-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 7px 11px;
+            background: rgba(15, 23, 42, 0.92);
+            border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+            font-size: 12px;
+            z-index: 10;
+            flex-wrap: wrap;
+        }
+
+        .pane-title {
+            font-weight: 700;
+            color: #f8fafc;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .pane-actions {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            flex-wrap: wrap;
+        }
+
+        .mini-btn {
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            background: rgba(30, 41, 59, 0.85);
+            color: #e2e8f0;
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        .mini-btn:hover {
+            border-color: var(--pvc-orange-bright);
+            color: #ffffff;
+        }
+
+        .canvas-wrap {
+            position: relative;
+            flex: 1;
+            min-height: 0;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        #plan-svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+            cursor: crosshair;
+            background: radial-gradient(circle at 50% 50%, #0f172a 0%, #070b14 100%);
+        }
+
+        #plan-svg.select-mode {
+            cursor: default;
+        }
+
+        #gl-canvas, #hud-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        #hud-canvas {
+            pointer-events: none;
+        }
+
+        .hud-overlay-bar {
+            position: absolute;
+            left: 10px;
+            bottom: 10px;
+            right: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            pointer-events: none;
+            flex-wrap: wrap;
+        }
+
+        .hud-pill {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            background: rgba(15, 23, 42, 0.88);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            color: #e2e8f0;
+            padding: 4px 9px;
+            border-radius: 7px;
+            backdrop-filter: blur(6px);
+        }
+
+        .hud-pill.active-chain {
+            border-color: rgba(251, 146, 60, 0.7);
+            color: #fed7aa;
+            background: rgba(124, 45, 18, 0.88);
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Layer Legend Strip on 3D Pane */
+        .layer-legend {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            background: rgba(15, 23, 42, 0.84);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            border-radius: 8px;
+            padding: 7px 9px;
+            pointer-events: none;
+            font-size: 10.5px;
+            backdrop-filter: blur(6px);
+        }
+
+        .legend-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            color: #cbd5e1;
+        }
+
+        /* Inspector Lists & Cards */
+        .pipe-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 220px;
+            overflow-y: auto;
+        }
+
+        .pipe-item-card {
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            border-radius: 8px;
+            padding: 7px 9px;
+            cursor: pointer;
+            transition: all 0.14s ease;
+        }
+
+        .pipe-item-card:hover {
+            border-color: rgba(251, 146, 60, 0.55);
+        }
+
+        .pipe-item-card.selected {
+            border-color: #fb923c;
+            background: rgba(124, 45, 18, 0.35);
+        }
+
+        .pipe-item-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #f8fafc;
+        }
+
+        .pipe-item-meta {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10.5px;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        .seg-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            padding: 5px 7px;
+            margin-top: 4px;
+            border-radius: 6px;
+            background: rgba(2, 6, 23, 0.55);
+            border: 1px solid rgba(148, 163, 184, 0.14);
+            font-size: 11px;
+            cursor: pointer;
+        }
+
+        .seg-row:hover {
+            border-color: rgba(251, 146, 60, 0.45);
+        }
+
+        .seg-row.selected {
+            border-color: #fb923c;
+            background: rgba(234, 88, 12, 0.22);
+            color: #ffffff;
+        }
+
+        .clearance-box {
+            padding: 8px 9px;
+            border-radius: 8px;
+            font-size: 11.5px;
+            line-height: 1.45;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            background: rgba(15, 23, 42, 0.85);
+        }
+
+        .clearance-box.ok {
+            border-color: rgba(16, 185, 129, 0.55);
+            background: rgba(6, 78, 59, 0.35);
+            color: #a7f3d0;
+        }
+
+        .clearance-box.warn {
+            border-color: rgba(250, 204, 21, 0.55);
+            background: rgba(113, 63, 18, 0.35);
+            color: #fef08a;
+        }
+
+        .clearance-box.danger {
+            border-color: rgba(244, 63, 94, 0.65);
+            background: rgba(136, 19, 55, 0.42);
+            color: #fecdd3;
+        }
+
+        .clearance-box.penetration {
+            border-color: rgba(244, 63, 94, 0.65);
+            background: rgba(159, 18, 57, 0.32);
+            color: #fda4af;
+        }
+
+        .coord-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 5px;
+        }
+
+        .coord-field {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .coord-field label {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
+            color: var(--text-muted);
+        }
+
+        .bom-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11.5px;
+            padding: 3px 0;
+            border-bottom: 1px dashed rgba(148, 163, 184, 0.14);
+        }
+
+        .bom-row:last-child {
+            border-bottom: none;
+        }
+
+        .status-toast {
+            position: fixed;
+            bottom: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.96);
+            border: 1px solid rgba(251, 146, 60, 0.65);
+            color: #fed7aa;
+            padding: 8px 16px;
+            border-radius: 10px;
+            font-size: 12.5px;
+            font-weight: 600;
+            z-index: 100;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease;
+        }
+
+        .status-toast.visible {
+            opacity: 1;
+        }
+
+        .small-hint {
+            font-size: 11px;
+            color: var(--text-muted);
+            line-height: 1.4;
+        }
+    </style>
+</head>
+
+<body>
+    <header class="top-header">
+        <div class="header-title-group">
+            <h1>🟠 3D Sewage Pipe Planner (Kanalizacja PVC-U)</h1>
+            <span class="tech-pill" id="header-stats-pill">Loading...</span>
+            <div class="view-mode-group" role="group" aria-label="Workspace layout">
+                <button type="button" class="view-mode-btn active" id="mode-split-btn">Split 2D + 3D</button>
+                <button type="button" class="view-mode-btn" id="mode-2d-btn">2D Plan Only</button>
+                <button type="button" class="view-mode-btn" id="mode-3d-btn">3D Cutaway Only</button>
+            </div>
+        </div>
+        <nav class="nav-links">
+            <a class="nav-btn" href="index.html">← Dashboard</a>
+            <a class="nav-btn" href="floor_plan.html">📐 2D Plans</a>
+            <a class="nav-btn" href="objects_3d.html">🧊 3D Objects</a>
+            <a class="nav-btn" href="walkthrough_3d.html">🚶 Walkthrough</a>
+        </nav>
+    </header>
+
+    <main class="workspace">
+        <!-- LEFT SIDEBAR: ROOM SCOPE, FLOOR LAYERS & PIPE ROUTER -->
+        <aside class="side-panel">
+            <!-- 1. Room / Section Box Selector -->
+            <section class="panel-section">
+                <div class="section-title blue">
+                    <span>1. Room Section Box</span>
+                    <span class="meta-tag" id="room-below-tag">Floor Below</span>
+                </div>
+                <select class="form-select" id="room-scope-select" aria-label="Select room section box"></select>
+                <label class="checkbox-row">
+                    <span class="checkbox-left">
+                        <input type="checkbox" id="toggle-floor-below" checked>
+                        <span>Show Ground Floor Below Cutaway</span>
+                    </span>
+                </label>
+                <label class="checkbox-row">
+                    <span class="checkbox-left">
+                        <input type="checkbox" id="toggle-cut-walls" checked>
+                        <span>Cut Room Walls Low (Easier 3D Orbit)</span>
+                    </span>
+                </label>
+                <label class="checkbox-row">
+                    <span class="checkbox-left">
+                        <input type="checkbox" id="toggle-ghost-walls">
+                        <span>Translucent X-Ray Walls</span>
+                    </span>
+                </label>
+            </section>
+
+            <!-- 2. Upper Floor Layers (Concrete Solid + Wall Layer Highlights) -->
+            <section class="panel-section">
+                <div class="section-title">
+                    <span>2. Upper Floor Layers (37 cm)</span>
+                    <span class="meta-tag">20+8+7+2</span>
+                </div>
+                <label class="checkbox-row">
+                    <span class="checkbox-left">
+                        <input type="checkbox" id="layer-concrete-solid" checked>
+                        <span class="swatch-dot" style="background: #94a3b8;"></span>
+                        <span>Concrete Block (20 cm, Solid)</span>
+                    </span>
+                    <span class="meta-tag">296..316</span>
+                </label>
+                <label class="checkbox-row">
+                    <span class="checkbox-left">
+                        <input type="checkbox" id="layer-wall-guides" checked>
+                        <span class="swatch-dot" style="background: linear-gradient(90deg, #facc15, #cbd5e1, #f59e0b);"></span>
+                        <span>Highlight Other Layers on Walls</span>
+                    </span>
+                    <span class="meta-tag">Guides</span>
+                </label>
+                <label class="checkbox-row">
+                    <span class="checkbox-left">
+                        <input type="checkbox" id="layer-insulation-solid">
+                        <span class="swatch-dot" style="background: #facc15;"></span>
+                        <span>Solid Thermal Insulation (8 cm)</span>
+                    </span>
+                    <span class="meta-tag">316..324</span>
+                </label>
+                <label class="checkbox-row">
+                    <span class="checkbox-left">
+                        <input type="checkbox" id="layer-screed-solid">
+                        <span class="swatch-dot" style="background: #cbd5e1;"></span>
+                        <span>Solid Screed (7 cm)</span>
+                    </span>
+                    <span class="meta-tag">324..331</span>
+                </label>
+                <label class="checkbox-row">
+                    <span class="checkbox-left">
+                        <input type="checkbox" id="layer-flooring-solid">
+                        <span class="swatch-dot" style="background: #f59e0b;"></span>
+                        <span>Solid Flooring (2 cm)</span>
+                    </span>
+                    <span class="meta-tag">331..333</span>
+                </label>
+            </section>
+
+            <!-- 3. Sewage Pipe Routing Tools -->
+            <section class="panel-section">
+                <div class="section-title">
+                    <span>3. Route Orange PVC-U Pipe</span>
+                    <span class="meta-tag">KG Plastic</span>
+                </div>
+                <div class="btn-grid-2">
+                    <button type="button" class="ctrl-btn active" id="tool-route-btn">✏️ Route</button>
+                    <button type="button" class="ctrl-btn penetration" id="tool-penetrate-btn">🕳️ Drop</button>
+                    <button type="button" class="ctrl-btn blue" id="tool-select-btn">👆 Select</button>
+                    <button type="button" class="ctrl-btn emerald" id="tool-measure-btn">📏 Measure (M)</button>
+                </div>
+                <div class="small-hint" id="tool-hint-text">
+                    Click points on the 2D plan to chain PVC segments. Right-click or Esc finishes the run.
+                </div>
+                <div class="measure-box" id="measure-readout-box">
+                    <div class="measure-box-head">
+                        <span id="measure-readout-title">📏 Distance Check</span>
+                        <button type="button" class="mini-btn" id="btn-clear-measure">✕ Clear</button>
+                    </div>
+                    <div class="meta-tag" id="measure-readout-main" style="color: #ecfdf5; font-size: 12px; font-weight: 700;">Click Point 1 (Pipe Center, Wall, or Corner)</div>
+                    <div class="meta-tag" id="measure-readout-sub" style="color: #a7f3d0;">Pipes automatically snap to centerline.</div>
+                </div>
+
+                <div>
+                    <div class="meta-tag" style="margin-bottom: 4px;">PIPE DIAMETER (PVC-U ORANGE)</div>
+                    <div class="btn-grid-4" id="diameter-btn-group">
+                        <button type="button" class="ctrl-btn" data-dn="50">Ø 50</button>
+                        <button type="button" class="ctrl-btn" data-dn="75">Ø 75</button>
+                        <button type="button" class="ctrl-btn active" data-dn="110">Ø 110</button>
+                        <button type="button" class="ctrl-btn" data-dn="160">Ø 160</button>
+                    </div>
+                </div>
+
+                <div class="btn-grid-2">
+                    <div class="coord-field">
+                        <label for="route-z-input">Start Center Z (mm)</label>
+                        <input type="number" class="form-input mono" id="route-z-input" value="3215" step="5">
+                    </div>
+                    <div class="coord-field">
+                        <label for="route-slope-select">Gravity Slope</label>
+                        <select class="form-select" id="route-slope-select">
+                            <option value="0">0% (Flat)</option>
+                            <option value="1">1% Fall</option>
+                            <option value="2" selected>2% (Std)</option>
+                            <option value="3">3% Fall</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="btn-grid-2">
+                    <button type="button" class="ctrl-btn" id="z-preset-concrete">On Concrete (+3.16m)</button>
+                    <button type="button" class="ctrl-btn" id="z-preset-under-slab">Under Slab (+2.86m)</button>
+                    <button type="button" class="ctrl-btn" id="z-preset-wall">Wall Stub (+3.65m)</button>
+                    <button type="button" class="ctrl-btn" id="z-preset-ground">Ground (+0.15m)</button>
+                </div>
+
+                <!-- First-Floor Slab Penetration Action -->
+                <div style="border-top: 1px solid rgba(148,163,184,0.16); padding-top: 8px; display: flex; flex-direction: column; gap: 6px;">
+                    <div class="meta-tag" style="color: #fda4af;">FIRST FLOOR PENETRATION TARGET (THROUGH 20 CM CONCRETE)</div>
+                    <select class="form-select" id="drop-target-z-select" aria-label="Floor penetration target elevation">
+                        <option value="2860" selected>Below Concrete Soffit (+2.86 m ceiling void)</option>
+                        <option value="2650">Ground Floor Upper Wall (+2.65 m)</option>
+                        <option value="0">Down to Ground Floor Slab (+0.00 m)</option>
+                        <option value="-150">Sub-Slab Ground Collector (-0.15 m)</option>
+                    </select>
+                    <button type="button" class="ctrl-btn penetration" id="btn-drop-through-floor">⬇️ Drop Active Node Through Concrete Floor (Key: D)</button>
+                </div>
+
+                <div class="btn-grid-2">
+                    <label class="checkbox-row">
+                        <span class="checkbox-left">
+                            <input type="checkbox" id="toggle-angle-snap" checked>
+                            <span>45°/90° Lock</span>
+                        </span>
+                    </label>
+                    <label class="checkbox-row">
+                        <span class="checkbox-left">
+                            <input type="checkbox" id="toggle-pipe-snap" checked>
+                            <span>Snap Pipes</span>
+                        </span>
+                    </label>
+                </div>
+            </section>
+        </aside>
+
+        <!-- CENTER SYNCHRONIZED SPLIT STAGE (2D PLAN + 3D CUTAWAY) -->
+        <section class="center-stage" id="center-stage">
+            <!-- 2D Interactive Plan Pane -->
+            <div class="viewport-pane pane-2d">
+                <div class="pane-toolbar">
+                    <span class="pane-title">📐 2D Plumbing Plan <span class="meta-tag" id="plan-room-label">1.02 + 1.03</span></span>
+                    <div class="pane-actions">
+                        <button type="button" class="mini-btn" id="plan-fit-btn">Fit Room</button>
+                        <button type="button" class="mini-btn" id="plan-finish-chain-btn">✓ Finish Chain</button>
+                    </div>
+                </div>
+                <div class="canvas-wrap">
+                    <svg id="plan-svg" xmlns="http://www.w3.org/2000/svg"></svg>
+                    <div class="hud-overlay-bar">
+                        <span class="hud-pill" id="plan-cursor-hud">X: — | Y: — | Z: 3,215 mm</span>
+                        <span class="hud-pill active-chain" id="plan-chain-hud" style="display: none;"></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3D WebGL Cutaway Pane -->
+            <div class="viewport-pane pane-3d">
+                <div class="pane-toolbar">
+                    <span class="pane-title">🧊 3D Room Cutaway <span class="meta-tag">(Drag: Orbit • Shift/Right: Pan • Wheel: Zoom)</span></span>
+                    <div class="pane-actions">
+                        <button type="button" class="mini-btn" id="cam-iso-btn">Iso</button>
+                        <button type="button" class="mini-btn" id="cam-layers-btn">Layer Check</button>
+                        <button type="button" class="mini-btn" id="cam-under-btn">Under Slab</button>
+                        <button type="button" class="mini-btn" id="cam-top-btn">Top</button>
+                    </div>
+                </div>
+                <div class="canvas-wrap" id="gl-wrap">
+                    <canvas id="gl-canvas"></canvas>
+                    <canvas id="hud-canvas"></canvas>
+                    <div class="layer-legend" id="layer-legend">
+                        <div class="legend-row"><span class="swatch-dot" style="background: #f59e0b;"></span><span>+3.33 m Flooring (2 cm wall mark)</span></div>
+                        <div class="legend-row"><span class="swatch-dot" style="background: #cbd5e1;"></span><span>+3.31 m Screed (7 cm wall mark)</span></div>
+                        <div class="legend-row"><span class="swatch-dot" style="background: #facc15;"></span><span>+3.24 m Insulation (8 cm wall mark)</span></div>
+                        <div class="legend-row"><span class="swatch-dot" style="background: #94a3b8;"></span><span>+2.96..3.16 m Concrete (20 cm solid)</span></div>
+                        <div class="legend-row"><span class="swatch-dot" style="background: #ea580c;"></span><span>Orange PVC-U Sewage Pipe</span></div>
+                    </div>
+                    <div class="hud-overlay-bar">
+                        <span class="hud-pill" id="gl-info-hud">3D Ready</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- RIGHT SIDEBAR: PIPE RUNS, SEGMENT EDITOR, LAYER CLEARANCE & BOM -->
+        <aside class="side-panel">
+            <!-- 1. Pipe Runs & Segments List -->
+            <section class="panel-section">
+                <div class="section-title">
+                    <span>Sewage Pipe Runs</span>
+                    <button type="button" class="mini-btn" id="btn-new-run">+ New Run</button>
+                </div>
+                <div class="pipe-list" id="pipe-list-container"></div>
+            </section>
+
+            <!-- 2. Selected Segment Inspector & Floor Layer Clearance -->
+            <section class="panel-section" id="segment-inspector-section">
+                <div class="section-title blue">
+                    <span>Segment Inspector</span>
+                    <span class="meta-tag" id="sel-seg-badge">None</span>
+                </div>
+                <div id="segment-inspector-body">
+                    <div class="small-hint">Click any pipe segment in the 2D plan or list above to inspect its exact dimensions, floor-layer clearance, diameter, slope, or add a concrete floor penetration.</div>
+                </div>
+            </section>
+
+            <!-- 3. PVC-U Sewage Bill of Materials & Actions -->
+            <section class="panel-section">
+                <div class="section-title">
+                    <span>PVC-U Sewage BOM</span>
+                    <span class="meta-tag" id="bom-total-tag">0.00 m</span>
+                </div>
+                <div id="bom-container"></div>
+                <div class="btn-grid-2" style="margin-top: 4px;">
+                    <button type="button" class="ctrl-btn" id="btn-reset-sample">↺ Load Starter</button>
+                    <button type="button" class="ctrl-btn danger" id="btn-clear-all">🗑 Clear Pipes</button>
+                </div>
+            </section>
+        </aside>
+    </main>
+
+    <div class="status-toast" id="status-toast"></div>
+
+    <!-- Core Architecture Data & Reactive Stores -->
+    <script src="js/persistence.js"></script>
+    <script src="data/views.js"></script>
+    <script src="data/windows.js"></script>
+    <script src="data/walls.js"></script>
+    <script src="data/stairs.js"></script>
+    <script src="data/pipes.js"></script>
+    <script src="js/window-store.js"></script>
+    <script src="js/coordinate-service.js"></script>
+    <script src="js/pipe-store.js"></script>
+    <script src="js/wall-service.js"></script>
+
+    <script>
+        (function () {
+            'use strict';
+
+            if (typeof WallService === 'undefined' || typeof PipeStore === 'undefined') {
+                return;
+            }
+
+            const catalog = PipeStore.getCatalog();
+            const ROOM_SCOPES = catalog.roomScopes || [];
+            const UPPER_LAYERS = catalog.upperFloorLayers || [];
+            const ALL_WALLS = WallService.getWalls();
+            const ALL_FLOORS = WallService.getFloors3D();
+
+            // =================================================================
+            // 1. APPLICATION STATE
+            // =================================================================
+            const state = {
+                layoutMode: 'split', // 'split' | '2d' | '3d'
+                roomScopeId: '1.02_1.03',
+                showFloorBelow: true,
+                cutWallsLow: true,
+                ghostWalls: false,
+                // Upper Floor 37 cm layers: ONLY concrete solid by default + wall highlights ON!
+                showConcreteSolid: true,
+                showWallLayerGuides: true,
+                showInsulationSolid: false,
+                showScreedSolid: false,
+                showFlooringSolid: false,
+
+                toolMode: 'route', // 'route' | 'penetrate' | 'select' | 'measure'
+                activeDiameterMm: 110,
+                routeZMm: 3215, // Rest on top of concrete (3,160 + 110/2)
+                routeSlopePct: 2,
+                dropTargetZMm: 2860,
+                angleSnap: true,
+                pipeSnap: true,
+
+                // 2-Point Distance Check state (snaps to pipe center, wall face ⊥, or room corner)
+                measure: {
+                    pt1: null,     // { x, y, z, snapKind, label, diameterMm }
+                    pt2: null,     // { x, y, z, snapKind, label, diameterMm }
+                    hoverPt: null
+                },
+
+                selectedPipeId: null,
+                selectedSegId: null,
+                // Active interactive chain anchor: { pipeId, pt: [x,y,z] }
+                activeChain: null,
+                hoverWorld2D: null,
+                snappedPreview2D: null,
+                draggingNode: null,
+
+                // 2D SVG Pan/Zoom viewBox in canonical mm
+                vb: { x: 10100, y: 2400, w: 6000, h: 5200 },
+                pan2D: null,
+
+                // 3D Camera (meters, Z-up spherical orbit)
+                yaw: 48 * Math.PI / 180,
+                pitch: 32 * Math.PI / 180,
+                distance: 6.4,
+                target: { x: 12.9, y: 4.9, z: 3.15 }
+            };
+
+            let compiledPipes = [];
+            let toastTimer = null;
+
+            function showToast(msg) {
+                const el = document.getElementById('status-toast');
+                if (!el) return;
+                el.textContent = msg;
+                el.classList.add('visible');
+                if (toastTimer) clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => el.classList.remove('visible'), 2600);
+            }
+
+            function getActiveScope() {
+                return ROOM_SCOPES.find(r => r.id === state.roomScopeId) || ROOM_SCOPES[0];
+            }
+
+            function createEl(tag, className, text) {
+                const el = document.createElement(tag);
+                if (className) el.className = className;
+                if (text !== undefined && text !== null) el.textContent = String(text);
+                return el;
+            }
+
+            function svgEl(tag, attrs) {
+                const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+                if (attrs) {
+                    Object.keys(attrs).forEach(k => {
+                        el.setAttribute(k, String(attrs[k]));
+                    });
+                }
+                return el;
+            }
+
+            function refreshPipesFromStore() {
+                compiledPipes = PipeStore.getAllCompiled3D();
+                if (state.selectedPipeId && !compiledPipes.some(p => p.id === state.selectedPipeId)) {
+                    state.selectedPipeId = compiledPipes[0] ? compiledPipes[0].id : null;
+                    state.selectedSegId = null;
+                }
+                if (!state.selectedPipeId && compiledPipes.length > 0) {
+                    state.selectedPipeId = compiledPipes[0].id;
+                    state.selectedSegId = compiledPipes[0].segments[0] ? compiledPipes[0].segments[0].id : null;
+                }
+                renderAll();
+            }
+
+            // =================================================================
+            // 2. ROOM SCOPE, 2D MIRROR (WEST-ON-LEFT) & CAMERA FRAMING
+            // =================================================================
+            // Canonical world X grows East (0) -> West (20,705 mm).
+            // Match floor_plan.html & 3D North-facing view: West on Left, East on Right, North at Top.
+            const SVG_X_MIRROR = 20420;
+            function toSvgX(worldX) {
+                return SVG_X_MIRROR - worldX;
+            }
+            function fromSvgX(svgX) {
+                return SVG_X_MIRROR - svgX;
+            }
+
+            function fit2DToScope() {
+                const sc = getActiveScope();
+                const pad = 450;
+                const w = (sc.xMax - sc.xMin) + pad * 2;
+                const h = (sc.yMax - sc.yMin) + pad * 2;
+                state.vb = { x: toSvgX(sc.xMax) - pad, y: sc.yMin - pad, w, h };
+            }
+
+            function fit3DToScope(preset) {
+                const sc = getActiveScope();
+                const cx = 0.5 * (sc.xMin + sc.xMax) / 1000;
+                const cy = 0.5 * (sc.yMin + sc.yMax) / 1000;
+                const cz = (sc.floor === 'first') ? 3.18 : (sc.floor === 'basement' ? -1.4 : 1.45);
+                const spanM = Math.max((sc.xMax - sc.xMin) / 1000, (sc.yMax - sc.yMin) / 1000, 2.8);
+
+                state.target = { x: cx, y: cy, z: cz };
+                if (preset === 'layers') {
+                    state.yaw = 32 * Math.PI / 180;
+                    state.pitch = 9 * Math.PI / 180;
+                    state.distance = Math.max(3.6, spanM * 1.15);
+                    state.target.z = 3.22;
+                } else if (preset === 'under') {
+                    state.yaw = 42 * Math.PI / 180;
+                    state.pitch = -22 * Math.PI / 180;
+                    state.distance = Math.max(4.4, spanM * 1.2);
+                    state.target.z = 2.65;
+                } else if (preset === 'top') {
+                    state.yaw = 90 * Math.PI / 180;
+                    state.pitch = 82 * Math.PI / 180;
+                    state.distance = Math.max(5.0, spanM * 1.35);
+                } else {
+                    state.yaw = 48 * Math.PI / 180;
+                    state.pitch = 34 * Math.PI / 180;
+                    state.distance = Math.max(4.8, spanM * 1.35);
+                }
+                render3D();
+            }
+
+            // =================================================================
+            // 3. INTERACTIVE 2D PLAN RENDERER & ROUTING ENGINE (SVG)
+            // =================================================================
+            function screenToWorld2D(clientX, clientY) {
+                const svg = document.getElementById('plan-svg');
+                const rect = svg.getBoundingClientRect();
+                if (rect.width <= 0 || rect.height <= 0) return [0, 0];
+                const scaleX = state.vb.w / rect.width;
+                const scaleY = state.vb.h / rect.height;
+                const scale = Math.max(scaleX, scaleY);
+                const actualW = rect.width * scale;
+                const actualH = rect.height * scale;
+                const ox = state.vb.x - (actualW - state.vb.w) * 0.5;
+                const oy = state.vb.y - (actualH - state.vb.h) * 0.5;
+                const svgX = ox + (clientX - rect.left) * scale;
+                const svgY = oy + (clientY - rect.top) * scale;
+                return [
+                    fromSvgX(svgX),
+                    svgY
+                ];
+            }
+
+            function findPipeSnap2D(wx, wy, thresholdMm) {
+                const thresh = thresholdMm || 130;
+                let best = null;
+                let bestDist = thresh;
+
+                compiledPipes.forEach(pipe => {
+                    pipe.segments.forEach(seg => {
+                        // 1. Snap to endpoints first (priority)
+                        [seg.p1, seg.p2].forEach((pt, endIdx) => {
+                            const d = Math.hypot(wx - pt[0], wy - pt[1]);
+                            if (d < bestDist) {
+                                bestDist = d;
+                                best = {
+                                    kind: 'endpoint',
+                                    pipeId: pipe.id,
+                                    segId: seg.id,
+                                    endIdx,
+                                    pt: pt.slice(),
+                                    diameterMm: seg.diameterMm
+                                };
+                            }
+                        });
+                        // 2. Snap to mid-segment barrel for branching tee
+                        const dx = seg.p2[0] - seg.p1[0];
+                        const dy = seg.p2[1] - seg.p1[1];
+                        const len2 = dx * dx + dy * dy;
+                        if (len2 > 400) {
+                            const t = Math.max(0.05, Math.min(0.95, ((wx - seg.p1[0]) * dx + (wy - seg.p1[1]) * dy) / len2));
+                            const px = seg.p1[0] + t * dx;
+                            const py = seg.p1[1] + t * dy;
+                            const pz = seg.p1[2] + t * (seg.p2[2] - seg.p1[2]);
+                            const d = Math.hypot(wx - px, wy - py);
+                            if (d < bestDist * 0.8) {
+                                bestDist = d;
+                                best = {
+                                    kind: 'branch_tee',
+                                    pipeId: pipe.id,
+                                    segId: seg.id,
+                                    pt: [Math.round(px), Math.round(py), Math.round(pz)],
+                                    diameterMm: seg.diameterMm
+                                };
+                            }
+                        }
+                    });
+                });
+
+                return best;
+            }
+
+            function computeSnappedTarget2D(rawX, rawY) {
+                if (state.pipeSnap) {
+                    const hit = findPipeSnap2D(rawX, rawY, 130);
+                    if (hit) {
+                        return {
+                            x: hit.pt[0],
+                            y: hit.pt[1],
+                            z: hit.pt[2],
+                            snappedToPipe: hit
+                        };
+                    }
+                }
+
+                let gx = Math.round(rawX / 50) * 50;
+                let gy = Math.round(rawY / 50) * 50;
+                let gz = state.routeZMm;
+
+                if (state.activeChain && state.activeChain.pt) {
+                    const ax = state.activeChain.pt[0];
+                    const ay = state.activeChain.pt[1];
+                    const az = state.activeChain.pt[2];
+                    let dx = gx - ax;
+                    let dy = gy - ay;
+                    const dist = Math.hypot(dx, dy);
+
+                    if (state.angleSnap && dist > 10) {
+                        // Snap to nearest 45-degree increment (0, 45, 90, 135, 180...)
+                        const angle = Math.atan2(dy, dx);
+                        const snappedAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+                        const projLen = Math.round(dist / 50) * 50;
+                        dx = Math.round(Math.cos(snappedAngle) * projLen);
+                        dy = Math.round(Math.sin(snappedAngle) * projLen);
+                        gx = ax + dx;
+                        gy = ay + dy;
+                    }
+
+                    const finalHoriz = Math.hypot(gx - ax, gy - ay);
+                    gz = Math.round(az - (finalHoriz * (state.routeSlopePct / 100)));
+                }
+
+                return { x: gx, y: gy, z: gz, snappedToPipe: null };
+            }
+
+            // =================================================================
+            // 3B. NEARBY WALL DISTANCES & 2-POINT PIPE-CENTER MEASURE ENGINE
+            // =================================================================
+            function getActivePlanSlice(planFloor) {
+                const sliceFloor = planFloor === 'basement' ? 'ground' : planFloor;
+                return WallService.getFloorPlanSlice(sliceFloor, 1200);
+            }
+
+            function computeNearbyWallDistances(wx, wy, slice, maxDistMm) {
+                const limit = maxDistMm || 6000;
+                const walls = (slice.exteriorWalls || []).concat(slice.internalWalls || []);
+                let north = null, south = null, west = null, east = null;
+
+                walls.forEach(w => {
+                    if (!w) return;
+                    const x1 = Math.min(w.x1, w.x2), x2 = Math.max(w.x1, w.x2);
+                    const y1 = Math.min(w.y1, w.y2), y2 = Math.max(w.y1, w.y2);
+
+                    // Horizontal span covers wx -> North (-Y) & South (+Y) rays
+                    if (wx >= x1 - 5 && wx <= x2 + 5) {
+                        if (y2 <= wy + 2) {
+                            const d = wy - y2;
+                            if (d >= 0 && d <= limit && (!north || d < north.dist)) {
+                                north = { dir: 'N', wallId: w.id, dist: Math.round(d), hitX: wx, hitY: y2 };
+                            }
+                        }
+                        if (y1 >= wy - 2) {
+                            const d = y1 - wy;
+                            if (d >= 0 && d <= limit && (!south || d < south.dist)) {
+                                south = { dir: 'S', wallId: w.id, dist: Math.round(d), hitX: wx, hitY: y1 };
+                            }
+                        }
+                    }
+
+                    // Vertical span covers wy -> West (+X, Left on 2D) & East (-X, Right on 2D) rays
+                    if (wy >= y1 - 5 && wy <= y2 + 5) {
+                        if (x1 >= wx - 2) {
+                            const d = x1 - wx;
+                            if (d >= 0 && d <= limit && (!west || d < west.dist)) {
+                                west = { dir: 'W', wallId: w.id, dist: Math.round(d), hitX: x1, hitY: wy };
+                            }
+                        }
+                        if (x2 <= wx + 2) {
+                            const d = wx - x2;
+                            if (d >= 0 && d <= limit && (!east || d < east.dist)) {
+                                east = { dir: 'E', wallId: w.id, dist: Math.round(d), hitX: x2, hitY: wy };
+                            }
+                        }
+                    }
+                });
+
+                return { north, south, west, east };
+            }
+
+            function formatCmMm(mm) {
+                const cm = mm / 10;
+                return Number.isInteger(cm) ? `${cm} cm` : `${cm.toFixed(1)} cm`;
+            }
+
+            function drawWallDistanceRulers2D(svg, wx, wy, dnMm, slice) {
+                const dists = computeNearbyWallDistances(wx, wy, slice, 5500);
+                const list = [dists.west, dists.east, dists.north, dists.south].filter(Boolean);
+                if (list.length === 0) return dists;
+
+                const sx0 = toSvgX(wx);
+                const sy0 = wy;
+                const radiusMm = (dnMm || 0) * 0.5;
+                const rulersG = svgEl('g', { 'pointer-events': 'none' });
+
+                // Identify nearest horizontal (W/E) and nearest vertical (N/S) walls for primary highlight
+                const closestHoriz = (dists.west && dists.east)
+                    ? (dists.west.dist <= dists.east.dist ? dists.west : dists.east)
+                    : (dists.west || dists.east);
+                const closestVert = (dists.north && dists.south)
+                    ? (dists.north.dist <= dists.south.dist ? dists.north : dists.south)
+                    : (dists.north || dists.south);
+
+                list.forEach(hit => {
+                    if (hit.dist < 15) return;
+                    const sx1 = toSvgX(hit.hitX);
+                    const sy1 = hit.hitY;
+                    const isPrimary = (hit === closestHoriz || hit === closestVert);
+                    const color = isPrimary ? '#38bdf8' : 'rgba(148, 163, 184, 0.72)';
+                    const isHoriz = (hit.dir === 'W' || hit.dir === 'E');
+
+                    // Dimension ray from pipe center to wall face
+                    rulersG.appendChild(svgEl('line', {
+                        x1: sx0, y1: sy0, x2: sx1, y2: sy1,
+                        stroke: color,
+                        'stroke-width': isPrimary ? 11 : 7,
+                        'stroke-dasharray': isPrimary ? '36,22' : '24,24'
+                    }));
+
+                    // Wall face perpendicular tick
+                    const tick = isPrimary ? 46 : 30;
+                    if (isHoriz) {
+                        rulersG.appendChild(svgEl('line', {
+                            x1: sx1, y1: sy1 - tick, x2: sx1, y2: sy1 + tick,
+                            stroke: color, 'stroke-width': isPrimary ? 12 : 8
+                        }));
+                    } else {
+                        rulersG.appendChild(svgEl('line', {
+                            x1: sx1 - tick, y1: sy1, x2: sx1 + tick, y2: sy1,
+                            stroke: color, 'stroke-width': isPrimary ? 12 : 8
+                        }));
+                    }
+
+                    // Label pill at midpoint (with dark outline for clarity)
+                    const mx = 0.5 * (sx0 + sx1);
+                    const my = 0.5 * (sy0 + sy1);
+                    const clearEdge = Math.max(0, Math.round(hit.dist - radiusMm));
+                    const lblText = (isPrimary && radiusMm > 0 && hit.dist < 2200)
+                        ? `${hit.dir}: ${formatCmMm(hit.dist)} (clr ${formatCmMm(clearEdge)})`
+                        : `${hit.dir}: ${formatCmMm(hit.dist)}`;
+                    const lbl = svgEl('text', {
+                        x: isHoriz ? mx : (mx + 22),
+                        y: isHoriz ? (my - 26) : (my + 26),
+                        fill: isPrimary ? '#e0f2fe' : '#cbd5e1',
+                        stroke: '#070b14',
+                        'stroke-width': 26,
+                        'paint-order': 'stroke fill',
+                        'font-size': isPrimary ? 78 : 66,
+                        'font-weight': 700,
+                        'text-anchor': isHoriz ? 'middle' : 'start',
+                        'font-family': 'JetBrains Mono, monospace'
+                    });
+                    lbl.textContent = lblText;
+                    rulersG.appendChild(lbl);
+                });
+
+                svg.appendChild(rulersG);
+                return dists;
+            }
+
+            function resolveMeasureSnap2D(rawX, rawY, slice, refPt1) {
+                // 1. PRIORITY 1: Pipe Centerline Snap
+                // 1a. Vertical drop/riser pipe centers take top priority when clicking inside/near the drop circle
+                let bestDrop = null;
+                let bestDropDist = 110;
+                compiledPipes.forEach(pipe => {
+                    pipe.segments.forEach(seg => {
+                        if (!seg.isVertical) return;
+                        const d = Math.hypot(rawX - seg.p1[0], rawY - seg.p1[1]);
+                        const cap = Math.max(seg.diameterMm * 0.75, 90);
+                        if (d <= cap && d < bestDropDist) {
+                            bestDropDist = d;
+                            bestDrop = {
+                                x: Math.round(seg.p1[0]),
+                                y: Math.round(seg.p1[1]),
+                                z: Math.round(seg.p1[2]),
+                                snapKind: 'pipe_center',
+                                diameterMm: seg.diameterMm,
+                                label: `${seg.penetratesUpperConcrete ? 'Drop' : 'Riser'} Center Ø${seg.diameterMm} (${seg.id})`
+                            };
+                        }
+                    });
+                });
+                if (bestDrop) return bestDrop;
+
+                // 1b. Pipe joints/endpoints (priority within 65 mm) and horizontal pipe centerlines
+                let bestJoint = null;
+                let bestJointDist = 65;
+                let bestPipe = null;
+                let bestPipeDist = 155;
+
+                compiledPipes.forEach(pipe => {
+                    pipe.segments.forEach(seg => {
+                        if (seg.isVertical) return;
+
+                        // Segment endpoints / joints
+                        [seg.p1, seg.p2].forEach(pt => {
+                            const d = Math.hypot(rawX - pt[0], rawY - pt[1]);
+                            if (d < bestJointDist) {
+                                bestJointDist = d;
+                                bestJoint = {
+                                    x: Math.round(pt[0]),
+                                    y: Math.round(pt[1]),
+                                    z: Math.round(pt[2]),
+                                    snapKind: 'pipe_center',
+                                    diameterMm: seg.diameterMm,
+                                    label: `Pipe Joint Center Ø${seg.diameterMm} (${seg.id})`
+                                };
+                            }
+                            if (d < bestPipeDist * 0.95) {
+                                bestPipeDist = d;
+                                bestPipe = {
+                                    x: Math.round(pt[0]),
+                                    y: Math.round(pt[1]),
+                                    z: Math.round(pt[2]),
+                                    snapKind: 'pipe_center',
+                                    diameterMm: seg.diameterMm,
+                                    label: `Pipe Joint Center Ø${seg.diameterMm} (${seg.id})`
+                                };
+                            }
+                        });
+
+                        // Closest point along horizontal pipe barrel centerline
+                        const dx = seg.p2[0] - seg.p1[0];
+                        const dy = seg.p2[1] - seg.p1[1];
+                        const len2 = dx * dx + dy * dy;
+                        if (len2 > 200) {
+                            // If refPt1 is set, prefer 90-degree perpendicular projection from refPt1 onto this pipe centerline
+                            if (refPt1) {
+                                const tRef = ((refPt1.x - seg.p1[0]) * dx + (refPt1.y - seg.p1[1]) * dy) / len2;
+                                if (tRef >= 0 && tRef <= 1) {
+                                    const rx = seg.p1[0] + tRef * dx;
+                                    const ry = seg.p1[1] + tRef * dy;
+                                    const rz = seg.p1[2] + tRef * (seg.p2[2] - seg.p1[2]);
+                                    const dRef = Math.hypot(rawX - rx, rawY - ry);
+                                    if (dRef < Math.min(bestPipeDist, 125)) {
+                                        bestPipeDist = dRef;
+                                        bestPipe = {
+                                            x: Math.round(rx),
+                                            y: Math.round(ry),
+                                            z: Math.round(rz),
+                                            snapKind: 'pipe_center',
+                                            diameterMm: seg.diameterMm,
+                                            label: `Pipe Center ⊥ Ø${seg.diameterMm} (${seg.id})`
+                                        };
+                                    }
+                                }
+                            }
+                            const t = Math.max(0, Math.min(1, ((rawX - seg.p1[0]) * dx + (rawY - seg.p1[1]) * dy) / len2));
+                            const px = seg.p1[0] + t * dx;
+                            const py = seg.p1[1] + t * dy;
+                            const pz = seg.p1[2] + t * (seg.p2[2] - seg.p1[2]);
+                            const d = Math.hypot(rawX - px, rawY - py);
+                            const cap = Math.max(seg.diameterMm * 0.7, 95);
+                            if (d <= cap && d < bestPipeDist) {
+                                bestPipeDist = d;
+                                bestPipe = {
+                                    x: Math.round(px),
+                                    y: Math.round(py),
+                                    z: Math.round(pz),
+                                    snapKind: 'pipe_center',
+                                    diameterMm: seg.diameterMm,
+                                    label: `Pipe Center Ø${seg.diameterMm} (${seg.id})`
+                                };
+                            }
+                        }
+                    });
+                });
+                if (bestJoint) return bestJoint;
+                if (bestPipe) return bestPipe;
+
+                // 2. PRIORITY 2: Wall Corner Snap
+                const walls = (slice.exteriorWalls || []).concat(slice.internalWalls || []);
+                let bestCorner = null;
+                let bestCornerDist = 145;
+                walls.forEach(w => {
+                    if (!w) return;
+                    const corners = [
+                        [w.x1, w.y1], [w.x2, w.y1], [w.x2, w.y2], [w.x1, w.y2]
+                    ];
+                    corners.forEach(c => {
+                        const d = Math.hypot(rawX - c[0], rawY - c[1]);
+                        if (d < bestCornerDist) {
+                            bestCornerDist = d;
+                            bestCorner = {
+                                x: Math.round(c[0]),
+                                y: Math.round(c[1]),
+                                z: null,
+                                snapKind: 'corner',
+                                label: `Wall Corner (${w.id})`
+                            };
+                        }
+                    });
+                });
+                if (bestCorner) return bestCorner;
+
+                // 3. PRIORITY 3: Wall Face Snap (with 90-degree perpendicular foot from refPt1 when nearby)
+                let bestWall = null;
+                let bestWallDist = 135;
+                walls.forEach(w => {
+                    if (!w) return;
+                    const x1 = Math.min(w.x1, w.x2), x2 = Math.max(w.x1, w.x2);
+                    const y1 = Math.min(w.y1, w.y2), y2 = Math.max(w.y1, w.y2);
+                    const edges = [
+                        { ax: 'x', a: x1, b: x2, fixed: y1 },
+                        { ax: 'x', a: x1, b: x2, fixed: y2 },
+                        { ax: 'y', a: y1, b: y2, fixed: x1 },
+                        { ax: 'y', a: y1, b: y2, fixed: x2 }
+                    ];
+                    edges.forEach(ed => {
+                        if (ed.ax === 'x') {
+                            const cx = Math.max(ed.a, Math.min(ed.b, rawX));
+                            const d = Math.hypot(rawX - cx, rawY - ed.fixed);
+                            if (d < bestWallDist) {
+                                let snapX = cx;
+                                let perp = false;
+                                if (refPt1 && refPt1.x >= ed.a && refPt1.x <= ed.b && Math.abs(rawX - refPt1.x) < 220) {
+                                    snapX = refPt1.x;
+                                    perp = true;
+                                }
+                                bestWallDist = d;
+                                bestWall = {
+                                    x: Math.round(snapX),
+                                    y: Math.round(ed.fixed),
+                                    z: null,
+                                    snapKind: perp ? 'wall_perp' : 'wall',
+                                    label: `Wall ${perp ? '⊥ ' : ''}(${w.id})`
+                                };
+                            }
+                        } else {
+                            const cy = Math.max(ed.a, Math.min(ed.b, rawY));
+                            const d = Math.hypot(rawX - ed.fixed, rawY - cy);
+                            if (d < bestWallDist) {
+                                let snapY = cy;
+                                let perp = false;
+                                if (refPt1 && refPt1.y >= ed.a && refPt1.y <= ed.b && Math.abs(rawY - refPt1.y) < 220) {
+                                    snapY = refPt1.y;
+                                    perp = true;
+                                }
+                                bestWallDist = d;
+                                bestWall = {
+                                    x: Math.round(ed.fixed),
+                                    y: Math.round(snapY),
+                                    z: null,
+                                    snapKind: perp ? 'wall_perp' : 'wall',
+                                    label: `Wall ${perp ? '⊥ ' : ''}(${w.id})`
+                                };
+                            }
+                        }
+                    });
+                });
+                if (bestWall) return bestWall;
+
+                // 4. Fallback: 10 mm precision free snap
+                return {
+                    x: Math.round(rawX / 10) * 10,
+                    y: Math.round(rawY / 10) * 10,
+                    z: null,
+                    snapKind: 'free',
+                    label: 'Point'
+                };
+            }
+
+            function updateMeasureReadoutUI() {
+                const box = document.getElementById('measure-readout-box');
+                const mainEl = document.getElementById('measure-readout-main');
+                const subEl = document.getElementById('measure-readout-sub');
+                if (!box || !mainEl || !subEl) return;
+
+                const m = state.measure;
+                const active = (state.toolMode === 'measure' || !!m.pt1);
+                box.classList.toggle('visible', active);
+                if (!active) return;
+
+                const p2 = m.pt2 || (state.toolMode === 'measure' ? m.hoverPt : null);
+                if (!m.pt1) {
+                    mainEl.textContent = m.hoverPt
+                        ? `Hover: ${m.hoverPt.label} [${m.hoverPt.x}, ${m.hoverPt.y}]`
+                        : 'Click Point 1 (Pipe Center, Wall, or Corner)';
+                    subEl.textContent = 'Pipes snap automatically to exact centerline.';
+                    return;
+                }
+                if (!p2) {
+                    mainEl.textContent = `P1: ${m.pt1.label} — click Point 2`;
+                    subEl.textContent = `P1 = [${m.pt1.x}, ${m.pt1.y}] mm`;
+                    return;
+                }
+
+                const dx = Math.abs(p2.x - m.pt1.x);
+                const dy = Math.abs(p2.y - m.pt1.y);
+                const dist2D = Math.round(Math.hypot(dx, dy));
+                let mainTxt = `${formatCmMm(dist2D)} (${dist2D} mm)`;
+                if (m.pt1.z !== null && p2.z !== null) {
+                    const dz = Math.abs(p2.z - m.pt1.z);
+                    if (dz > 2) {
+                        const dist3D = Math.round(Math.hypot(dx, dy, dz));
+                        mainTxt += ` • 3D: ${formatCmMm(dist3D)}`;
+                    }
+                }
+                mainEl.textContent = mainTxt;
+                subEl.textContent = `${m.pt1.label} → ${p2.label} | ΔX=${formatCmMm(dx)}, ΔY=${formatCmMm(dy)}`;
+            }
+
+            function drawMeasureOverlay2D(svg) {
+                const m = state.measure;
+                const p1 = m.pt1;
+                const p2 = m.pt2 || (state.toolMode === 'measure' ? m.hoverPt : null);
+                if (!p1 && !(state.toolMode === 'measure' && m.hoverPt)) return;
+
+                const g = svgEl('g', { 'pointer-events': 'none' });
+
+                function drawSnapMarker(pt, accent, tagPrefix) {
+                    const sx = toSvgX(pt.x);
+                    const sy = pt.y;
+                    const isPipe = pt.snapKind === 'pipe_center';
+                    g.appendChild(svgEl('circle', {
+                        cx: sx, cy: sy,
+                        r: isPipe ? 64 : 44,
+                        fill: isPipe ? 'rgba(251, 146, 60, 0.28)' : 'rgba(16, 185, 129, 0.25)',
+                        stroke: isPipe ? '#fb923c' : accent,
+                        'stroke-width': 12
+                    }));
+                    g.appendChild(svgEl('line', { x1: sx - 52, y1: sy, x2: sx + 52, y2: sy, stroke: '#ffffff', 'stroke-width': 9 }));
+                    g.appendChild(svgEl('line', { x1: sx, y1: sy - 52, x2: sx, y2: sy + 52, stroke: '#ffffff', 'stroke-width': 9 }));
+                    if (tagPrefix) {
+                        const t = svgEl('text', {
+                            x: sx, y: sy + (isPipe ? 118 : 96),
+                            fill: isPipe ? '#fed7aa' : '#a7f3d0',
+                            stroke: '#070b14',
+                            'stroke-width': 24,
+                            'paint-order': 'stroke fill',
+                            'font-size': 70,
+                            'font-weight': 700,
+                            'text-anchor': 'middle',
+                            'font-family': 'JetBrains Mono, monospace'
+                        });
+                        t.textContent = `${tagPrefix}: ${pt.label}`;
+                        g.appendChild(t);
+                    }
+                }
+
+                if (!p1 && m.hoverPt) {
+                    drawSnapMarker(m.hoverPt, '#34d399', 'P1');
+                    svg.appendChild(g);
+                    return;
+                }
+
+                drawSnapMarker(p1, '#34d399', 'P1');
+                if (p2) {
+                    const sx1 = toSvgX(p1.x), sy1 = p1.y;
+                    const sx2 = toSvgX(p2.x), sy2 = p2.y;
+                    const dx = Math.abs(p2.x - p1.x);
+                    const dy = Math.abs(p2.y - p1.y);
+                    const dist2D = Math.round(Math.hypot(dx, dy));
+
+                    // Faint ΔX / ΔY right-triangle projection guides if angled
+                    if (dx >= 25 && dy >= 25) {
+                        g.appendChild(svgEl('line', {
+                            x1: sx1, y1: sy1, x2: sx2, y2: sy1,
+                            stroke: 'rgba(52, 211, 153, 0.45)', 'stroke-width': 8, 'stroke-dasharray': '24,20'
+                        }));
+                        g.appendChild(svgEl('line', {
+                            x1: sx2, y1: sy1, x2: sx2, y2: sy2,
+                            stroke: 'rgba(52, 211, 153, 0.45)', 'stroke-width': 8, 'stroke-dasharray': '24,20'
+                        }));
+                        const dxLbl = svgEl('text', {
+                            x: 0.5 * (sx1 + sx2), y: sy1 - 24,
+                            fill: '#6ee7b7', stroke: '#070b14', 'stroke-width': 22, 'paint-order': 'stroke fill',
+                            'font-size': 64, 'font-weight': 700, 'text-anchor': 'middle', 'font-family': 'JetBrains Mono, monospace'
+                        });
+                        dxLbl.textContent = `ΔX ${formatCmMm(dx)}`;
+                        g.appendChild(dxLbl);
+
+                        const dyLbl = svgEl('text', {
+                            x: sx2 + 24, y: 0.5 * (sy1 + sy2) + 22,
+                            fill: '#6ee7b7', stroke: '#070b14', 'stroke-width': 22, 'paint-order': 'stroke fill',
+                            'font-size': 64, 'font-weight': 700, 'text-anchor': 'start', 'font-family': 'JetBrains Mono, monospace'
+                        });
+                        dyLbl.textContent = `ΔY ${formatCmMm(dy)}`;
+                        g.appendChild(dyLbl);
+                    }
+
+                    // Primary dimension line (dark halo + bright emerald stroke)
+                    g.appendChild(svgEl('line', {
+                        x1: sx1, y1: sy1, x2: sx2, y2: sy2,
+                        stroke: '#070b14', 'stroke-width': 28, 'stroke-linecap': 'round'
+                    }));
+                    g.appendChild(svgEl('line', {
+                        x1: sx1, y1: sy1, x2: sx2, y2: sy2,
+                        stroke: '#10b981', 'stroke-width': 14, 'stroke-linecap': 'round',
+                        'stroke-dasharray': m.pt2 ? 'none' : '40,22'
+                    }));
+
+                    drawSnapMarker(p2, '#34d399', m.pt2 ? 'P2' : 'TO');
+
+                    // Main distance label at midpoint
+                    const mx = 0.5 * (sx1 + sx2);
+                    const my = 0.5 * (sy1 + sy2);
+                    const mainLbl = svgEl('text', {
+                        x: mx, y: my - 42,
+                        fill: '#ffffff',
+                        stroke: '#064e3b',
+                        'stroke-width': 34,
+                        'paint-order': 'stroke fill',
+                        'font-size': 96,
+                        'font-weight': 800,
+                        'text-anchor': 'middle',
+                        'font-family': 'JetBrains Mono, monospace'
+                    });
+                    mainLbl.textContent = `${formatCmMm(dist2D)} (${dist2D} mm)`;
+                    g.appendChild(mainLbl);
+                }
+
+                svg.appendChild(g);
+            }
+
+            function render2DPlan() {
+                const svg = document.getElementById('plan-svg');
+                if (!svg) return;
+                svg.setAttribute('viewBox', `${state.vb.x} ${state.vb.y} ${state.vb.w} ${state.vb.h}`);
+                svg.classList.toggle('select-mode', state.toolMode === 'select');
+                svg.replaceChildren();
+
+                const sc = getActiveScope();
+                const planFloor = sc.floor === 'ground' ? 'ground' : (sc.floor === 'basement' ? 'basement' : 'first');
+                document.getElementById('plan-room-label').textContent = `${sc.code} (${planFloor === 'first' ? 'Piętro' : (planFloor === 'ground' ? 'Parter' : 'Piwnica')})`;
+
+                // 1. CAD Grid (500 mm major, 100 mm minor when zoomed in — aligned to canonical world mm)
+                const gridG = svgEl('g', { opacity: '0.5' });
+                const step = state.vb.w < 4500 ? 100 : 500;
+                const wxStart = Math.floor((fromSvgX(state.vb.x + state.vb.w) - 1000) / step) * step;
+                const wxEnd = Math.ceil((fromSvgX(state.vb.x) + 1000) / step) * step;
+                const yStart = Math.floor((state.vb.y - 1000) / step) * step;
+                const yEnd = Math.ceil((state.vb.y + state.vb.h + 1000) / step) * step;
+                const sxLeft = toSvgX(wxEnd);
+                const sxRight = toSvgX(wxStart);
+                for (let wx = wxStart; wx <= wxEnd; wx += step) {
+                    const isMajor = (wx % 500 === 0);
+                    const sx = toSvgX(wx);
+                    gridG.appendChild(svgEl('line', {
+                        x1: sx, y1: yStart, x2: sx, y2: yEnd,
+                        stroke: isMajor ? 'rgba(148,163,184,0.16)' : 'rgba(148,163,184,0.06)',
+                        'stroke-width': isMajor ? 8 : 4
+                    }));
+                }
+                for (let y = yStart; y <= yEnd; y += step) {
+                    const isMajor = (y % 500 === 0);
+                    gridG.appendChild(svgEl('line', {
+                        x1: sxLeft, y1: y, x2: sxRight, y2: y,
+                        stroke: isMajor ? 'rgba(148,163,184,0.16)' : 'rgba(148,163,184,0.06)',
+                        'stroke-width': isMajor ? 8 : 4
+                    }));
+                }
+                svg.appendChild(gridG);
+
+                // 2. Concrete Slab Outline (FLOOR_UPPER_CONCRETE)
+                const slabG = svgEl('g');
+                const ptsAttr = PipeStore.UPPER_SLAB_FOOTPRINT.map(p => `${toSvgX(p[0])},${p[1]}`).join(' ');
+                slabG.appendChild(svgEl('polygon', {
+                    points: ptsAttr,
+                    fill: planFloor === 'first' ? 'rgba(148, 163, 184, 0.10)' : 'rgba(148, 163, 184, 0.03)',
+                    stroke: 'rgba(148, 163, 184, 0.45)',
+                    'stroke-width': 14,
+                    'stroke-dasharray': '70,40'
+                }));
+                svg.appendChild(slabG);
+
+                // 3. Highlight Active Room Section Box
+                svg.appendChild(svgEl('rect', {
+                    x: toSvgX(sc.xMax), y: sc.yMin,
+                    width: sc.xMax - sc.xMin, height: sc.yMax - sc.yMin,
+                    fill: 'rgba(56, 189, 248, 0.04)',
+                    stroke: 'rgba(56, 189, 248, 0.42)',
+                    'stroke-width': 14,
+                    'stroke-dasharray': '90,45'
+                }));
+
+                // 4. Floor-Below Ghost Walls (if First Floor & Show Floor Below ON)
+                if (planFloor === 'first' && state.showFloorBelow) {
+                    const belowSlice = WallService.getFloorPlanSlice('ground', 1200);
+                    const belowG = svgEl('g', { opacity: '0.28' });
+                    (belowSlice.internalWalls || []).concat(belowSlice.exteriorWalls || []).forEach(w => {
+                        const polys = (Array.isArray(w.solidPolygons2D) && w.solidPolygons2D.length > 0)
+                            ? w.solidPolygons2D
+                            : (w.footprint2D ? [w.footprint2D] : []);
+                        polys.forEach(poly => {
+                            belowG.appendChild(svgEl('polygon', {
+                                points: poly.map(p => `${toSvgX(p[0])},${p[1]}`).join(' '),
+                                fill: 'none',
+                                stroke: '#38bdf8',
+                                'stroke-width': 10,
+                                'stroke-dasharray': '40,30'
+                            }));
+                        });
+                    });
+                    svg.appendChild(belowG);
+                }
+
+                // 5. Active Floor Walls + Door & Window Openings from WallService
+                const sliceFloor = planFloor === 'basement' ? 'ground' : planFloor;
+                const slice = WallService.getFloorPlanSlice(sliceFloor, 1200);
+                const wallsG = svgEl('g');
+                const openings2DG = svgEl('g', { 'pointer-events': 'none' });
+
+                function drawWallOpenings2D(w) {
+                    const ops = (w.openings || []).filter(op => op && op.active !== false);
+                    if (ops.length === 0) return;
+                    const doorsById = {};
+                    (w.doors || []).forEach(d => { if (d && d.id) doorsById[d.id] = d; });
+                    const isXAxis = (w.axis === 'x');
+                    const t0 = isXAxis ? w.y1 : w.x1;
+                    const t1 = isXAxis ? w.y2 : w.x2;
+                    const tMid = 0.5 * (t0 + t1);
+
+                    ops.forEach(op => {
+                        const s0 = Math.min(op.start, op.end);
+                        const s1 = Math.max(op.start, op.end);
+                        const span = s1 - s0;
+                        if (span < 40) return;
+                        const sMid = 0.5 * (s0 + s1);
+                        const isWindow = (op.kind === 'window');
+
+                        const rectX = isXAxis ? toSvgX(s1) : toSvgX(t1);
+                        const rectY = isXAxis ? t0 : s0;
+                        const rectW = isXAxis ? span : (t1 - t0);
+                        const rectH = isXAxis ? (t1 - t0) : span;
+
+                        if (isWindow) {
+                            // Window opening glass band + crisp double sill/glazing lines
+                            openings2DG.appendChild(svgEl('rect', {
+                                x: rectX, y: rectY, width: rectW, height: rectH,
+                                fill: 'rgba(56, 189, 248, 0.22)',
+                                stroke: '#38bdf8',
+                                'stroke-width': 10
+                            }));
+                            // Glazing center bar
+                            openings2DG.appendChild(svgEl('line', {
+                                x1: toSvgX(isXAxis ? s0 : tMid),
+                                y1: isXAxis ? tMid : s0,
+                                x2: toSvgX(isXAxis ? s1 : tMid),
+                                y2: isXAxis ? tMid : s1,
+                                stroke: '#7dd3fc',
+                                'stroke-width': 16
+                            }));
+                            const wLbl = svgEl('text', {
+                                x: toSvgX(isXAxis ? sMid : tMid),
+                                y: (isXAxis ? t0 - 45 : sMid + 24),
+                                fill: '#7dd3fc',
+                                'font-size': 82,
+                                'font-weight': 700,
+                                'text-anchor': 'middle',
+                                'font-family': 'JetBrains Mono, monospace'
+                            });
+                            wLbl.textContent = op.id;
+                            openings2DG.appendChild(wLbl);
+                        } else {
+                            // Door opening threshold + open door leaf + quarter-circle swing arc
+                            openings2DG.appendChild(svgEl('rect', {
+                                x: rectX, y: rectY, width: rectW, height: rectH,
+                                fill: 'rgba(251, 191, 36, 0.14)',
+                                stroke: '#fbbf24',
+                                'stroke-width': 8,
+                                'stroke-dasharray': '28,18'
+                            }));
+
+                            const doorMeta = doorsById[op.id] || op;
+                            const swingDir = (doorMeta && typeof doorMeta.swingDir === 'number' && doorMeta.swingDir !== 0)
+                                ? Math.sign(doorMeta.swingDir)
+                                : 1;
+                            const hingeStart = Boolean(doorMeta && doorMeta.hingeStart);
+                            const leafLen = Math.min(span, 1100);
+                            const hAxis = hingeStart ? s0 : s1;
+                            const hOrtho = swingDir > 0 ? t1 : t0;
+                            const openOrtho = hOrtho + swingDir * leafLen;
+
+                            // Door leaf line
+                            openings2DG.appendChild(svgEl('line', {
+                                x1: toSvgX(isXAxis ? hAxis : hOrtho),
+                                y1: isXAxis ? hOrtho : hAxis,
+                                x2: toSvgX(isXAxis ? hAxis : openOrtho),
+                                y2: isXAxis ? openOrtho : hAxis,
+                                stroke: '#fbbf24',
+                                'stroke-width': 16,
+                                'stroke-linecap': 'round'
+                            }));
+
+                            // Quarter-circle swing arc (10-segment polyline)
+                            const arcPts = [];
+                            const dirAxis = hingeStart ? 1 : -1;
+                            for (let k = 0; k <= 10; k++) {
+                                const ang = (k / 10) * (Math.PI * 0.5);
+                                const aCoord = hAxis + dirAxis * leafLen * Math.cos(ang);
+                                const oCoord = hOrtho + swingDir * leafLen * Math.sin(ang);
+                                arcPts.push(isXAxis
+                                    ? `${toSvgX(aCoord).toFixed(1)},${oCoord.toFixed(1)}`
+                                    : `${toSvgX(oCoord).toFixed(1)},${aCoord.toFixed(1)}`);
+                            }
+                            openings2DG.appendChild(svgEl('polyline', {
+                                points: arcPts.join(' '),
+                                fill: 'none',
+                                stroke: 'rgba(251, 191, 36, 0.65)',
+                                'stroke-width': 9,
+                                'stroke-dasharray': '24,18'
+                            }));
+
+                            const dLbl = svgEl('text', {
+                                x: toSvgX(isXAxis ? sMid : (tMid + (swingDir * 140))),
+                                y: isXAxis ? (tMid + (swingDir * 120)) : sMid + 24,
+                                fill: '#fde68a',
+                                'font-size': 72,
+                                'font-weight': 700,
+                                'text-anchor': 'middle',
+                                'font-family': 'JetBrains Mono, monospace'
+                            });
+                            dLbl.textContent = op.id;
+                            openings2DG.appendChild(dLbl);
+                        }
+                    });
+                }
+
+                (slice.exteriorWalls || []).forEach(w => {
+                    const polys = (Array.isArray(w.solidPolygons2D) && w.solidPolygons2D.length > 0)
+                        ? w.solidPolygons2D
+                        : (w.footprint2D ? [w.footprint2D] : []);
+                    polys.forEach(poly => {
+                        wallsG.appendChild(svgEl('polygon', {
+                            points: poly.map(p => `${toSvgX(p[0])},${p[1]}`).join(' '),
+                            fill: '#334155',
+                            stroke: '#64748b',
+                            'stroke-width': 10
+                        }));
+                    });
+                    drawWallOpenings2D(w);
+                });
+                (slice.internalWalls || []).forEach(w => {
+                    const polys = (Array.isArray(w.solidPolygons2D) && w.solidPolygons2D.length > 0)
+                        ? w.solidPolygons2D
+                        : (w.footprint2D ? [w.footprint2D] : []);
+                    polys.forEach(poly => {
+                        wallsG.appendChild(svgEl('polygon', {
+                            points: poly.map(p => `${toSvgX(p[0])},${p[1]}`).join(' '),
+                            fill: '#475569',
+                            stroke: '#94a3b8',
+                            'stroke-width': 8
+                        }));
+                    });
+                    drawWallOpenings2D(w);
+                });
+                svg.appendChild(wallsG);
+                svg.appendChild(openings2DG);
+
+                // 6. Room Labels
+                const roomLabels = [
+                    { text: '1.01 Sypialnia', x: 8535, y: 5055, f: 'first' },
+                    { text: '1.02 Łazienka', x: 11875, y: 5055, f: 'first' },
+                    { text: '1.03 Łazienka', x: 14305, y: 5055, f: 'first' },
+                    { text: '1.05 Pokój', x: 17940, y: 5055, f: 'first' },
+                    { text: '1.06 Korytarz', x: 13115, y: 7850, f: 'first' },
+                    { text: '1.08 Garderoba', x: 8535, y: 9160, f: 'first' },
+                    { text: '1.04 Pokój', x: 18150, y: 9750, f: 'first' },
+                    { text: '0.13 Kuchnia', x: 9310, y: 4660, f: 'ground' },
+                    { text: '0.03 Kotłownia', x: 13095, y: 4700, f: 'ground' },
+                    { text: '0.06 WC', x: 13095, y: 7325, f: 'ground' },
+                    { text: '0.08 Pralnia', x: 18340, y: 12350, f: 'ground' },
+                    { text: '0.09 Łazienka', x: 19075, y: 14275, f: 'ground' }
+                ];
+                const lblG = svgEl('g', { 'pointer-events': 'none' });
+                roomLabels.filter(r => r.f === sliceFloor).forEach(r => {
+                    const t = svgEl('text', {
+                        x: toSvgX(r.x), y: r.y,
+                        fill: 'rgba(148, 163, 184, 0.50)',
+                        'font-size': 170,
+                        'font-weight': 700,
+                        'text-anchor': 'middle',
+                        'font-family': 'Outfit, sans-serif'
+                    });
+                    t.textContent = r.text;
+                    lblG.appendChild(t);
+                });
+                svg.appendChild(lblG);
+
+                // 7. Placed Orange PVC-U Sewage Pipes
+                const pipesG = svgEl('g');
+                compiledPipes.forEach(pipe => {
+                    const isSelPipe = pipe.id === state.selectedPipeId;
+                    pipe.segments.forEach(seg => {
+                        const isSelSeg = isSelPipe && seg.id === state.selectedSegId;
+                        const strokeW = Math.max(seg.diameterMm, 44);
+                        const isBelowSlab = Math.max(seg.p1[2], seg.p2[2]) <= PipeStore.CONCRETE_Z_BOT + 10;
+
+                        if (seg.isVertical) {
+                            const cx = toSvgX(seg.p1[0]);
+                            const cy = seg.p1[1];
+                            const r = Math.max(seg.diameterMm * 0.5, 28);
+                            // Penetration core-drill outer halo
+                            if (seg.penetratesUpperConcrete) {
+                                pipesG.appendChild(svgEl('circle', {
+                                    cx, cy, r: r + 26,
+                                    fill: 'rgba(225, 29, 72, 0.25)',
+                                    stroke: '#fb7185',
+                                    'stroke-width': 12,
+                                    'stroke-dasharray': '22,14'
+                                }));
+                            }
+                            const circ = svgEl('circle', {
+                                cx, cy, r,
+                                fill: isSelSeg ? '#fb923c' : '#ea580c',
+                                stroke: isSelSeg ? '#ffffff' : '#7c2d12',
+                                'stroke-width': isSelSeg ? 16 : 10,
+                                style: 'cursor: pointer;'
+                            });
+                            circ.addEventListener('click', ev => {
+                                ev.stopPropagation();
+                                if (state.toolMode === 'select') {
+                                    selectSegment(pipe.id, seg.id);
+                                }
+                            });
+                            pipesG.appendChild(circ);
+
+                            // Crosshair inside vertical riser
+                            pipesG.appendChild(svgEl('line', {
+                                x1: cx - r * 0.6, y1: cy - r * 0.6,
+                                x2: cx + r * 0.6, y2: cy + r * 0.6,
+                                stroke: '#fff7ed', 'stroke-width': 10, 'pointer-events': 'none'
+                            }));
+                            pipesG.appendChild(svgEl('line', {
+                                x1: cx + r * 0.6, y1: cy - r * 0.6,
+                                x2: cx - r * 0.6, y2: cy + r * 0.6,
+                                stroke: '#fff7ed', 'stroke-width': 10, 'pointer-events': 'none'
+                            }));
+
+                            const penLbl = svgEl('text', {
+                                x: cx + r + 35, y: cy - 10,
+                                fill: seg.penetratesUpperConcrete ? '#fda4af' : '#fed7aa',
+                                'font-size': 82,
+                                'font-weight': 700,
+                                'font-family': 'JetBrains Mono, monospace',
+                                'pointer-events': 'none'
+                            });
+                            penLbl.textContent = seg.penetratesUpperConcrete
+                                ? `⊗ Ø${seg.diameterMm} FLOOR DROP`
+                                : `↕ Ø${seg.diameterMm}`;
+                            pipesG.appendChild(penLbl);
+                        } else {
+                            const sx1 = toSvgX(seg.p1[0]), sy1 = seg.p1[1];
+                            const sx2 = toSvgX(seg.p2[0]), sy2 = seg.p2[1];
+                            // Outer dark border for crisp orange plastic contrast
+                            pipesG.appendChild(svgEl('line', {
+                                x1: sx1, y1: sy1,
+                                x2: sx2, y2: sy2,
+                                stroke: isSelSeg ? '#ffffff' : '#7c2d12',
+                                'stroke-width': strokeW + (isSelSeg ? 26 : 14),
+                                'stroke-linecap': 'round',
+                                opacity: isBelowSlab && planFloor === 'first' ? '0.55' : '1'
+                            }));
+                            const mainLine = svgEl('line', {
+                                x1: sx1, y1: sy1,
+                                x2: sx2, y2: sy2,
+                                stroke: isSelSeg ? '#fb923c' : '#ea580c',
+                                'stroke-width': strokeW,
+                                'stroke-linecap': 'round',
+                                'stroke-dasharray': isBelowSlab && planFloor === 'first' ? '80,40' : 'none',
+                                opacity: isBelowSlab && planFloor === 'first' ? '0.7' : '1',
+                                style: 'cursor: pointer;'
+                            });
+                            mainLine.addEventListener('click', ev => {
+                                ev.stopPropagation();
+                                if (state.toolMode === 'select') {
+                                    selectSegment(pipe.id, seg.id);
+                                }
+                            });
+                            pipesG.appendChild(mainLine);
+
+                            // Center highlight + diameter/length tag
+                            const mx = 0.5 * (sx1 + sx2);
+                            const my = 0.5 * (sy1 + sy2);
+                            const tag = svgEl('text', {
+                                x: mx, y: my - strokeW * 0.7 - 24,
+                                fill: isSelSeg ? '#ffffff' : '#fed7aa',
+                                'font-size': 78,
+                                'font-weight': 700,
+                                'text-anchor': 'middle',
+                                'font-family': 'JetBrains Mono, monospace',
+                                'pointer-events': 'none'
+                            });
+                            tag.textContent = `Ø${seg.diameterMm} • ${(seg.totalLenMm / 10).toFixed(0)}cm${seg.slopePct > 0 ? ` (${seg.slopePct}%)` : ''}`;
+                            pipesG.appendChild(tag);
+                        }
+
+                        // Interactive Endpoint Handles (draggable in Select mode)
+                        [seg.p1, seg.p2].forEach((pt, endIdx) => {
+                            const h = svgEl('circle', {
+                                cx: toSvgX(pt[0]), cy: pt[1],
+                                r: isSelSeg ? 38 : 26,
+                                fill: isSelSeg ? '#fde047' : '#fdba74',
+                                stroke: '#0f172a',
+                                'stroke-width': 10,
+                                style: state.toolMode === 'select' ? 'cursor: grab;' : 'pointer-events: none;'
+                            });
+                            if (state.toolMode === 'select') {
+                                h.addEventListener('mousedown', ev => {
+                                    ev.stopPropagation();
+                                    selectSegment(pipe.id, seg.id);
+                                    state.draggingNode = {
+                                        pipeId: pipe.id,
+                                        origPt: pt.slice()
+                                    };
+                                });
+                            }
+                            pipesG.appendChild(h);
+                        });
+                    });
+                });
+                svg.appendChild(pipesG);
+
+                // 8. Live Nearby-Wall Distance Rulers + Routing/Drop Preview + 2-Point Measure Overlay
+                if (state.snappedPreview2D && state.toolMode === 'route') {
+                    const pv = state.snappedPreview2D;
+                    drawWallDistanceRulers2D(svg, pv.x, pv.y, state.activeDiameterMm, slice);
+                    const pvx = toSvgX(pv.x);
+                    const prevG = svgEl('g', { 'pointer-events': 'none' });
+                    if (state.activeChain && state.activeChain.pt) {
+                        const a = state.activeChain.pt;
+                        const ax = toSvgX(a[0]);
+                        const dist = Math.hypot(pv.x - a[0], pv.y - a[1]);
+                        prevG.appendChild(svgEl('line', {
+                            x1: ax, y1: a[1], x2: pvx, y2: pv.y,
+                            stroke: '#fb923c',
+                            'stroke-width': Math.max(state.activeDiameterMm, 44),
+                            'stroke-linecap': 'round',
+                            'stroke-dasharray': '70,40',
+                            opacity: '0.72'
+                        }));
+                        const angDeg = Math.round(((Math.atan2(pv.y - a[1], pvx - ax) * 180 / Math.PI) + 360) % 360);
+                        const lbl = svgEl('text', {
+                            x: 0.5 * (ax + pvx),
+                            y: 0.5 * (a[1] + pv.y) - 80,
+                            fill: '#fef08a',
+                            'font-size': 92,
+                            'font-weight': 700,
+                            'text-anchor': 'middle',
+                            'font-family': 'JetBrains Mono, monospace'
+                        });
+                        lbl.textContent = `${(dist / 10).toFixed(0)} cm • ${angDeg}° • Z₂=${pv.z} mm`;
+                        prevG.appendChild(lbl);
+                    }
+                    prevG.appendChild(svgEl('circle', {
+                        cx: pvx, cy: pv.y,
+                        r: pv.snappedToPipe ? 60 : 42,
+                        fill: pv.snappedToPipe ? 'rgba(56, 189, 248, 0.35)' : 'rgba(251, 146, 60, 0.35)',
+                        stroke: pv.snappedToPipe ? '#38bdf8' : '#fde047',
+                        'stroke-width': 12
+                    }));
+                    svg.appendChild(prevG);
+                } else if (state.snappedPreview2D && state.toolMode === 'penetrate') {
+                    const pv = state.snappedPreview2D;
+                    drawWallDistanceRulers2D(svg, pv.x, pv.y, state.activeDiameterMm, slice);
+                    const pvx = toSvgX(pv.x);
+                    const penG = svgEl('g', { 'pointer-events': 'none' });
+                    const r = Math.max(state.activeDiameterMm * 0.5, 32);
+                    penG.appendChild(svgEl('circle', {
+                        cx: pvx, cy: pv.y, r: r + 28,
+                        fill: 'rgba(225, 29, 72, 0.25)',
+                        stroke: '#fb7185', 'stroke-width': 12, 'stroke-dasharray': '24,14'
+                    }));
+                    penG.appendChild(svgEl('circle', {
+                        cx: pvx, cy: pv.y, r,
+                        fill: 'rgba(234, 88, 12, 0.72)',
+                        stroke: '#ffffff', 'stroke-width': 10
+                    }));
+                    const lbl = svgEl('text', {
+                        x: pvx + r + 42, y: pv.y + 25,
+                        fill: '#fecdd3', 'font-size': 86, 'font-weight': 700,
+                        'font-family': 'JetBrains Mono, monospace'
+                    });
+                    lbl.textContent = `DROP Ø${state.activeDiameterMm} → Z=${state.dropTargetZMm}`;
+                    penG.appendChild(lbl);
+                    svg.appendChild(penG);
+                } else if (state.toolMode === 'select') {
+                    // Show live nearby-wall rulers from center of selected vertical drop pipe (or dragged node)
+                    if (state.draggingNode && state.draggingNode.origPt) {
+                        const dp = state.draggingNode.origPt;
+                        drawWallDistanceRulers2D(svg, dp[0], dp[1], state.activeDiameterMm, slice);
+                    } else if (state.selectedPipeId && state.selectedSegId) {
+                        const sp = compiledPipes.find(p => p.id === state.selectedPipeId);
+                        const ss = sp && sp.segments.find(s => s.id === state.selectedSegId);
+                        if (ss && ss.isVertical) {
+                            drawWallDistanceRulers2D(svg, ss.p1[0], ss.p1[1], ss.diameterMm, slice);
+                        }
+                    }
+                }
+
+                // 9. 2-Point Distance Check Overlay (persists until cleared)
+                drawMeasureOverlay2D(svg);
+                updateMeasureReadoutUI();
+
+                // Update Active Chain HUD Banner
+                const chainHud = document.getElementById('plan-chain-hud');
+                if (state.activeChain && state.activeChain.pt) {
+                    const p = state.activeChain.pt;
+                    chainHud.style.display = 'flex';
+                    chainHud.textContent = `Active Chain (${state.activeChain.pipeId}) @ [${p[0]}, ${p[1]}, Z=${p[2]}] • Click next point or press D to Drop Through Floor`;
+                } else {
+                    chainHud.style.display = 'none';
+                }
+            }
+
+            // =================================================================
+            // 4. PIPE BUILDING & FLOOR PENETRATION ACTIONS
+            // =================================================================
+            function getOrCreateTargetPipeId() {
+                if (state.activeChain && state.activeChain.pipeId && PipeStore.getById(state.activeChain.pipeId)) {
+                    return state.activeChain.pipeId;
+                }
+                if (state.selectedPipeId && PipeStore.getById(state.selectedPipeId)) {
+                    return state.selectedPipeId;
+                }
+                const sc = getActiveScope();
+                const seq = PipeStore.getAll().length + 1;
+                const newId = `PIPE_${sc.id.replace(/[^A-Za-z0-9]/g, '_')}_${seq}`;
+                return newId;
+            }
+
+            function appendSegmentToPipe(pipeId, segObj) {
+                const existing = PipeStore.getById(pipeId);
+                if (existing) {
+                    const created = PipeStore.addSegment(pipeId, segObj);
+                    if (created) {
+                        state.selectedPipeId = pipeId;
+                        state.selectedSegId = created.id;
+                    }
+                    return created;
+                }
+                const sc = getActiveScope();
+                const createdPipe = PipeStore.addPipe({
+                    id: pipeId,
+                    name: `${sc.code} Sewage Pipe Run #${PipeStore.getAll().length + 1}`,
+                    roomId: sc.id,
+                    floor: sc.floor === 'all' ? 'first' : sc.floor,
+                    segments: [segObj]
+                });
+                if (createdPipe && createdPipe.segments[0]) {
+                    state.selectedPipeId = createdPipe.id;
+                    state.selectedSegId = createdPipe.segments[0].id;
+                    return createdPipe.segments[0];
+                }
+                return null;
+            }
+
+            function dropVerticalThroughFloorAt(x, y, zTopStart, pipeIdOpt) {
+                const zTop = Math.round(zTopStart);
+                const zBot = Math.round(state.dropTargetZMm);
+                if (Math.abs(zTop - zBot) < 20) {
+                    showToast('Target drop elevation must be below current pipe Z');
+                    return;
+                }
+                const targetPipeId = pipeIdOpt || getOrCreateTargetPipeId();
+                const segId = `SEG_${Date.now().toString(36).slice(-5)}`;
+                const passesConcrete = (Math.min(zTop, zBot) < PipeStore.CONCRETE_Z_TOP && Math.max(zTop, zBot) > PipeStore.CONCRETE_Z_BOT);
+                const seg = appendSegmentToPipe(targetPipeId, {
+                    id: segId,
+                    p1: [Math.round(x), Math.round(y), zTop],
+                    p2: [Math.round(x), Math.round(y), zBot],
+                    diameterMm: state.activeDiameterMm,
+                    kind: passesConcrete ? 'floor_penetration' : 'riser',
+                    label: passesConcrete
+                        ? `Ø${state.activeDiameterMm} floor penetration (${(zTop / 1000).toFixed(2)}m → ${(zBot / 1000).toFixed(2)}m)`
+                        : `Ø${state.activeDiameterMm} vertical riser`
+                });
+                if (seg) {
+                    state.activeChain = { pipeId: targetPipeId, pt: [Math.round(x), Math.round(y), zBot] };
+                    state.routeZMm = zBot;
+                    document.getElementById('route-z-input').value = String(zBot);
+                    showToast(`Added Ø${state.activeDiameterMm} mm vertical floor penetration to Z = ${zBot} mm`);
+                }
+            }
+
+            function handleDropActiveNodeThroughFloor() {
+                if (state.activeChain && state.activeChain.pt) {
+                    const p = state.activeChain.pt;
+                    dropVerticalThroughFloorAt(p[0], p[1], p[2], state.activeChain.pipeId);
+                    return;
+                }
+                if (state.selectedPipeId && state.selectedSegId) {
+                    const pipe = PipeStore.getById(state.selectedPipeId);
+                    const seg = pipe && pipe.segments.find(s => s.id === state.selectedSegId);
+                    if (seg) {
+                        dropVerticalThroughFloorAt(seg.p2[0], seg.p2[1], seg.p2[2], pipe.id);
+                        return;
+                    }
+                }
+                showToast('Click a start point on the 2D plan or select a segment first, or use the 🕳️ Drop tool');
+            }
+
+            function selectSegment(pipeId, segId) {
+                state.selectedPipeId = pipeId;
+                state.selectedSegId = segId;
+                render2DPlan();
+                render3D();
+                renderInspector();
+            }
+
+            // =================================================================
+            // 5. WEBGL 3D CUTAWAY ENGINE (CONCRETE SOLID + WALL LAYER GUIDES + PVC PIPES)
+            // =================================================================
+            const glCanvas = document.getElementById('gl-canvas');
+            const hudCanvas = document.getElementById('hud-canvas');
+            const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false });
+            const hudCtx = hudCanvas.getContext('2d');
+
+            const VS_SRC = `
+                attribute vec3 aPos;
+                attribute vec3 aNormal;
+                attribute vec4 aColor;
+                uniform mat4 uMvp;
+                varying vec3 vNormal;
+                varying vec4 vColor;
+                void main() {
+                    gl_Position = uMvp * vec4(aPos, 1.0);
+                    vNormal = aNormal;
+                    vColor = aColor;
+                }
+            `;
+
+            const FS_SRC = `
+                precision mediump float;
+                varying vec3 vNormal;
+                varying vec4 vColor;
+                uniform float uUnlit;
+                void main() {
+                    if (uUnlit > 0.5) {
+                        gl_FragColor = vColor;
+                        return;
+                    }
+                    vec3 n = normalize(vNormal);
+                    vec3 l1 = normalize(vec3(0.45, -0.55, 0.72));
+                    vec3 l2 = normalize(vec3(-0.6, 0.4, 0.45));
+                    float d1 = max(abs(dot(n, l1)), 0.0);
+                    float d2 = max(abs(dot(n, l2)), 0.0);
+                    float lit = 0.40 + 0.46 * d1 + 0.18 * d2;
+                    // Subtle plastic sheen highlight
+                    vec3 h = normalize(l1 + vec3(0.0, 0.0, 1.0));
+                    float spec = pow(max(abs(dot(n, h)), 0.0), 18.0) * 0.14;
+                    gl_FragColor = vec4(min(vColor.rgb * lit + vec3(spec), vec3(1.0)), vColor.a);
+                }
+            `;
+
+            let prog = null, triBuf = null, lineBuf = null;
+            let aPosLoc = -1, aNormLoc = -1, aColLoc = -1, uMvpLoc = null, uUnlitLoc = null;
+
+            function initWebGL() {
+                if (!gl) return;
+                function compile(type, src) {
+                    const sh = gl.createShader(type);
+                    gl.shaderSource(sh, src);
+                    gl.compileShader(sh);
+                    return sh;
+                }
+                prog = gl.createProgram();
+                gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS_SRC));
+                gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FS_SRC));
+                gl.linkProgram(prog);
+                gl.useProgram(prog);
+
+                aPosLoc = gl.getAttribLocation(prog, 'aPos');
+                aNormLoc = gl.getAttribLocation(prog, 'aNormal');
+                aColLoc = gl.getAttribLocation(prog, 'aColor');
+                uMvpLoc = gl.getUniformLocation(prog, 'uMvp');
+                uUnlitLoc = gl.getUniformLocation(prog, 'uUnlit');
+
+                triBuf = gl.createBuffer();
+                lineBuf = gl.createBuffer();
+            }
+
+            function mulMat4(a, b) {
+                const out = new Float32Array(16);
+                for (let c = 0; c < 4; c++) {
+                    for (let r = 0; r < 4; r++) {
+                        out[c * 4 + r] =
+                            a[0 * 4 + r] * b[c * 4 + 0] +
+                            a[1 * 4 + r] * b[c * 4 + 1] +
+                            a[2 * 4 + r] * b[c * 4 + 2] +
+                            a[3 * 4 + r] * b[c * 4 + 3];
+                    }
+                }
+                return out;
+            }
+
+            function perspectiveMat(fovy, aspect, near, far) {
+                const f = 1.0 / Math.tan(fovy / 2);
+                const nf = 1 / (near - far);
+                const m = new Float32Array(16);
+                m[0] = f / aspect;
+                m[5] = f;
+                m[10] = (far + near) * nf;
+                m[11] = -1;
+                m[14] = (2 * far * near) * nf;
+                return m;
+            }
+
+            function lookAtMat(eye, center, up) {
+                let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+                const zl = Math.hypot(zx, zy, zz) || 1;
+                zx /= zl; zy /= zl; zz /= zl;
+                let xx = up[1] * zz - up[2] * zy;
+                let xy = up[2] * zx - up[0] * zz;
+                let xz = up[0] * zy - up[1] * zx;
+                const xl = Math.hypot(xx, xy, xz) || 1;
+                xx /= xl; xy /= xl; xz /= xl;
+                const yx = zy * xz - zz * xy;
+                const yy = zz * xx - zx * xz;
+                const yz = zx * xy - zy * xx;
+                const m = new Float32Array(16);
+                m[0] = xx; m[1] = yx; m[2] = zx; m[3] = 0;
+                m[4] = xy; m[5] = yy; m[6] = zy; m[7] = 0;
+                m[8] = xz; m[9] = yz; m[10] = zz; m[11] = 0;
+                m[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]);
+                m[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]);
+                m[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]);
+                m[15] = 1;
+                return m;
+            }
+
+            function projectToHud(ptMm, mvp, w, h) {
+                const x = ptMm[0] / 1000, y = ptMm[1] / 1000, z = ptMm[2] / 1000;
+                const cx = mvp[0] * x + mvp[4] * y + mvp[8] * z + mvp[12];
+                const cy = mvp[1] * x + mvp[5] * y + mvp[9] * z + mvp[13];
+                const cw = mvp[3] * x + mvp[7] * y + mvp[11] * z + mvp[15];
+                if (cw <= 0.05) return null;
+                return [
+                    (cx / cw * 0.5 + 0.5) * w,
+                    (1 - (cy / cw * 0.5 + 0.5)) * h
+                ];
+            }
+
+            function wallOverlapsScope(w, sc) {
+                const pad = 250;
+                return (
+                    w.x2 >= sc.xMin - pad && w.x1 <= sc.xMax + pad &&
+                    w.y2 >= sc.yMin - pad && w.y1 <= sc.yMax + pad
+                );
+            }
+
+            function clipSegmentToScope2D(p1, p2, sc) {
+                // Axis-aligned segment clipping to section box [xMin..xMax, yMin..yMax]
+                const dx = p2[0] - p1[0];
+                const dy = p2[1] - p1[1];
+                let t0 = 0, t1 = 1;
+                const checks = [
+                    [-dx, p1[0] - sc.xMin],
+                    [dx, sc.xMax - p1[0]],
+                    [-dy, p1[1] - sc.yMin],
+                    [dy, sc.yMax - p1[1]]
+                ];
+                for (let i = 0; i < 4; i++) {
+                    const p = checks[i][0], q = checks[i][1];
+                    if (Math.abs(p) < 1e-6) {
+                        if (q < 0) return null;
+                    } else {
+                        const r = q / p;
+                        if (p < 0) {
+                            if (r > t1) return null;
+                            if (r > t0) t0 = r;
+                        } else {
+                            if (r < t0) return null;
+                            if (r < t1) t1 = r;
+                        }
+                    }
+                }
+                const a = [p1[0] + t0 * dx, p1[1] + t0 * dy];
+                const b = [p1[0] + t1 * dx, p1[1] + t1 * dy];
+                if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 20) return null;
+                return [a, b];
+            }
+
+            function render3D() {
+                if (!gl || !prog) return;
+                const wrap = document.getElementById('gl-wrap');
+                if (!wrap) return;
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const cssW = wrap.clientWidth;
+                const cssH = wrap.clientHeight;
+                if (cssW <= 2 || cssH <= 2) return;
+
+                if (glCanvas.width !== Math.round(cssW * dpr) || glCanvas.height !== Math.round(cssH * dpr)) {
+                    glCanvas.width = Math.round(cssW * dpr);
+                    glCanvas.height = Math.round(cssH * dpr);
+                    hudCanvas.width = Math.round(cssW * dpr);
+                    hudCanvas.height = Math.round(cssH * dpr);
+                }
+
+                gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+                gl.clearColor(0.035, 0.055, 0.10, 1.0);
+                gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+                gl.enable(gl.DEPTH_TEST);
+                gl.enable(gl.BLEND);
+                gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+                const eye = [
+                    state.target.x + state.distance * Math.cos(state.pitch) * Math.cos(state.yaw),
+                    state.target.y + state.distance * Math.cos(state.pitch) * Math.sin(state.yaw),
+                    state.target.z + state.distance * Math.sin(state.pitch)
+                ];
+                const proj = perspectiveMat(44 * Math.PI / 180, glCanvas.width / glCanvas.height, 0.08, 120);
+                const view = lookAtMat(eye, [state.target.x, state.target.y, state.target.z], [0, 0, 1]);
+                const mvp = mulMat4(proj, view);
+
+                const opaqueVerts = [];
+                const transVerts = [];
+                const lineVerts = [];
+                const hudLabels = [];
+
+                function pushTri(buf, a, b, c, na, nb, nc, col) {
+                    buf.push(
+                        a[0] / 1000, a[1] / 1000, a[2] / 1000, na[0], na[1], na[2], col[0], col[1], col[2], col[3],
+                        b[0] / 1000, b[1] / 1000, b[2] / 1000, nb[0], nb[1], nb[2], col[0], col[1], col[2], col[3],
+                        c[0] / 1000, c[1] / 1000, c[2] / 1000, nc[0], nc[1], nc[2], col[0], col[1], col[2], col[3]
+                    );
+                }
+
+                function pushQuad(buf, p0, p1, p2, p3, n, col, vNormals) {
+                    const n0 = vNormals ? vNormals[0] : n;
+                    const n1 = vNormals ? vNormals[1] : n;
+                    const n2 = vNormals ? vNormals[2] : n;
+                    const n3 = vNormals ? vNormals[3] : n;
+                    pushTri(buf, p0, p1, p2, n0, n1, n2, col);
+                    pushTri(buf, p0, p2, p3, n0, n2, n3, col);
+                }
+
+                function pushLine(a, b, col) {
+                    lineVerts.push(
+                        a[0] / 1000, a[1] / 1000, a[2] / 1000, 0, 0, 1, col[0], col[1], col[2], col[3],
+                        b[0] / 1000, b[1] / 1000, b[2] / 1000, 0, 0, 1, col[0], col[1], col[2], col[3]
+                    );
+                }
+
+                function pushLoopLines(lp, col) {
+                    for (let i = 0; i < lp.length; i++) {
+                        pushLine(lp[i], lp[(i + 1) % lp.length], col);
+                    }
+                }
+
+                const sc = getActiveScope();
+
+                // A. FLOOR SLABS (Concrete solid by default; optional solid insulation/screed/flooring)
+                const activeLayerVis = {
+                    FLOOR_UPPER_CONCRETE: state.showConcreteSolid,
+                    FLOOR_UPPER_INSULATION: state.showInsulationSolid,
+                    FLOOR_UPPER_SCREED: state.showScreedSolid,
+                    FLOOR_UPPER_FLOORING: state.showFlooringSolid
+                };
+                const layerColors = {
+                    FLOOR_UPPER_CONCRETE: { top: [0.54, 0.58, 0.64, 0.94], side: [0.44, 0.48, 0.55, 0.95], wire: [0.70, 0.76, 0.86, 0.95] },
+                    FLOOR_UPPER_INSULATION: { top: [0.96, 0.80, 0.24, 0.52], side: [0.90, 0.72, 0.18, 0.65], wire: [0.98, 0.88, 0.30, 0.95] },
+                    FLOOR_UPPER_SCREED: { top: [0.76, 0.77, 0.74, 0.50], side: [0.68, 0.70, 0.66, 0.65], wire: [0.88, 0.90, 0.86, 0.95] },
+                    FLOOR_UPPER_FLOORING: { top: [0.78, 0.60, 0.40, 0.55], side: [0.68, 0.51, 0.33, 0.72], wire: [0.98, 0.78, 0.38, 0.95] }
+                };
+
+                ALL_FLOORS.forEach(fl => {
+                    if (fl.parentGroup === 'FLOOR_UPPER') {
+                        if (!activeLayerVis[fl.id]) return;
+                        const col = layerColors[fl.id];
+                        const isConcrete = (fl.id === 'FLOOR_UPPER_CONCRETE');
+                        const targetBuf = isConcrete ? opaqueVerts : transVerts;
+
+                        (fl.topCellQuads3D || []).forEach(q => {
+                            // Clip cell quads roughly to room section box for clean cutaway
+                            const qx0 = Math.min(q[0][0], q[1][0], q[2][0], q[3][0]);
+                            const qx1 = Math.max(q[0][0], q[1][0], q[2][0], q[3][0]);
+                            const qy0 = Math.min(q[0][1], q[1][1], q[2][1], q[3][1]);
+                            const qy1 = Math.max(q[0][1], q[1][1], q[2][1], q[3][1]);
+                            if (qx1 < sc.xMin - 400 || qx0 > sc.xMax + 400 || qy1 < sc.yMin - 400 || qy0 > sc.yMax + 400) return;
+                            const cx0 = Math.max(qx0, sc.xMin - 180), cx1 = Math.min(qx1, sc.xMax + 180);
+                            const cy0 = Math.max(qy0, sc.yMin - 180), cy1 = Math.min(qy1, sc.yMax + 180);
+                            if (cx1 - cx0 < 10 || cy1 - cy0 < 10) return;
+                            pushQuad(targetBuf, [cx0, cy0, fl.zTop], [cx1, cy0, fl.zTop], [cx1, cy1, fl.zTop], [cx0, cy1, fl.zTop], [0, 0, 1], col.top);
+                            if (isConcrete) {
+                                pushQuad(targetBuf, [cx0, cy1, fl.zBottom], [cx1, cy1, fl.zBottom], [cx1, cy0, fl.zBottom], [cx0, cy0, fl.zBottom], [0, 0, -1], col.side);
+                                // Section-box cut side walls of concrete slab so the 20 cm concrete thickness is unmistakably solid!
+                                pushQuad(targetBuf, [cx0, cy0, fl.zBottom], [cx1, cy0, fl.zBottom], [cx1, cy0, fl.zTop], [cx0, cy0, fl.zTop], [0, -1, 0], col.side);
+                                pushQuad(targetBuf, [cx1, cy1, fl.zBottom], [cx0, cy1, fl.zBottom], [cx0, cy1, fl.zTop], [cx1, cy1, fl.zTop], [0, 1, 0], col.side);
+                                pushQuad(targetBuf, [cx0, cy1, fl.zBottom], [cx0, cy0, fl.zBottom], [cx0, cy0, fl.zTop], [cx0, cy1, fl.zTop], [-1, 0, 0], col.side);
+                                pushQuad(targetBuf, [cx1, cy0, fl.zBottom], [cx1, cy1, fl.zBottom], [cx1, cy1, fl.zTop], [cx1, cy0, fl.zTop], [1, 0, 0], col.side);
+                                pushLoopLines([[cx0, cy0, fl.zTop], [cx1, cy0, fl.zTop], [cx1, cy1, fl.zTop], [cx0, cy1, fl.zTop]], col.wire);
+                                pushLoopLines([[cx0, cy0, fl.zBottom], [cx1, cy0, fl.zBottom], [cx1, cy1, fl.zBottom], [cx0, cy1, fl.zBottom]], [0.45, 0.52, 0.62, 0.8]);
+                            }
+                        });
+                    } else if (fl.id === 'FLOOR_LOWER' && (sc.floor !== 'first' || state.showFloorBelow)) {
+                        // Ground slab cutaway underneath room
+                        const cx0 = Math.max(fl.xMin, sc.xMin - 180), cx1 = Math.min(fl.xMax, sc.xMax + 180);
+                        const cy0 = Math.max(fl.yMin, sc.yMin - 180), cy1 = Math.min(fl.yMax, sc.yMax + 180);
+                        if (cx1 > cx0 && cy1 > cy0) {
+                            pushQuad(opaqueVerts, [cx0, cy0, 0], [cx1, cy0, 0], [cx1, cy1, 0], [cx0, cy1, 0], [0, 0, 1], [0.22, 0.27, 0.34, 0.92]);
+                            pushLoopLines([[cx0, cy0, 0], [cx1, cy0, 0], [cx1, cy1, 0], [cx0, cy1, 0]], [0.38, 0.50, 0.65, 0.7]);
+                        }
+                    } else if (fl.id === 'FLOOR_BASEMENT' && sc.floor === 'basement') {
+                        pushQuad(opaqueVerts, [95, 3170, -2470], [6980, 3170, -2470], [6980, 6070, -2470], [95, 6070, -2470], [0, 0, 1], [0.16, 0.56, 0.52, 0.92]);
+                    }
+                });
+
+                // B. ROOM WALLS (WITH TRUE DOOR & WINDOW OPENING CUTOUTS) + WALL-PROJECTED FLOOR BUILDUP HIGHLIGHTS
+                let labelAnchorPt = null;
+                ALL_WALLS.forEach(w => {
+                    if (w.id === 'WALL_BAND') return;
+                    if (!wallOverlapsScope(w, sc)) return;
+
+                    const isUpper = w.floor === 'first';
+                    const isGround = w.floor === 'ground';
+                    const isBasement = w.floor === 'basement';
+                    if (sc.floor === 'first' && isGround && !state.showFloorBelow) return;
+                    if (sc.floor === 'first' && isBasement) return;
+                    if (sc.floor === 'ground' && isUpper) return;
+                    if (sc.floor === 'basement' && isUpper) return;
+
+                    const isXAxis = (w.axis === 'x');
+                    const rawWallZBot = (w.zBottom !== undefined ? w.zBottom : 0);
+                    let zBot = rawWallZBot;
+                    // Extend upper interior walls visually down to Z = 3,160 mm (top of concrete!) so wall layer guides sit cleanly on the wall
+                    if (isUpper && zBot >= 3330) zBot = PipeStore.CONCRETE_Z_TOP;
+                    let zTop = (w.zTop !== undefined ? w.zTop : 2960);
+                    if (state.cutWallsLow) {
+                        if (isUpper) zTop = Math.min(zTop, 4850);
+                        else if (isGround && sc.floor === 'ground') zTop = Math.min(zTop, 2250);
+                    }
+
+                    const wallAlpha = state.ghostWalls ? 0.22 : (isGround && sc.floor === 'first' ? 0.34 : 0.76);
+                    const wallCol = isUpper
+                        ? [0.24, 0.32, 0.44, wallAlpha]
+                        : (isGround ? [0.16, 0.28, 0.40, wallAlpha] : [0.14, 0.35, 0.35, wallAlpha]);
+                    const wallEdgeCol = [0.46, 0.56, 0.70, 0.55];
+                    const targetBuf = wallAlpha < 0.9 ? transVerts : opaqueVerts;
+
+                    // Active door & window openings on this wall
+                    const activeOpenings = (w.openings || []).filter(op => op && op.active !== false);
+
+                    function getClippedOpeningsForRange(sMin, sMax) {
+                        const out = [];
+                        activeOpenings.forEach(op => {
+                            const os0 = Math.max(sMin, Math.min(op.start, op.end));
+                            const os1 = Math.min(sMax, Math.max(op.start, op.end));
+                            if (os1 - os0 < 15) return;
+                            const isDoor = (op.kind !== 'window');
+                            // Doorways on first floor open all the way down to concrete slab (+3.16 m) so pipes route through floor buildup under doors
+                            let oz0 = (op.zMin !== undefined) ? op.zMin : zBot;
+                            if (isDoor && isUpper && oz0 <= 3335) oz0 = zBot;
+                            let oz1 = (op.zMax !== undefined) ? op.zMax : zTop;
+                            oz0 = Math.max(zBot, oz0);
+                            oz1 = Math.min(zTop, oz1);
+                            if (oz1 - oz0 < 15) return;
+                            out.push({
+                                op,
+                                isDoor,
+                                s0: os0,
+                                s1: os1,
+                                z0: oz0,
+                                z1: oz1,
+                                origZMin: (op.zMin !== undefined) ? op.zMin : zBot,
+                                origZMax: (op.zMax !== undefined) ? op.zMax : zTop
+                            });
+                        });
+                        return out;
+                    }
+
+                    const sides = Array.isArray(w.sides) && w.sides.length > 0 ? w.sides : [w.sideA, w.sideB].filter(Boolean);
+                    sides.forEach(side => {
+                        if (!side || !side.p1 || !side.p2) return;
+                        const clipped = clipSegmentToScope2D(side.p1, side.p2, sc);
+                        if (!clipped) return;
+                        const a = clipped[0], b = clipped[1];
+                        const n = side.normal || [0, 1, 0];
+
+                        const sMin = isXAxis ? Math.min(a[0], b[0]) : Math.min(a[1], b[1]);
+                        const sMax = isXAxis ? Math.max(a[0], b[0]) : Math.max(a[1], b[1]);
+                        const fixedOrtho = isXAxis ? a[1] : a[0];
+
+                        const ptFace = (s, z) => (isXAxis ? [s, fixedOrtho, z] : [fixedOrtho, s, z]);
+
+                        // Build horizontal strip cuts around all active door & window openings
+                        const opsHere = getClippedOpeningsForRange(sMin, sMax);
+                        const cutPts = [sMin, sMax];
+                        opsHere.forEach(o => { cutPts.push(o.s0, o.s1); });
+                        cutPts.sort((p, q) => p - q);
+                        const uniqueCuts = [];
+                        cutPts.forEach(v => {
+                            if (uniqueCuts.length === 0 || Math.abs(v - uniqueCuts[uniqueCuts.length - 1]) > 1) {
+                                uniqueCuts.push(v);
+                            }
+                        });
+
+                        function emitWallBandAndGuides(u0, u1, bandZ0, bandZ1) {
+                            if (u1 - u0 < 5 || bandZ1 - bandZ0 < 5) return;
+                            const p00 = ptFace(u0, bandZ0);
+                            const p10 = ptFace(u1, bandZ0);
+                            const p11 = ptFace(u1, bandZ1);
+                            const p01 = ptFace(u0, bandZ1);
+                            pushQuad(targetBuf, p00, p10, p11, p01, n, wallCol);
+                            pushLoopLines([p00, p10, p11, p01], wallEdgeCol);
+
+                            // Highlight the 3 non-concrete upper floor layers DIRECTLY ON THE INTERIOR WALLS!
+                            if (isUpper && state.showWallLayerGuides && side.role === 'interior') {
+                                const off = 5; // 5 mm inward along face normal -> zero Z-fighting
+                                const ptOff = (s, z) => (isXAxis
+                                    ? [s + n[0] * off, fixedOrtho + n[1] * off, z]
+                                    : [fixedOrtho + n[0] * off, s + n[1] * off, z]);
+
+                                const bands = [
+                                    { z0: 3160, z1: 3240, fill: [0.98, 0.82, 0.16, 0.34], line: [0.99, 0.88, 0.28, 0.95] },
+                                    { z0: 3240, z1: 3310, fill: [0.80, 0.84, 0.88, 0.30], line: [0.90, 0.93, 0.96, 0.95] },
+                                    { z0: 3310, z1: 3330, fill: [0.96, 0.62, 0.12, 0.48], line: [0.99, 0.76, 0.24, 1.0] }
+                                ];
+                                bands.forEach(bd => {
+                                    const cz0 = Math.max(bandZ0, bd.z0);
+                                    const cz1 = Math.min(bandZ1, bd.z1);
+                                    if (cz1 - cz0 < 2) return;
+                                    pushQuad(transVerts, ptOff(u0, cz0), ptOff(u1, cz0), ptOff(u1, cz1), ptOff(u0, cz1), n, bd.fill);
+                                    if (bandZ1 >= bd.z1 - 1) {
+                                        pushLine(ptOff(u0, bd.z1), ptOff(u1, bd.z1), bd.line);
+                                    }
+                                });
+
+                                if (!labelAnchorPt && (u1 - u0) > 850 && bandZ0 <= 3165 && bandZ1 >= 3330) {
+                                    const mid = ptOff(0.5 * (u0 + u1), 3240);
+                                    labelAnchorPt = [mid[0], mid[1]];
+                                }
+                            }
+                        }
+
+                        for (let i = 0; i + 1 < uniqueCuts.length; i++) {
+                            const u0 = uniqueCuts[i];
+                            const u1 = uniqueCuts[i + 1];
+                            if (u1 - u0 < 5) continue;
+                            const uMid = 0.5 * (u0 + u1);
+                            const covering = opsHere.filter(o => uMid >= o.s0 - 0.5 && uMid <= o.s1 + 0.5);
+                            if (covering.length === 0) {
+                                emitWallBandAndGuides(u0, u1, zBot, zTop);
+                            } else {
+                                // Merge vertical opening spans on this strip and emit wall spandrel below + lintel above
+                                covering.sort((x, y) => x.z0 - y.z0);
+                                let curZ = zBot;
+                                covering.forEach(o => {
+                                    if (o.z0 > curZ + 2) {
+                                        emitWallBandAndGuides(u0, u1, curZ, o.z0);
+                                    }
+                                    curZ = Math.max(curZ, o.z1);
+                                });
+                                if (zTop > curZ + 2) {
+                                    emitWallBandAndGuides(u0, u1, curZ, zTop);
+                                }
+                            }
+                        }
+                    });
+
+                    // Emit 3D Opening Jamb Reveals, Window Glass + Frames, and Door Frames once per wall
+                    const wallSMin = Math.max(isXAxis ? w.x1 : w.y1, isXAxis ? sc.xMin : sc.yMin);
+                    const wallSMax = Math.min(isXAxis ? w.x2 : w.y2, isXAxis ? sc.xMax : sc.yMax);
+                    const t0 = isXAxis ? w.y1 : w.x1;
+                    const t1 = isXAxis ? w.y2 : w.x2;
+                    const tMid = 0.5 * (t0 + t1);
+                    const wallOps = getClippedOpeningsForRange(wallSMin, wallSMax);
+
+                    const pt3D = (s, t, z) => (isXAxis ? [s, t, z] : [t, s, z]);
+
+                    wallOps.forEach(item => {
+                        const { op, isDoor, s0, s1, z0, z1, origZMin } = item;
+                        const revealCol = isDoor
+                            ? [0.68, 0.50, 0.28, Math.min(0.88, wallAlpha + 0.14)]
+                            : [0.34, 0.43, 0.55, Math.min(0.90, wallAlpha + 0.14)];
+                        const frameCol = isDoor
+                            ? [0.96, 0.74, 0.28, 0.96]
+                            : [0.38, 0.78, 0.98, 0.96];
+
+                        // Left & Right Jamb Reveals (wall-thickness returns)
+                        const nLeft = isXAxis ? [1, 0, 0] : [0, 1, 0];
+                        const nRight = isXAxis ? [-1, 0, 0] : [0, -1, 0];
+                        pushQuad(targetBuf, pt3D(s0, t0, z0), pt3D(s0, t1, z0), pt3D(s0, t1, z1), pt3D(s0, t0, z1), nLeft, revealCol);
+                        pushQuad(targetBuf, pt3D(s1, t1, z0), pt3D(s1, t0, z0), pt3D(s1, t0, z1), pt3D(s1, t1, z1), nRight, revealCol);
+
+                        // Sill Reveal (under windows)
+                        if (!isDoor && z0 > zBot + 2) {
+                            pushQuad(targetBuf, pt3D(s0, t0, z0), pt3D(s1, t0, z0), pt3D(s1, t1, z0), pt3D(s0, t1, z0), [0, 0, 1], [0.48, 0.56, 0.66, 0.92]);
+                            pushLoopLines([pt3D(s0, t0, z0), pt3D(s1, t0, z0), pt3D(s1, t1, z0), pt3D(s0, t1, z0)], frameCol);
+                        }
+                        // Lintel / Header Reveal (when top of opening is below wall cut height)
+                        if (z1 < zTop - 2) {
+                            pushQuad(targetBuf, pt3D(s0, t1, z1), pt3D(s1, t1, z1), pt3D(s1, t0, z1), pt3D(s0, t0, z1), [0, 0, -1], revealCol);
+                            pushLoopLines([pt3D(s0, t0, z1), pt3D(s1, t0, z1), pt3D(s1, t1, z1), pt3D(s0, t1, z1)], frameCol);
+                        }
+
+                        // Crisp Opening Perimeter Lines on both wall faces
+                        [t0, t1].forEach(tf => {
+                            pushLine(pt3D(s0, tf, z0), pt3D(s0, tf, z1), frameCol);
+                            pushLine(pt3D(s1, tf, z0), pt3D(s1, tf, z1), frameCol);
+                            if (z1 < zTop - 2) {
+                                pushLine(pt3D(s0, tf, z1), pt3D(s1, tf, z1), frameCol);
+                            }
+                        });
+
+                        if (!isDoor) {
+                            // Translucent sky-blue window glazing pane centered inside wall thickness
+                            const nGlass = isXAxis ? [0, 1, 0] : [1, 0, 0];
+                            pushQuad(
+                                transVerts,
+                                pt3D(s0 + 25, tMid, z0 + 25),
+                                pt3D(s1 - 25, tMid, z0 + 25),
+                                pt3D(s1 - 25, tMid, z1 - 10),
+                                pt3D(s0 + 25, tMid, z1 - 10),
+                                nGlass,
+                                [0.34, 0.74, 0.96, 0.24]
+                            );
+                            pushLoopLines([
+                                pt3D(s0 + 25, tMid, z0 + 25),
+                                pt3D(s1 - 25, tMid, z0 + 25),
+                                pt3D(s1 - 25, tMid, z1 - 10),
+                                pt3D(s0 + 25, tMid, z1 - 10)
+                            ], [0.56, 0.86, 1.0, 0.85]);
+
+                            hudLabels.push({
+                                pt: pt3D(0.5 * (s0 + s1), tMid, Math.min(z1 - 120, 0.5 * (z0 + z1))),
+                                text: `🪟 ${op.id}`,
+                                color: '#7dd3fc'
+                            });
+                        } else {
+                            // Door finished-floor threshold marker (shows finished floor +3.33 m / +0.00 m across open doorway)
+                            const threshZ = Math.max(zBot, origZMin);
+                            pushLine(pt3D(s0, t0, threshZ), pt3D(s1, t0, threshZ), [0.99, 0.78, 0.24, 0.95]);
+                            pushLine(pt3D(s0, t1, threshZ), pt3D(s1, t1, threshZ), [0.99, 0.78, 0.24, 0.95]);
+                            // Subtle door jamb floor ticks down to concrete slab
+                            if (threshZ > zBot + 5) {
+                                pushLine(pt3D(s0, tMid, zBot), pt3D(s1, tMid, zBot), [0.99, 0.78, 0.24, 0.45]);
+                            }
+                            hudLabels.push({
+                                pt: pt3D(0.5 * (s0 + s1), tMid, Math.min(z1 - 140, threshZ + 700)),
+                                text: `🚪 ${op.id}`,
+                                color: '#fde68a'
+                            });
+                        }
+                    });
+                });
+
+                if (labelAnchorPt && state.showWallLayerGuides && sc.floor !== 'ground' && sc.floor !== 'basement') {
+                    hudLabels.push({ pt: [labelAnchorPt[0], labelAnchorPt[1], 3330], text: '+3.33m Flooring (2 cm)', color: '#fbbf24' });
+                    hudLabels.push({ pt: [labelAnchorPt[0], labelAnchorPt[1], 3275], text: '+3.24..3.31m Screed (7 cm)', color: '#e2e8f0' });
+                    hudLabels.push({ pt: [labelAnchorPt[0], labelAnchorPt[1], 3200], text: '+3.16..3.24m Insulation (8 cm)', color: '#fde047' });
+                }
+
+                // C. ALL ORANGE PVC-U SEWAGE PIPES (3D Cylinders, Socket Bells, Joint Hubs, Penetration Collars)
+                let totalPipeTris = 0;
+                compiledPipes.forEach(pipe => {
+                    const isSelPipe = pipe.id === state.selectedPipeId;
+                    (pipe.skeletonParts3D || []).forEach(part => {
+                        const isSelPart = isSelPipe && part.segmentId && part.segmentId === state.selectedSegId;
+                        let rgb = part.colorRgb || [0.92, 0.35, 0.05];
+                        if (isSelPart && part.role === 'pipe_pvc_barrel') {
+                            rgb = [1.0, 0.56, 0.14]; // Bright highlighted orange PVC
+                        }
+                        const col = [rgb[0], rgb[1], rgb[2], 1.0];
+                        (part.faces3D || []).forEach(face => {
+                            const lp = face.loop3D;
+                            if (!lp || lp.length < 3) return;
+                            const fn = face.normal || [0, 0, 1];
+                            const hasVN = Array.isArray(face.vertexNormals3D) && face.vertexNormals3D.length === lp.length;
+                            for (let i = 1; i + 1 < lp.length; i++) {
+                                pushTri(
+                                    opaqueVerts,
+                                    lp[0], lp[i], lp[i + 1],
+                                    hasVN ? face.vertexNormals3D[0] : fn,
+                                    hasVN ? face.vertexNormals3D[i] : fn,
+                                    hasVN ? face.vertexNormals3D[i + 1] : fn,
+                                    col
+                                );
+                                totalPipeTris += 1;
+                            }
+                        });
+                    });
+
+                    // Penetration HUD badges in 3D
+                    (pipe.penetrations || []).forEach(pen => {
+                        hudLabels.push({
+                            pt: [pen.x, pen.y, pen.zTop + 90],
+                            text: `🕳️ Core Ø${pen.coreDrillMm} (Pipe Ø${pen.diameterMm})`,
+                            color: '#fda4af'
+                        });
+                    });
+                });
+
+                // Live Active Chain Marker in 3D
+                if (state.activeChain && state.activeChain.pt) {
+                    const p = state.activeChain.pt;
+                    const s = 55;
+                    pushLine([p[0] - s, p[1], p[2]], [p[0] + s, p[1], p[2]], [1, 0.9, 0.2, 1]);
+                    pushLine([p[0], p[1] - s, p[2]], [p[0], p[1] + s, p[2]], [1, 0.9, 0.2, 1]);
+                    pushLine([p[0], p[1], p[2] - s], [p[0], p[1], p[2] + s], [1, 0.9, 0.2, 1]);
+                    if (state.snappedPreview2D && state.toolMode === 'route') {
+                        const pv = state.snappedPreview2D;
+                        pushLine(p, [pv.x, pv.y, pv.z], [1, 0.65, 0.2, 1]);
+                    }
+                }
+
+                // Draw helper
+                function drawBuffer(buf, dataArr, mode, unlit, depthMask) {
+                    if (dataArr.length === 0) return;
+                    gl.depthMask(depthMask);
+                    gl.uniformMatrix4fv(uMvpLoc, false, mvp);
+                    gl.uniform1f(uUnlitLoc, unlit ? 1.0 : 0.0);
+                    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+                    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(dataArr), gl.DYNAMIC_DRAW);
+                    const stride = 10 * 4;
+                    gl.enableVertexAttribArray(aPosLoc);
+                    gl.vertexAttribPointer(aPosLoc, 3, gl.FLOAT, false, stride, 0);
+                    gl.enableVertexAttribArray(aNormLoc);
+                    gl.vertexAttribPointer(aNormLoc, 3, gl.FLOAT, false, stride, 3 * 4);
+                    gl.enableVertexAttribArray(aColLoc);
+                    gl.vertexAttribPointer(aColLoc, 4, gl.FLOAT, false, stride, 6 * 4);
+                    gl.drawArrays(mode, 0, dataArr.length / 10);
+                }
+
+                // Pass 1: Opaque (20 cm Concrete Block + Glossy Orange PVC-U Pipes!)
+                drawBuffer(triBuf, opaqueVerts, gl.TRIANGLES, false, true);
+                // Pass 2: Translucent Walls & Wall-Projected Layer Bands
+                drawBuffer(triBuf, transVerts, gl.TRIANGLES, false, false);
+                // Pass 3: Crisp CAD Lines & Layer Boundary Marks
+                drawBuffer(lineBuf, lineVerts, gl.LINES, true, true);
+                gl.depthMask(true);
+
+                // Pass 4: 2D HUD Canvas Labels
+                hudCtx.clearRect(0, 0, hudCanvas.width, hudCanvas.height);
+                hudCtx.save();
+                hudCtx.scale(dpr, dpr);
+                hudCtx.font = '600 10.5px "JetBrains Mono", monospace';
+                hudLabels.forEach(lbl => {
+                    const sp = projectToHud(lbl.pt, mvp, cssW, cssH);
+                    if (!sp) return;
+                    const tw = hudCtx.measureText(lbl.text).width;
+                    hudCtx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+                    hudCtx.fillRect(sp[0] - 5, sp[1] - 11, tw + 10, 16);
+                    hudCtx.strokeStyle = lbl.color;
+                    hudCtx.lineWidth = 1;
+                    hudCtx.strokeRect(sp[0] - 5, sp[1] - 11, tw + 10, 16);
+                    hudCtx.fillStyle = lbl.color;
+                    hudCtx.fillText(lbl.text, sp[0], sp[1]);
+                });
+                hudCtx.restore();
+
+                document.getElementById('gl-info-hud').textContent =
+                    `Room: ${sc.code} • Concrete: ${state.showConcreteSolid ? 'SOLID' : 'OFF'} • Wall Guides: ${state.showWallLayerGuides ? 'ON' : 'OFF'} • ${totalPipeTris} pipe tris`;
+            }
+
+            // =================================================================
+            // 6. RIGHT INSPECTOR, CLEARANCE CHECK & PVC BOM
+            // =================================================================
+            function renderInspector() {
+                const listEl = document.getElementById('pipe-list-container');
+                listEl.replaceChildren();
+
+                let totalSegs = 0;
+                let grandLenMm = 0;
+                const bomByDn = { 50: 0, 75: 0, 110: 0, 160: 0 };
+                let totalJoints = 0;
+                let totalPens = 0;
+
+                compiledPipes.forEach(pipe => {
+                    totalSegs += pipe.segments.length;
+                    grandLenMm += pipe.totalLengthMm;
+                    totalJoints += pipe.jointCount;
+                    totalPens += pipe.penetrations.length;
+                    Object.keys(pipe.lengthByDn || {}).forEach(dn => {
+                        bomByDn[dn] = (bomByDn[dn] || 0) + pipe.lengthByDn[dn];
+                    });
+
+                    const isSelPipe = pipe.id === state.selectedPipeId;
+                    const card = createEl('div', 'pipe-item-card' + (isSelPipe ? ' selected' : ''));
+                    const hdr = createEl('div', 'pipe-item-header');
+                    hdr.appendChild(createEl('span', '', `🟠 ${pipe.name}`));
+                    const delBtn = createEl('button', 'mini-btn', '✕');
+                    delBtn.type = 'button';
+                    delBtn.title = 'Delete pipe run';
+                    delBtn.addEventListener('click', ev => {
+                        ev.stopPropagation();
+                        PipeStore.deletePipe(pipe.id);
+                        if (state.activeChain && state.activeChain.pipeId === pipe.id) state.activeChain = null;
+                        showToast(`Deleted ${pipe.id}`);
+                    });
+                    hdr.appendChild(delBtn);
+                    card.appendChild(hdr);
+
+                    card.appendChild(createEl(
+                        'div',
+                        'pipe-item-meta',
+                        `${pipe.segments.length} segs • ${(pipe.totalLengthMm / 1000).toFixed(2)} m • ${pipe.penetrations.length} floor drop(s)`
+                    ));
+
+                    pipe.segments.forEach((seg, idx) => {
+                        const isSelSeg = isSelPipe && seg.id === state.selectedSegId;
+                        const row = createEl('div', 'seg-row' + (isSelSeg ? ' selected' : ''));
+                        const icon = seg.penetratesUpperConcrete ? '🕳️' : (seg.isVertical ? '↕' : '━');
+                        row.appendChild(createEl('span', '', `${icon} #${idx + 1} Ø${seg.diameterMm} (${(seg.totalLenMm / 10).toFixed(0)} cm)`));
+                        row.appendChild(createEl('span', 'meta-tag', `Z:${seg.p1[2]}→${seg.p2[2]}`));
+                        row.addEventListener('click', ev => {
+                            ev.stopPropagation();
+                            selectSegment(pipe.id, seg.id);
+                        });
+                        card.appendChild(row);
+                    });
+
+                    card.addEventListener('click', () => {
+                        selectSegment(pipe.id, pipe.segments[0] ? pipe.segments[0].id : null);
+                    });
+                    listEl.appendChild(card);
+                });
+
+                if (compiledPipes.length === 0) {
+                    listEl.appendChild(createEl('div', 'small-hint', 'No sewage pipes yet. Click points on the 2D plan in Route mode or use Drop to penetrate the first floor!'));
+                }
+
+                // Header pill & BOM
+                document.getElementById('header-stats-pill').textContent =
+                    `${compiledPipes.length} run(s) • ${totalSegs} segs • ${(grandLenMm / 1000).toFixed(2)} m • ${totalPens} floor drop(s)`;
+
+                const bomEl = document.getElementById('bom-container');
+                bomEl.replaceChildren();
+                document.getElementById('bom-total-tag').textContent = `${(grandLenMm / 1000).toFixed(2)} m`;
+                [50, 75, 110, 160].forEach(dn => {
+                    if (bomByDn[dn] > 0) {
+                        const r = createEl('div', 'bom-row');
+                        r.appendChild(createEl('span', '', `PVC-U Orange Ø ${dn} mm`));
+                        r.appendChild(createEl('span', 'meta-tag', `${(bomByDn[dn] / 1000).toFixed(2)} m`));
+                        bomEl.appendChild(r);
+                    }
+                });
+                const rJoints = createEl('div', 'bom-row');
+                rJoints.appendChild(createEl('span', '', 'Elbows / Tees / Couplings'));
+                rJoints.appendChild(createEl('span', 'meta-tag', `${totalJoints} pcs`));
+                bomEl.appendChild(rJoints);
+
+                const rPens = createEl('div', 'bom-row');
+                rPens.appendChild(createEl('span', '', 'Concrete Floor Penetrations (20 cm)'));
+                rPens.appendChild(createEl('span', 'meta-tag', `${totalPens} core(s)`));
+                bomEl.appendChild(rPens);
+
+                // Selected Segment Editor
+                const body = document.getElementById('segment-inspector-body');
+                const badge = document.getElementById('sel-seg-badge');
+                body.replaceChildren();
+
+                const selPipe = compiledPipes.find(p => p.id === state.selectedPipeId);
+                const selSeg = selPipe && selPipe.segments.find(s => s.id === state.selectedSegId);
+                if (!selPipe || !selSeg) {
+                    badge.textContent = 'None';
+                    body.appendChild(createEl('div', 'small-hint', 'Select a pipe segment to edit its diameter, exact 3D coordinates, gravity slope, or add a vertical concrete-floor penetration.'));
+                    return;
+                }
+
+                badge.textContent = `${selSeg.id} • Ø${selSeg.diameterMm}`;
+
+                // Floor Layer Clearance Card
+                const clr = createEl('div', `clearance-box ${selSeg.layerSeverity}`);
+                const clrTitle = createEl('div', '', selSeg.layerBadge);
+                clrTitle.style.fontWeight = '700';
+                clr.appendChild(clrTitle);
+                clr.appendChild(createEl(
+                    'div',
+                    'meta-tag',
+                    `Outer Z: ${selSeg.zOuterMin}..${selSeg.zOuterMax} mm • Len: ${(selSeg.totalLenMm / 10).toFixed(1)} cm • Slope: ${selSeg.slopePct}%`
+                ));
+                body.appendChild(clr);
+
+                // Nearby Wall Distances Card for vertical drop pipes (measured from exact pipe center)
+                if (selSeg.isVertical) {
+                    const sc = getActiveScope();
+                    const planFloor = sc.floor === 'ground' ? 'ground' : (sc.floor === 'basement' ? 'basement' : 'first');
+                    const wd = computeNearbyWallDistances(selSeg.p1[0], selSeg.p1[1], getActivePlanSlice(planFloor), 6000);
+                    const halfD = selSeg.diameterMm * 0.5;
+                    const wdBox = createEl('div', 'wall-dist-grid');
+                    [['W (Left)', wd.west], ['E (Right)', wd.east], ['N (Top)', wd.north], ['S (Bottom)', wd.south]].forEach(([lbl, hit]) => {
+                        const txt = hit
+                            ? `${lbl}: ${formatCmMm(hit.dist)} (clr ${formatCmMm(Math.max(0, Math.round(hit.dist - halfD)))})`
+                            : `${lbl}: —`;
+                        wdBox.appendChild(createEl('span', '', txt));
+                    });
+                    body.appendChild(wdBox);
+                }
+
+                // Diameter Selector for Selected Segment
+                const dnWrap = createEl('div');
+                dnWrap.appendChild(createEl('div', 'meta-tag', 'SEGMENT DIAMETER (MM)'));
+                const dnGrid = createEl('div', 'btn-grid-4');
+                dnGrid.style.marginTop = '4px';
+                [50, 75, 110, 160].forEach(dn => {
+                    const b = createEl('button', 'ctrl-btn' + (selSeg.diameterMm === dn ? ' active' : ''), `Ø${dn}`);
+                    b.type = 'button';
+                    b.addEventListener('click', () => {
+                        PipeStore.updateSegment(selPipe.id, selSeg.id, { diameterMm: dn });
+                        showToast(`Changed ${selSeg.id} to Ø${dn} mm`);
+                    });
+                    dnGrid.appendChild(b);
+                });
+                dnWrap.appendChild(dnGrid);
+                body.appendChild(dnWrap);
+
+                // Start P1 & End P2 Coordinates
+                function makeCoordRow(titleText, ptKey, ptVal) {
+                    const box = createEl('div');
+                    box.style.marginTop = '6px';
+                    box.appendChild(createEl('div', 'meta-tag', titleText));
+                    const grid = createEl('div', 'coord-grid');
+                    grid.style.marginTop = '3px';
+                    ['X', 'Y', 'Z'].forEach((axisLbl, idx) => {
+                        const fld = createEl('div', 'coord-field');
+                        fld.appendChild(createEl('label', '', `${axisLbl} (mm)`));
+                        const inp = createEl('input', 'form-input mono');
+                        inp.type = 'number';
+                        inp.step = '5';
+                        inp.value = String(ptVal[idx]);
+                        inp.addEventListener('change', () => {
+                            const nextPt = ptVal.slice();
+                            nextPt[idx] = Math.round(Number(inp.value) || 0);
+                            PipeStore.updateSegment(selPipe.id, selSeg.id, { [ptKey]: nextPt });
+                        });
+                        fld.appendChild(inp);
+                        grid.appendChild(fld);
+                    });
+                    box.appendChild(grid);
+                    return box;
+                }
+                body.appendChild(makeCoordRow('START POINT P1 (CENTERLINE)', 'p1', selSeg.p1));
+                body.appendChild(makeCoordRow('END POINT P2 (CENTERLINE)', 'p2', selSeg.p2));
+
+                // Quick Segment Actions
+                const actGrid = createEl('div', 'btn-grid-2');
+                actGrid.style.marginTop = '8px';
+
+                const restBtn = createEl('button', 'ctrl-btn', 'Rest on Concrete');
+                restBtn.type = 'button';
+                restBtn.addEventListener('click', () => {
+                    const zBase = PipeStore.CONCRETE_Z_TOP + selSeg.diameterMm * 0.5;
+                    const zStart = Math.round(zBase + (selSeg.horizLenMm * (state.routeSlopePct / 100)));
+                    PipeStore.updateSegment(selPipe.id, selSeg.id, {
+                        p1: [selSeg.p1[0], selSeg.p1[1], zStart],
+                        p2: [selSeg.p2[0], selSeg.p2[1], Math.round(zBase)]
+                    });
+                    showToast(`Set ${selSeg.id} bottom flush on concrete (+3.16 m) with ${state.routeSlopePct}% slope`);
+                });
+                actGrid.appendChild(restBtn);
+
+                const contBtn = createEl('button', 'ctrl-btn', '➕ Route from P2');
+                contBtn.type = 'button';
+                contBtn.addEventListener('click', () => {
+                    setToolMode('route');
+                    state.activeDiameterMm = selSeg.diameterMm;
+                    state.routeZMm = selSeg.p2[2];
+                    document.getElementById('route-z-input').value = String(selSeg.p2[2]);
+                    syncDiameterButtons();
+                    state.activeChain = { pipeId: selPipe.id, pt: selSeg.p2.slice() };
+                    render2DPlan();
+                    render3D();
+                    showToast(`Routing continued from ${selSeg.id} end P2`);
+                });
+                actGrid.appendChild(contBtn);
+
+                const dropBtn = createEl('button', 'ctrl-btn penetration', '⬇️ Drop Through Floor from P2');
+                dropBtn.type = 'button';
+                dropBtn.style.gridColumn = 'span 2';
+                dropBtn.addEventListener('click', () => {
+                    dropVerticalThroughFloorAt(selSeg.p2[0], selSeg.p2[1], selSeg.p2[2], selPipe.id);
+                });
+                actGrid.appendChild(dropBtn);
+
+                const delSegBtn = createEl('button', 'ctrl-btn danger', '🗑 Delete Segment');
+                delSegBtn.type = 'button';
+                delSegBtn.style.gridColumn = 'span 2';
+                delSegBtn.addEventListener('click', () => {
+                    PipeStore.deleteSegment(selPipe.id, selSeg.id);
+                    showToast(`Deleted segment ${selSeg.id}`);
+                });
+                actGrid.appendChild(delSegBtn);
+
+                body.appendChild(actGrid);
+            }
+
+            function renderAll() {
+                render2DPlan();
+                render3D();
+                renderInspector();
+            }
+
+            // =================================================================
+            // 7. EVENT WIRING (CONTROLS, 2D SVG MOUSE, 3D WEBGL ORBIT)
+            // =================================================================
+            function populateRoomDropdown() {
+                const sel = document.getElementById('room-scope-select');
+                sel.replaceChildren();
+                const groups = [
+                    { label: 'Upper Floor (Piętro — Concrete + Wall Layer Marks)', items: ROOM_SCOPES.filter(r => r.floor === 'first') },
+                    { label: 'Ground Floor (Parter — Wet Rooms)', items: ROOM_SCOPES.filter(r => r.floor === 'ground') },
+                    { label: 'Basement & Full Building', items: ROOM_SCOPES.filter(r => r.floor === 'basement' || r.floor === 'all') }
+                ];
+                groups.forEach(g => {
+                    const og = document.createElement('optgroup');
+                    og.label = g.label;
+                    g.items.forEach(r => {
+                        const opt = document.createElement('option');
+                        opt.value = r.id;
+                        opt.textContent = (r.wetRoom ? '💧 ' : '') + r.name;
+                        if (r.id === state.roomScopeId) opt.selected = true;
+                        og.appendChild(opt);
+                    });
+                    sel.appendChild(og);
+                });
+            }
+
+            function syncDiameterButtons() {
+                document.querySelectorAll('#diameter-btn-group .ctrl-btn').forEach(btn => {
+                    const dn = Number(btn.getAttribute('data-dn'));
+                    btn.classList.toggle('active', dn === state.activeDiameterMm);
+                });
+            }
+
+            function setToolMode(mode) {
+                state.toolMode = mode;
+                if (mode !== 'route') state.activeChain = null;
+                document.getElementById('tool-route-btn').classList.toggle('active', mode === 'route');
+                document.getElementById('tool-penetrate-btn').classList.toggle('active', mode === 'penetrate');
+                document.getElementById('tool-select-btn').classList.toggle('active', mode === 'select');
+                document.getElementById('tool-measure-btn').classList.toggle('active', mode === 'measure');
+                const hint = document.getElementById('tool-hint-text');
+                if (mode === 'route') {
+                    hint.textContent = 'Click points on the 2D plan to chain PVC segments. Press D to drop through concrete floor; Right-click or Esc finishes.';
+                } else if (mode === 'penetrate') {
+                    hint.textContent = 'Click any spot on the First Floor 2D plan to punch a vertical orange PVC pipe through the 20 cm concrete slab (live wall distances shown from center).';
+                } else if (mode === 'measure') {
+                    hint.textContent = 'Click any two points on the 2D plan to measure distance. Hovering a pipe automatically snaps to its exact center; walls snap perpendicularly (90°).';
+                } else {
+                    hint.textContent = 'Click any pipe segment to inspect/edit it (drops show wall distances), or drag yellow joint handles on the 2D plan.';
+                }
+                render2DPlan();
+            }
+
+            function clearMeasurement() {
+                state.measure.pt1 = null;
+                state.measure.pt2 = null;
+                state.measure.hoverPt = null;
+                render2DPlan();
+            }
+
+            function setLayoutMode(mode) {
+                state.layoutMode = mode;
+                const stage = document.getElementById('center-stage');
+                stage.className = 'center-stage' + (mode === '2d' ? ' mode-2d' : (mode === '3d' ? ' mode-3d' : ''));
+                document.getElementById('mode-split-btn').classList.toggle('active', mode === 'split');
+                document.getElementById('mode-2d-btn').classList.toggle('active', mode === '2d');
+                document.getElementById('mode-3d-btn').classList.toggle('active', mode === '3d');
+                setTimeout(() => render3D(), 30);
+            }
+
+            // Layout buttons
+            document.getElementById('mode-split-btn').addEventListener('click', () => setLayoutMode('split'));
+            document.getElementById('mode-2d-btn').addEventListener('click', () => setLayoutMode('2d'));
+            document.getElementById('mode-3d-btn').addEventListener('click', () => setLayoutMode('3d'));
+
+            // Room selector & toggles
+            document.getElementById('room-scope-select').addEventListener('change', e => {
+                state.roomScopeId = e.target.value;
+                const sc = getActiveScope();
+                document.getElementById('room-below-tag').textContent = sc.belowRooms || '';
+                if (sc.floor === 'ground') {
+                    state.routeZMm = 150;
+                    document.getElementById('route-z-input').value = '150';
+                } else if (sc.floor === 'first') {
+                    state.routeZMm = Math.round(PipeStore.CONCRETE_Z_TOP + state.activeDiameterMm * 0.5);
+                    document.getElementById('route-z-input').value = String(state.routeZMm);
+                }
+                fit2DToScope();
+                fit3DToScope('iso');
+                render2DPlan();
+            });
+
+            document.getElementById('toggle-floor-below').addEventListener('change', e => {
+                state.showFloorBelow = e.target.checked;
+                render2DPlan();
+                render3D();
+            });
+            document.getElementById('toggle-cut-walls').addEventListener('change', e => {
+                state.cutWallsLow = e.target.checked;
+                render3D();
+            });
+            document.getElementById('toggle-ghost-walls').addEventListener('change', e => {
+                state.ghostWalls = e.target.checked;
+                render3D();
+            });
+
+            // Floor layers checkboxes
+            document.getElementById('layer-concrete-solid').addEventListener('change', e => {
+                state.showConcreteSolid = e.target.checked;
+                render3D();
+            });
+            document.getElementById('layer-wall-guides').addEventListener('change', e => {
+                state.showWallLayerGuides = e.target.checked;
+                render3D();
+            });
+            document.getElementById('layer-insulation-solid').addEventListener('change', e => {
+                state.showInsulationSolid = e.target.checked;
+                render3D();
+            });
+            document.getElementById('layer-screed-solid').addEventListener('change', e => {
+                state.showScreedSolid = e.target.checked;
+                render3D();
+            });
+            document.getElementById('layer-flooring-solid').addEventListener('change', e => {
+                state.showFlooringSolid = e.target.checked;
+                render3D();
+            });
+
+            // Routing & Measure controls
+            document.getElementById('tool-route-btn').addEventListener('click', () => setToolMode('route'));
+            document.getElementById('tool-penetrate-btn').addEventListener('click', () => setToolMode('penetrate'));
+            document.getElementById('tool-select-btn').addEventListener('click', () => setToolMode('select'));
+            document.getElementById('tool-measure-btn').addEventListener('click', () => setToolMode('measure'));
+            document.getElementById('btn-clear-measure').addEventListener('click', clearMeasurement);
+
+            document.querySelectorAll('#diameter-btn-group .ctrl-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const prevHalf = state.activeDiameterMm * 0.5;
+                    state.activeDiameterMm = Number(btn.getAttribute('data-dn')) || 110;
+                    // If resting on concrete, auto-adjust centerline so pipe bottom remains on concrete +3.16 m
+                    if (Math.abs(state.routeZMm - (PipeStore.CONCRETE_Z_TOP + prevHalf)) <= 5) {
+                        state.routeZMm = Math.round(PipeStore.CONCRETE_Z_TOP + state.activeDiameterMm * 0.5);
+                        document.getElementById('route-z-input').value = String(state.routeZMm);
+                    }
+                    syncDiameterButtons();
+                    render2DPlan();
+                });
+            });
+
+            document.getElementById('route-z-input').addEventListener('change', e => {
+                state.routeZMm = Math.round(Number(e.target.value) || 3215);
+            });
+            document.getElementById('route-slope-select').addEventListener('change', e => {
+                state.routeSlopePct = Number(e.target.value) || 0;
+            });
+            document.getElementById('drop-target-z-select').addEventListener('change', e => {
+                state.dropTargetZMm = Number(e.target.value);
+            });
+
+            document.getElementById('z-preset-concrete').addEventListener('click', () => {
+                state.routeZMm = Math.round(PipeStore.CONCRETE_Z_TOP + state.activeDiameterMm * 0.5);
+                document.getElementById('route-z-input').value = String(state.routeZMm);
+                showToast(`Start Z = ${state.routeZMm} mm (bottom resting on +3.16 m concrete)`);
+            });
+            document.getElementById('z-preset-under-slab').addEventListener('click', () => {
+                state.routeZMm = Math.round(PipeStore.CONCRETE_Z_BOT - state.activeDiameterMm * 0.5 - 20);
+                document.getElementById('route-z-input').value = String(state.routeZMm);
+                showToast(`Start Z = ${state.routeZMm} mm (hanging under +2.96 m concrete soffit)`);
+            });
+            document.getElementById('z-preset-wall').addEventListener('click', () => {
+                state.routeZMm = 3650;
+                document.getElementById('route-z-input').value = '3650';
+            });
+            document.getElementById('z-preset-ground').addEventListener('click', () => {
+                state.routeZMm = 150;
+                document.getElementById('route-z-input').value = '150';
+            });
+
+            document.getElementById('btn-drop-through-floor').addEventListener('click', handleDropActiveNodeThroughFloor);
+            document.getElementById('toggle-angle-snap').addEventListener('change', e => { state.angleSnap = e.target.checked; });
+            document.getElementById('toggle-pipe-snap').addEventListener('change', e => { state.pipeSnap = e.target.checked; });
+
+            document.getElementById('plan-fit-btn').addEventListener('click', () => {
+                fit2DToScope();
+                render2DPlan();
+            });
+            document.getElementById('plan-finish-chain-btn').addEventListener('click', () => {
+                state.activeChain = null;
+                render2DPlan();
+                render3D();
+                showToast('Finished active pipe chain');
+            });
+
+            document.getElementById('cam-iso-btn').addEventListener('click', () => fit3DToScope('iso'));
+            document.getElementById('cam-layers-btn').addEventListener('click', () => fit3DToScope('layers'));
+            document.getElementById('cam-under-btn').addEventListener('click', () => fit3DToScope('under'));
+            document.getElementById('cam-top-btn').addEventListener('click', () => fit3DToScope('top'));
+
+            document.getElementById('btn-new-run').addEventListener('click', () => {
+                state.activeChain = null;
+                state.selectedPipeId = null;
+                state.selectedSegId = null;
+                setToolMode('route');
+                showToast('Ready for new pipe run — click start point on 2D plan');
+            });
+            document.getElementById('btn-reset-sample').addEventListener('click', () => {
+                state.activeChain = null;
+                PipeStore.resetDefaults();
+                showToast('Loaded starter 1.02 Łazienka sewage layout');
+            });
+            document.getElementById('btn-clear-all').addEventListener('click', () => {
+                state.activeChain = null;
+                PipeStore.clearAll();
+                showToast('Cleared all sewage pipes');
+            });
+
+            // 2D SVG Interactions (Pan, Zoom, Route, Drop Penetration, Drag Node)
+            const planSvg = document.getElementById('plan-svg');
+            planSvg.addEventListener('contextmenu', e => {
+                e.preventDefault();
+                if (state.activeChain) {
+                    state.activeChain = null;
+                    render2DPlan();
+                    render3D();
+                    showToast('Finished active pipe chain');
+                }
+            });
+
+            planSvg.addEventListener('wheel', e => {
+                e.preventDefault();
+                const [wx, wy] = screenToWorld2D(e.clientX, e.clientY);
+                const sx = toSvgX(wx);
+                const factor = e.deltaY > 0 ? 1.14 : 0.87;
+                const newW = Math.max(800, Math.min(28000, state.vb.w * factor));
+                const newH = Math.max(800, Math.min(28000, state.vb.h * factor));
+                const rx = (sx - state.vb.x) / state.vb.w;
+                const ry = (wy - state.vb.y) / state.vb.h;
+                state.vb.x = sx - rx * newW;
+                state.vb.y = wy - ry * newH;
+                state.vb.w = newW;
+                state.vb.h = newH;
+                render2DPlan();
+            }, { passive: false });
+
+            planSvg.addEventListener('mousedown', e => {
+                if (e.button === 1 || e.button === 2 || e.shiftKey) {
+                    state.pan2D = { startX: e.clientX, startY: e.clientY, vbX: state.vb.x, vbY: state.vb.y };
+                    return;
+                }
+                if (e.button !== 0) return;
+
+                const [wx, wy] = screenToWorld2D(e.clientX, e.clientY);
+                if (state.toolMode === 'measure') {
+                    const sc = getActiveScope();
+                    const planFloor = sc.floor === 'ground' ? 'ground' : (sc.floor === 'basement' ? 'basement' : 'first');
+                    const slice = getActivePlanSlice(planFloor);
+                    if (!state.measure.pt1 || state.measure.pt2) {
+                        state.measure.pt1 = resolveMeasureSnap2D(wx, wy, slice, null);
+                        state.measure.pt2 = null;
+                    } else {
+                        state.measure.pt2 = resolveMeasureSnap2D(wx, wy, slice, state.measure.pt1);
+                    }
+                    render2DPlan();
+                    return;
+                }
+
+                if (state.toolMode === 'penetrate') {
+                    const snap = computeSnappedTarget2D(wx, wy);
+                    const startZ = snap.snappedToPipe ? snap.z : state.routeZMm;
+                    const pipeId = snap.snappedToPipe ? snap.snappedToPipe.pipeId : getOrCreateTargetPipeId();
+                    dropVerticalThroughFloorAt(snap.x, snap.y, startZ, pipeId);
+                    return;
+                }
+
+                if (state.toolMode === 'route') {
+                    const snap = computeSnappedTarget2D(wx, wy);
+                    if (!state.activeChain) {
+                        const startPipeId = snap.snappedToPipe ? snap.snappedToPipe.pipeId : getOrCreateTargetPipeId();
+                        const startZ = snap.snappedToPipe ? snap.z : state.routeZMm;
+                        state.activeChain = { pipeId: startPipeId, pt: [snap.x, snap.y, startZ] };
+                        state.routeZMm = startZ;
+                        document.getElementById('route-z-input').value = String(startZ);
+                        render2DPlan();
+                        render3D();
+                        return;
+                    }
+
+                    const a = state.activeChain.pt;
+                    const segLen = Math.hypot(snap.x - a[0], snap.y - a[1], snap.z - a[2]);
+                    if (segLen < 20) return;
+
+                    const endZ = snap.snappedToPipe ? snap.z : snap.z;
+                    const segId = `SEG_${Date.now().toString(36).slice(-5)}`;
+                    appendSegmentToPipe(state.activeChain.pipeId, {
+                        id: segId,
+                        p1: a.slice(),
+                        p2: [snap.x, snap.y, endZ],
+                        diameterMm: state.activeDiameterMm,
+                        kind: 'branch',
+                        label: `Ø${state.activeDiameterMm} PVC segment (${Math.round(segLen / 10)} cm)`
+                    });
+                    state.activeChain = { pipeId: state.activeChain.pipeId, pt: [snap.x, snap.y, endZ] };
+                    state.routeZMm = endZ;
+                    document.getElementById('route-z-input').value = String(endZ);
+                } else if (state.toolMode === 'select') {
+                    // Pan on empty canvas drag in select mode
+                    state.pan2D = { startX: e.clientX, startY: e.clientY, vbX: state.vb.x, vbY: state.vb.y };
+                }
+            });
+
+            window.addEventListener('mousemove', e => {
+                if (state.pan2D) {
+                    const rect = planSvg.getBoundingClientRect();
+                    const scale = Math.max(state.vb.w / rect.width, state.vb.h / rect.height);
+                    state.vb.x = state.pan2D.vbX - (e.clientX - state.pan2D.startX) * scale;
+                    state.vb.y = state.pan2D.vbY - (e.clientY - state.pan2D.startY) * scale;
+                    render2DPlan();
+                    return;
+                }
+
+                if (state.draggingNode) {
+                    const [wx, wy] = screenToWorld2D(e.clientX, e.clientY);
+                    const nx = Math.round(wx / 50) * 50;
+                    const ny = Math.round(wy / 50) * 50;
+                    const pipe = PipeStore.getById(state.draggingNode.pipeId);
+                    if (pipe) {
+                        const o = state.draggingNode.origPt;
+                        let changed = false;
+                        const nextSegs = pipe.segments.map(s => {
+                            const copy = { ...s, p1: s.p1.slice(), p2: s.p2.slice() };
+                            if (Math.hypot(s.p1[0] - o[0], s.p1[1] - o[1], s.p1[2] - o[2]) < 5) {
+                                copy.p1[0] = nx; copy.p1[1] = ny; changed = true;
+                            }
+                            if (Math.hypot(s.p2[0] - o[0], s.p2[1] - o[1], s.p2[2] - o[2]) < 5) {
+                                copy.p2[0] = nx; copy.p2[1] = ny; changed = true;
+                            }
+                            return copy;
+                        });
+                        if (changed) {
+                            state.draggingNode.origPt = [nx, ny, o[2]];
+                            PipeStore.updatePipe(pipe.id, { segments: nextSegs });
+                        }
+                    }
+                    return;
+                }
+
+                // Hover preview on 2D SVG
+                const rect = planSvg.getBoundingClientRect();
+                if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+                    const [wx, wy] = screenToWorld2D(e.clientX, e.clientY);
+                    state.hoverWorld2D = [wx, wy];
+                    const sc = getActiveScope();
+                    const planFloor = sc.floor === 'ground' ? 'ground' : (sc.floor === 'basement' ? 'basement' : 'first');
+                    const slice = getActivePlanSlice(planFloor);
+
+                    if (state.toolMode === 'measure') {
+                        const ref1 = (state.measure.pt1 && !state.measure.pt2) ? state.measure.pt1 : null;
+                        state.measure.hoverPt = resolveMeasureSnap2D(wx, wy, slice, ref1);
+                        document.getElementById('plan-cursor-hud').textContent =
+                            `📏 ${state.measure.hoverPt.label} • X: ${state.measure.hoverPt.x} mm | Y: ${state.measure.hoverPt.y} mm`;
+                        render2DPlan();
+                        return;
+                    }
+
+                    state.snappedPreview2D = computeSnappedTarget2D(wx, wy);
+                    let hudTxt = `X: ${state.snappedPreview2D.x} mm | Y: ${state.snappedPreview2D.y} mm | Z: ${state.snappedPreview2D.z} mm`;
+                    if (state.toolMode === 'penetrate') {
+                        const wd = computeNearbyWallDistances(state.snappedPreview2D.x, state.snappedPreview2D.y, slice, 5500);
+                        const parts = [];
+                        if (wd.west) parts.push(`W:${formatCmMm(wd.west.dist)}`);
+                        if (wd.east) parts.push(`E:${formatCmMm(wd.east.dist)}`);
+                        if (wd.north) parts.push(`N:${formatCmMm(wd.north.dist)}`);
+                        if (wd.south) parts.push(`S:${formatCmMm(wd.south.dist)}`);
+                        if (parts.length > 0) hudTxt += ` | Center→Wall ${parts.join(' ')}`;
+                    } else if (state.snappedPreview2D.snappedToPipe) {
+                        hudTxt += ' [SNAP PIPE]';
+                    }
+                    document.getElementById('plan-cursor-hud').textContent = hudTxt;
+                    if (state.toolMode === 'route' || state.toolMode === 'penetrate') {
+                        render2DPlan();
+                        if (state.activeChain) render3D();
+                    }
+                }
+            });
+
+            window.addEventListener('mouseup', () => {
+                state.pan2D = null;
+                state.draggingNode = null;
+            });
+
+            // 3D WebGL Orbit / Pan / Zoom
+            let glDrag = null;
+            glCanvas.addEventListener('contextmenu', e => e.preventDefault());
+            glCanvas.addEventListener('mousedown', e => {
+                glDrag = {
+                    mode: (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit',
+                    x: e.clientX, y: e.clientY,
+                    yaw: state.yaw, pitch: state.pitch,
+                    tx: state.target.x, ty: state.target.y, tz: state.target.z
+                };
+            });
+            window.addEventListener('mousemove', e => {
+                if (!glDrag) return;
+                const dx = e.clientX - glDrag.x;
+                const dy = e.clientY - glDrag.y;
+                if (glDrag.mode === 'orbit') {
+                    state.yaw = glDrag.yaw - dx * 0.007;
+                    state.pitch = Math.max(-1.45, Math.min(1.48, glDrag.pitch + dy * 0.007));
+                } else {
+                    const panScale = state.distance * 0.0014;
+                    const rx = -Math.sin(state.yaw), ry = Math.cos(state.yaw);
+                    state.target.x = glDrag.tx - dx * panScale * rx;
+                    state.target.y = glDrag.ty - dx * panScale * ry;
+                    state.target.z = glDrag.tz + dy * panScale;
+                }
+                render3D();
+            });
+            window.addEventListener('mouseup', () => { glDrag = null; });
+            glCanvas.addEventListener('wheel', e => {
+                e.preventDefault();
+                state.distance = Math.max(1.2, Math.min(34, state.distance * (e.deltaY > 0 ? 1.1 : 0.9)));
+                render3D();
+            }, { passive: false });
+
+            // Keyboard shortcuts (Esc to end chain / clear measure, D to drop through floor, M for Measure)
+            window.addEventListener('keydown', e => {
+                if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+                if (e.key === 'Escape') {
+                    if (state.activeChain) {
+                        state.activeChain = null;
+                        render2DPlan();
+                        render3D();
+                        showToast('Finished active pipe chain');
+                    } else if (state.measure.pt1 || state.toolMode === 'measure') {
+                        clearMeasurement();
+                        showToast('Cleared distance measurement');
+                    }
+                } else if (e.key === 'd' || e.key === 'D') {
+                    handleDropActiveNodeThroughFloor();
+                } else if (e.key === 'm' || e.key === 'M') {
+                    setToolMode('measure');
+                }
+            });
+
+            window.addEventListener('resize', () => {
+                render3D();
+            });
+
+            // Initialize
+            populateRoomDropdown();
+            initWebGL();
+            fit2DToScope();
+            fit3DToScope('iso');
+            PipeStore.subscribe(() => refreshPipesFromStore());
+            refreshPipesFromStore();
+        })();
+    </script>
+</body>
+
+</html>
