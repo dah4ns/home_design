@@ -1443,92 +1443,7 @@
                 ];
             }
 
-            const outerLoop3D = [
-                winPt3D(0, zMin, 0),
-                winPt3D(widthMm, zMin, 0),
-                winPt3D(widthMm, zMax, 0),
-                winPt3D(0, zMax, 0)
-            ];
-
-            const setbackLoop3D = [
-                winPt3D(0, zMin, jambDepthMm),
-                winPt3D(widthMm, zMin, jambDepthMm),
-                winPt3D(widthMm, zMax, jambDepthMm),
-                winPt3D(0, zMax, jambDepthMm)
-            ];
-
-            // 1. 3D Window Jamb Reveal Faces (left, right, top) spanning d = 0..jambDepthMm
-            const jambSides = Array.isArray(win.jambs) ? win.jambs : [];
-            const jambFaces3D = [];
-            const revealBandMm = 55; // 5.5 SVG units on 2D facade elevation
-
-            if (jambSides.includes('left')) {
-                jambFaces3D.push({
-                    side: 'left',
-                    normal: [tangent[0], tangent[1], 0],
-                    lengthMm: heightMm,
-                    depthMm: jambDepthMm,
-                    areaM2: Math.round(((heightMm * jambDepthMm) / 1e6 + Number.EPSILON) * 10000) / 10000,
-                    loop3D: [
-                        winPt3D(0, zMin, 0),
-                        winPt3D(0, zMin, jambDepthMm),
-                        winPt3D(0, zMax, jambDepthMm),
-                        winPt3D(0, zMax, 0)
-                    ],
-                    revealStripLoop3D: [
-                        winPt3D(0, zMin, 0),
-                        winPt3D(Math.min(widthMm, revealBandMm), zMin, 0),
-                        winPt3D(Math.min(widthMm, revealBandMm), zMax, 0),
-                        winPt3D(0, zMax, 0)
-                    ]
-                });
-            }
-
-            if (jambSides.includes('right')) {
-                jambFaces3D.push({
-                    side: 'right',
-                    normal: [-tangent[0], -tangent[1], 0],
-                    lengthMm: heightMm,
-                    depthMm: jambDepthMm,
-                    areaM2: Math.round(((heightMm * jambDepthMm) / 1e6 + Number.EPSILON) * 10000) / 10000,
-                    loop3D: [
-                        winPt3D(widthMm, zMin, jambDepthMm),
-                        winPt3D(widthMm, zMin, 0),
-                        winPt3D(widthMm, zMax, 0),
-                        winPt3D(widthMm, zMax, jambDepthMm)
-                    ],
-                    revealStripLoop3D: [
-                        winPt3D(Math.max(0, widthMm - revealBandMm), zMin, 0),
-                        winPt3D(widthMm, zMin, 0),
-                        winPt3D(widthMm, zMax, 0),
-                        winPt3D(Math.max(0, widthMm - revealBandMm), zMax, 0)
-                    ]
-                });
-            }
-
-            if (jambSides.includes('top')) {
-                jambFaces3D.push({
-                    side: 'top',
-                    normal: [0, 0, -1],
-                    lengthMm: widthMm,
-                    depthMm: jambDepthMm,
-                    areaM2: Math.round(((widthMm * jambDepthMm) / 1e6 + Number.EPSILON) * 10000) / 10000,
-                    loop3D: [
-                        winPt3D(0, zMax, 0),
-                        winPt3D(widthMm, zMax, 0),
-                        winPt3D(widthMm, zMax, jambDepthMm),
-                        winPt3D(0, zMax, jambDepthMm)
-                    ],
-                    revealStripLoop3D: [
-                        winPt3D(0, Math.max(zMin, zMax - revealBandMm), 0),
-                        winPt3D(widthMm, Math.max(zMin, zMax - revealBandMm), 0),
-                        winPt3D(widthMm, zMax, 0),
-                        winPt3D(0, zMax, 0)
-                    ]
-                });
-            }
-
-            // 2. 3D Sashes, Mullions/Pillars, Glass Panes & Casement/Sliding Lines
+            // 1. 3D Sashes, Mullions/Pillars & Optional Per-Sash Stepped Sill Elevations (e.g. O14b: D1 door at +3.33 m + fixed pane at +3.43 m)
             const numSashes = Math.max(1, Number(win.sashes) || 1);
             const pillarMm = Number(win.pillarWidth) || 0;
             const hasMullion = Boolean(win.hasMullion) && numSashes >= 2;
@@ -1639,23 +1554,152 @@
                 });
             }
 
-            const zGlass0 = Math.min((zMin + zMax) / 2 - 5, zMin + borderMm);
+            const resolvedSashSills = (Array.isArray(win.sashSills) && win.sashSills.length === paneSpansMm.length && paneSpansMm.length > 0)
+                ? win.sashSills.map(v => {
+                    const n = Number(v);
+                    if (!Number.isFinite(n)) return zMin;
+                    return (win.floor === 'first' && n < zBottom) ? (zBottom + n) : n;
+                })
+                : null;
+
+            const hasSteppedSill = Boolean(resolvedSashSills && resolvedSashSills.some(s => Math.abs(s - resolvedSashSills[0]) > 0.5));
+
+            function buildFramePerimeterLoop(depthInwardMm) {
+                if (!hasSteppedSill) {
+                    return [
+                        winPt3D(0, zMin, depthInwardMm),
+                        winPt3D(widthMm, zMin, depthInwardMm),
+                        winPt3D(widthMm, zMax, depthInwardMm),
+                        winPt3D(0, zMax, depthInwardMm)
+                    ];
+                }
+                const rawSegs = [];
+                for (let i = 0; i < paneSpansMm.length; i++) {
+                    const sp = paneSpansMm[i];
+                    const sZ = resolvedSashSills[i];
+                    rawSegs.push([sp.uNom0, sp.uNom1, sZ]);
+                    if (i + 1 < paneSpansMm.length) {
+                        const nextSp = paneSpansMm[i + 1];
+                        if (nextSp.uNom0 - sp.uNom1 > 0.5) {
+                            // Vertical pillar/mullion between stepped sashes extends down to the lower (door) sill
+                            rawSegs.push([sp.uNom1, nextSp.uNom0, Math.min(sZ, resolvedSashSills[i + 1])]);
+                        }
+                    }
+                }
+                const mergedSegs = [];
+                rawSegs.forEach(seg => {
+                    if (mergedSegs.length > 0 && Math.abs(mergedSegs[mergedSegs.length - 1][2] - seg[2]) < 0.5) {
+                        mergedSegs[mergedSegs.length - 1][1] = seg[1];
+                    } else {
+                        mergedSegs.push(seg.slice());
+                    }
+                });
+                const pts = [];
+                mergedSegs.forEach(seg => {
+                    pts.push(winPt3D(seg[0], seg[2], depthInwardMm));
+                    pts.push(winPt3D(seg[1], seg[2], depthInwardMm));
+                });
+                pts.push(winPt3D(widthMm, zMax, depthInwardMm));
+                pts.push(winPt3D(0, zMax, depthInwardMm));
+                return pts;
+            }
+
+            const outerLoop3D = buildFramePerimeterLoop(0);
+            const setbackLoop3D = buildFramePerimeterLoop(jambDepthMm);
+
+            // 2. 3D Window Jamb Reveal Faces (left, right, top) spanning d = 0..jambDepthMm
+            const jambSides = Array.isArray(win.jambs) ? win.jambs : [];
+            const jambFaces3D = [];
+            const revealBandMm = 55; // 5.5 SVG units on 2D facade elevation
+            const leftJambZMin = resolvedSashSills ? resolvedSashSills[0] : zMin;
+            const rightJambZMin = resolvedSashSills ? resolvedSashSills[resolvedSashSills.length - 1] : zMin;
+
+            if (jambSides.includes('left')) {
+                const leftLenMm = Math.max(0, zMax - leftJambZMin);
+                jambFaces3D.push({
+                    side: 'left',
+                    normal: [tangent[0], tangent[1], 0],
+                    lengthMm: leftLenMm,
+                    depthMm: jambDepthMm,
+                    areaM2: Math.round(((leftLenMm * jambDepthMm) / 1e6 + Number.EPSILON) * 10000) / 10000,
+                    loop3D: [
+                        winPt3D(0, leftJambZMin, 0),
+                        winPt3D(0, leftJambZMin, jambDepthMm),
+                        winPt3D(0, zMax, jambDepthMm),
+                        winPt3D(0, zMax, 0)
+                    ],
+                    revealStripLoop3D: [
+                        winPt3D(0, leftJambZMin, 0),
+                        winPt3D(Math.min(widthMm, revealBandMm), leftJambZMin, 0),
+                        winPt3D(Math.min(widthMm, revealBandMm), zMax, 0),
+                        winPt3D(0, zMax, 0)
+                    ]
+                });
+            }
+
+            if (jambSides.includes('right')) {
+                const rightLenMm = Math.max(0, zMax - rightJambZMin);
+                jambFaces3D.push({
+                    side: 'right',
+                    normal: [-tangent[0], -tangent[1], 0],
+                    lengthMm: rightLenMm,
+                    depthMm: jambDepthMm,
+                    areaM2: Math.round(((rightLenMm * jambDepthMm) / 1e6 + Number.EPSILON) * 10000) / 10000,
+                    loop3D: [
+                        winPt3D(widthMm, rightJambZMin, jambDepthMm),
+                        winPt3D(widthMm, rightJambZMin, 0),
+                        winPt3D(widthMm, zMax, 0),
+                        winPt3D(widthMm, zMax, jambDepthMm)
+                    ],
+                    revealStripLoop3D: [
+                        winPt3D(Math.max(0, widthMm - revealBandMm), rightJambZMin, 0),
+                        winPt3D(widthMm, rightJambZMin, 0),
+                        winPt3D(widthMm, zMax, 0),
+                        winPt3D(Math.max(0, widthMm - revealBandMm), zMax, 0)
+                    ]
+                });
+            }
+
+            if (jambSides.includes('top')) {
+                jambFaces3D.push({
+                    side: 'top',
+                    normal: [0, 0, -1],
+                    lengthMm: widthMm,
+                    depthMm: jambDepthMm,
+                    areaM2: Math.round(((widthMm * jambDepthMm) / 1e6 + Number.EPSILON) * 10000) / 10000,
+                    loop3D: [
+                        winPt3D(0, zMax, 0),
+                        winPt3D(widthMm, zMax, 0),
+                        winPt3D(widthMm, zMax, jambDepthMm),
+                        winPt3D(0, zMax, jambDepthMm)
+                    ],
+                    revealStripLoop3D: [
+                        winPt3D(0, Math.max(zMin, zMax - revealBandMm), 0),
+                        winPt3D(widthMm, Math.max(zMin, zMax - revealBandMm), 0),
+                        winPt3D(widthMm, zMax, 0),
+                        winPt3D(0, zMax, 0)
+                    ]
+                });
+            }
+
             const zGlass1 = Math.max((zMin + zMax) / 2 + 5, zMax - borderMm);
 
             const frameHoles3D = [];
             const exteriorHoles3D = [];
             const glassPanes3D = [];
 
-            paneSpansMm.forEach(sp => {
+            paneSpansMm.forEach((sp, spIdx) => {
+                const spZMin = resolvedSashSills ? resolvedSashSills[spIdx] : zMin;
+                const spZGlass0 = Math.min((spZMin + zMax) / 2 - 5, spZMin + borderMm);
                 const loopSetback = [
-                    winPt3D(sp.uGlass0, zGlass0, jambDepthMm),
-                    winPt3D(sp.uGlass1, zGlass0, jambDepthMm),
+                    winPt3D(sp.uGlass0, spZGlass0, jambDepthMm),
+                    winPt3D(sp.uGlass1, spZGlass0, jambDepthMm),
                     winPt3D(sp.uGlass1, zGlass1, jambDepthMm),
                     winPt3D(sp.uGlass0, zGlass1, jambDepthMm)
                 ];
                 const loopExt = [
-                    winPt3D(sp.uGlass0, zGlass0, 0),
-                    winPt3D(sp.uGlass1, zGlass0, 0),
+                    winPt3D(sp.uGlass0, spZGlass0, 0),
+                    winPt3D(sp.uGlass1, spZGlass0, 0),
                     winPt3D(sp.uGlass1, zGlass1, 0),
                     winPt3D(sp.uGlass0, zGlass1, 0)
                 ];
@@ -1668,18 +1712,18 @@
                 const casementLines3D = [];
                 if (isTiltTurn) {
                     const uMid = (sp.uGlass0 + sp.uGlass1) / 2;
-                    const zMid = (zGlass0 + zGlass1) / 2;
+                    const zMid = (spZGlass0 + zGlass1) / 2;
                     // Bottom-left -> top-center -> bottom-right (tilt triangle)
                     casementLines3D.push([
-                        winPt3D(sp.uGlass0 + 15, zGlass0 + 15, jambDepthMm),
+                        winPt3D(sp.uGlass0 + 15, spZGlass0 + 15, jambDepthMm),
                         winPt3D(uMid, zGlass1 - 15, jambDepthMm),
-                        winPt3D(sp.uGlass1 - 15, zGlass0 + 15, jambDepthMm)
+                        winPt3D(sp.uGlass1 - 15, spZGlass0 + 15, jambDepthMm)
                     ]);
                     // Top-left -> right-center -> bottom-left (turn triangle)
                     casementLines3D.push([
                         winPt3D(sp.uGlass0 + 15, zGlass1 - 15, jambDepthMm),
                         winPt3D(sp.uGlass1 - 15, zMid, jambDepthMm),
-                        winPt3D(sp.uGlass0 + 15, zGlass0 + 15, jambDepthMm)
+                        winPt3D(sp.uGlass0 + 15, spZGlass0 + 15, jambDepthMm)
                     ]);
                 }
 
@@ -1708,17 +1752,18 @@
                 }
 
                 const uNomMid = (sp.uNom0 + sp.uNom1) / 2;
+                const labelBottomZ = (win.id === 'O14b' && spZMin < 3430) ? 3540 : (spZMin + 110);
                 glassPanes3D.push({
                     id: holeId,
                     sashIndex: sp.sashIndex,
                     nominalWidthMm: sp.nominalWidthMm,
                     clearWidthMm: Math.round((sp.uGlass1 - sp.uGlass0) * 10) / 10,
-                    clearHeightMm: Math.round((zGlass1 - zGlass0) * 10) / 10,
+                    clearHeightMm: Math.round((zGlass1 - spZGlass0) * 10) / 10,
                     showSplitLabel: sp.showSplitLabel,
                     loop3D: loopSetback,
                     exteriorLoop3D: loopExt,
-                    center3D: winPt3D(uNomMid, (zMin + zMax) / 2, jambDepthMm),
-                    labelBottom3D: winPt3D(uNomMid, zMin + 110, 0),
+                    center3D: winPt3D(uNomMid, (spZMin + zMax) / 2, jambDepthMm),
+                    labelBottom3D: winPt3D(uNomMid, labelBottomZ, 0),
                     isTiltTurn,
                     casementLines3D,
                     slidingArrow3D
@@ -3421,6 +3466,10 @@
                 name: raw.name || 'FLOOR_UPPER — Upper Floor Slab (+2.96..+3.33 m)',
                 floor: raw.floor || 'first',
                 category: raw.category || 'floor',
+                parentGroup: raw.parentGroup || null,
+                layerIndex: (raw.layerIndex !== undefined && raw.layerIndex !== null) ? Number(raw.layerIndex) : null,
+                layerRole: raw.layerRole || null,
+                materialLabel: raw.materialLabel || '',
                 zBottom: zBot,
                 zTop,
                 thickness: thick,
@@ -3463,10 +3512,44 @@
             return rawFloors.map(f => this.compileFloor3D(f));
         },
 
+        getFloorLayersByGroup: function (groupId) {
+            if (!groupId) return [];
+            return this.getFloors3D()
+                .filter(f => f.parentGroup === groupId)
+                .sort((a, b) => (a.layerIndex || 0) - (b.layerIndex || 0));
+        },
+
         getFloor3DById: function (id) {
             const floors = this.getFloors3D();
             if (!id) return floors[0] || null;
-            return floors.find(f => f.id === id) || null;
+            const exact = floors.find(f => f.id === id);
+            if (exact) return exact;
+            // Composite lookup by parentGroup (e.g. 'FLOOR_UPPER' spanning all 4 layers: 20+8+7+2 = 37 cm)
+            const groupLayers = floors
+                .filter(f => f.parentGroup === id)
+                .sort((a, b) => (a.layerIndex || 0) - (b.layerIndex || 0));
+            if (groupLayers.length > 0) {
+                const firstLayer = groupLayers[0];
+                const zBottom = Math.min.apply(null, groupLayers.map(l => l.zBottom));
+                const zTop = Math.max.apply(null, groupLayers.map(l => l.zTop));
+                const composite = this.compileFloor3D({
+                    id,
+                    name: `${id} — Composite Upper Floor Assembly (${(zTop - zBottom) / 10} cm: ${groupLayers.map(l => `${l.thickness / 10} cm ${l.layerRole || ''}`).join(' + ')})`,
+                    floor: firstLayer.floor,
+                    category: firstLayer.category,
+                    zBottom,
+                    zTop,
+                    thickness: zTop - zBottom,
+                    rooms: firstLayer.rooms,
+                    specs: groupLayers.map(l => `${l.thickness / 10} cm ${l.materialLabel || l.layerRole}`).join(' + '),
+                    footprint2D: firstLayer.footprint2D,
+                    holes2D: firstLayer.holes2D,
+                    excludedVoids: firstLayer.excludedVoids
+                });
+                composite.layers = groupLayers;
+                return composite;
+            }
+            return null;
         },
 
         getRoofs3D: function () {

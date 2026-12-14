@@ -851,6 +851,7 @@
                     </div>
                     <div class="preset-grid">
                         <button type="button" class="ctrl-btn" id="preset-basement-all" style="grid-column: span 2; border-color: rgba(45,212,191,0.55); color: #5eead4;">🕳️ Basement / Piwnica -1 (BW_* + FLOOR_BASEMENT)</button>
+                        <button type="button" class="ctrl-btn" id="preset-upper-floor-layers" style="grid-column: span 2; border-color: rgba(250,204,21,0.55); color: #fde047;">🧱 FLOOR_UPPER Layers (20+8+7+2 = 37 cm)</button>
                         <button type="button" class="ctrl-btn" id="preset-upper-slab" style="grid-column: span 2;">🟫 Floor Slabs + Flat Roofs + Stairs</button>
                         <button type="button" class="ctrl-btn" id="preset-stairs-hall">🪜 Stairs + Hall (STAIRS_1, GW_5, GW_7)</button>
                         <button type="button" class="ctrl-btn" id="preset-garage-doors">🚗 Garage + Doors (GW_1, GW_4)</button>
@@ -1070,6 +1071,59 @@
             allFloors.forEach(fl => {
                 floorById[fl.id] = fl;
             });
+
+            const FLOOR_UPPER_LAYER_IDS = [
+                'FLOOR_UPPER_CONCRETE',
+                'FLOOR_UPPER_INSULATION',
+                'FLOOR_UPPER_SCREED',
+                'FLOOR_UPPER_FLOORING'
+            ];
+            const FLOOR_UPPER_LAYER_STYLES = {
+                FLOOR_UPPER_CONCRETE: {
+                    top: [0.55, 0.59, 0.65, 0.95],
+                    bot: [0.44, 0.48, 0.54, 0.95],
+                    side: [0.48, 0.52, 0.58, 0.95],
+                    wire: [0.68, 0.74, 0.84, 1.0],
+                    hex: '#cbd5e1',
+                    bg: 'rgba(51, 65, 85, 0.94)',
+                    icon: '🪨',
+                    labelPt: [10200, 5200, 3440],
+                    shortDesc: 'Layer 1/4: Concrete Block (+296..+316 cm • 20 cm)'
+                },
+                FLOOR_UPPER_INSULATION: {
+                    top: [0.96, 0.80, 0.24, 0.95],
+                    bot: [0.82, 0.66, 0.14, 0.95],
+                    side: [0.90, 0.72, 0.18, 0.95],
+                    wire: [0.99, 0.88, 0.30, 1.0],
+                    hex: '#fde047',
+                    bg: 'rgba(133, 77, 14, 0.94)',
+                    icon: '🟨',
+                    labelPt: [12600, 5600, 3560],
+                    shortDesc: 'Layer 2/4: Thermal Insulation (+316..+324 cm • 8 cm)'
+                },
+                FLOOR_UPPER_SCREED: {
+                    top: [0.76, 0.77, 0.74, 0.95],
+                    bot: [0.63, 0.64, 0.61, 0.95],
+                    side: [0.69, 0.70, 0.67, 0.95],
+                    wire: [0.88, 0.90, 0.86, 1.0],
+                    hex: '#e2e8f0',
+                    bg: 'rgba(71, 85, 105, 0.94)',
+                    icon: '⬜',
+                    labelPt: [15000, 6000, 3680],
+                    shortDesc: 'Layer 3/4: Screed (+324..+331 cm • 7 cm)'
+                },
+                FLOOR_UPPER_FLOORING: {
+                    top: [0.78, 0.60, 0.40, 0.95],
+                    bot: [0.62, 0.46, 0.30, 0.95],
+                    side: [0.68, 0.51, 0.33, 0.95],
+                    wire: [0.98, 0.78, 0.38, 1.0],
+                    hex: '#fbbf24',
+                    bg: 'rgba(120, 53, 15, 0.94)',
+                    icon: '🪵',
+                    labelPt: [17400, 6400, 3800],
+                    shortDesc: 'Layer 4/4: Flooring (+331..+333 cm • 2 cm)'
+                }
+            };
 
             function getCombinedFurnitureAndSockets() {
                 const furn = (typeof WallService.getFurniture3D === 'function') ? WallService.getFurniture3D() : [];
@@ -2106,43 +2160,60 @@
                     const isRoof = (fl.category === 'roof' || fl.category === 'terrace' || fl.id.startsWith('ROOF_') || fl.id.startsWith('TERRACE_'));
                     const isBasement = (!isRoof && (fl.id === 'FLOOR_BASEMENT' || fl.floor === 'basement'));
                     const isLower = (!isRoof && !isBasement && (fl.id === 'FLOOR_LOWER' || fl.floor === 'ground'));
+                    const layerStyle = FLOOR_UPPER_LAYER_STYLES[fl.id] || null;
+                    const stackIdx = FLOOR_UPPER_LAYER_IDS.indexOf(fl.id);
+                    const hasSelectedAbove = (stackIdx >= 0 && stackIdx + 1 < FLOOR_UPPER_LAYER_IDS.length && appState.selectedIds.has(FLOOR_UPPER_LAYER_IDS[stackIdx + 1]));
+                    const hasSelectedBelow = (stackIdx > 0 && appState.selectedIds.has(FLOOR_UPPER_LAYER_IDS[stackIdx - 1]));
 
-                    const topColor = isRoof
-                        ? [0.34, 0.44, 0.50, 0.94]
-                        : (isBasement
-                            ? [0.16, 0.72, 0.65, 0.96]
-                            : (isLower ? [0.64, 0.67, 0.71, 0.94] : [0.78, 0.72, 0.63, 0.94]));
-                    const botColor = isRoof
-                        ? [0.46, 0.54, 0.60, 0.94]
-                        : (isBasement
-                            ? [0.10, 0.48, 0.44, 0.96]
-                            : (isLower ? [0.46, 0.50, 0.56, 0.94] : [0.60, 0.64, 0.69, 0.94]));
-                    const sideColor = isRoof
-                        ? [0.38, 0.46, 0.53, 0.94]
-                        : (isBasement
-                            ? [0.12, 0.58, 0.52, 0.96]
-                            : (isLower ? [0.42, 0.47, 0.54, 0.94] : [0.51, 0.56, 0.62, 0.94]));
+                    const topColor = layerStyle
+                        ? layerStyle.top
+                        : (isRoof
+                            ? [0.34, 0.44, 0.50, 0.94]
+                            : (isBasement
+                                ? [0.16, 0.72, 0.65, 0.96]
+                                : (isLower ? [0.64, 0.67, 0.71, 0.94] : [0.78, 0.72, 0.63, 0.94])));
+                    const botColor = layerStyle
+                        ? layerStyle.bot
+                        : (isRoof
+                            ? [0.46, 0.54, 0.60, 0.94]
+                            : (isBasement
+                                ? [0.10, 0.48, 0.44, 0.96]
+                                : (isLower ? [0.46, 0.50, 0.56, 0.94] : [0.60, 0.64, 0.69, 0.94])));
+                    const sideColor = layerStyle
+                        ? layerStyle.side
+                        : (isRoof
+                            ? [0.38, 0.46, 0.53, 0.94]
+                            : (isBasement
+                                ? [0.12, 0.58, 0.52, 0.96]
+                                : (isLower ? [0.42, 0.47, 0.54, 0.94] : [0.51, 0.56, 0.62, 0.94])));
 
-                    (fl.topCellQuads3D || []).forEach(quad => {
-                        pushConvexLoop3D(quad, [0, 0, 1], topColor);
-                    });
+                    // Skip coplanar internal top/bottom faces between adjacent selected FLOOR_UPPER layers to avoid Z-fighting
+                    if (!hasSelectedAbove) {
+                        (fl.topCellQuads3D || []).forEach(quad => {
+                            pushConvexLoop3D(quad, [0, 0, 1], topColor);
+                        });
+                    }
 
-                    (fl.bottomCellQuads3D || []).forEach(quad => {
-                        pushConvexLoop3D(quad, [0, 0, -1], botColor);
-                    });
+                    if (!hasSelectedBelow) {
+                        (fl.bottomCellQuads3D || []).forEach(quad => {
+                            pushConvexLoop3D(quad, [0, 0, -1], botColor);
+                        });
+                    }
 
                     (fl.sideQuads3D || []).forEach(sq => {
                         const sqLoop = sq.loop3D || sq.loop;
                         pushConvexLoop3D(sqLoop, sq.normal, sideColor);
-                        pushLoopLines(sqLoop, isBasement ? [0.20, 0.95, 0.85, 0.95] : [0.35, 0.42, 0.52, 0.85]);
+                        pushLoopLines(sqLoop, layerStyle ? layerStyle.wire : (isBasement ? [0.20, 0.95, 0.85, 0.95] : [0.35, 0.42, 0.52, 0.85]));
                     });
 
                     if (Array.isArray(fl.topLoop3D)) {
-                        const topWireColor = isRoof
-                            ? [0.20, 0.83, 0.60, 1.0]
-                            : (isBasement
-                                ? [0.25, 0.98, 0.88, 1.0]
-                                : (isLower ? [0.38, 0.85, 0.98, 1.0] : [0.98, 0.82, 0.35, 1.0]));
+                        const topWireColor = layerStyle
+                            ? layerStyle.wire
+                            : (isRoof
+                                ? [0.20, 0.83, 0.60, 1.0]
+                                : (isBasement
+                                    ? [0.25, 0.98, 0.88, 1.0]
+                                    : (isLower ? [0.38, 0.85, 0.98, 1.0] : [0.98, 0.82, 0.35, 1.0])));
                         pushLoopLines(fl.topLoop3D, topWireColor);
                         (fl.holeLoops3D || []).forEach(hl => {
                             if (Array.isArray(hl.topLoop3D)) pushLoopLines(hl.topLoop3D, topWireColor);
@@ -2150,11 +2221,11 @@
                         });
                     }
                     if (Array.isArray(fl.bottomLoop3D)) {
-                        pushLoopLines(fl.bottomLoop3D, isBasement ? [0.18, 0.82, 0.74, 0.95] : [0.58, 0.64, 0.72, 0.90]);
+                        pushLoopLines(fl.bottomLoop3D, layerStyle ? layerStyle.wire : (isBasement ? [0.18, 0.82, 0.74, 0.95] : [0.58, 0.64, 0.72, 0.90]));
                     }
 
                     if (appState.showVertices && Array.isArray(fl.topLoop3D)) {
-                        const vColor = isRoof ? '#6ee7b7' : (isBasement ? '#5eead4' : (isLower ? '#bae6fd' : '#fef08a'));
+                        const vColor = layerStyle ? layerStyle.hex : (isRoof ? '#6ee7b7' : (isBasement ? '#5eead4' : (isLower ? '#bae6fd' : '#fef08a')));
                         fl.topLoop3D.forEach((pt, idx) => {
                             hudLabels.push({
                                 ptMm: pt,
@@ -2168,7 +2239,7 @@
                     }
 
                     if (appState.showLabels) {
-                        let badgePt = [13500, 5600, fl.zTop + 320];
+                        let badgePt = layerStyle ? layerStyle.labelPt : [13500, 5600, fl.zTop + 320];
                         if (fl.id === 'FLOOR_BASEMENT') {
                             badgePt = [3538, 4620, fl.zTop + 260];
                         } else if (fl.id === 'FLOOR_LOWER') {
@@ -2186,13 +2257,15 @@
                         }
                         hudLabels.push({
                             ptMm: badgePt,
-                            text: `${isRoof ? '🏠' : '🧱'} ${fl.id} (Z=${fl.zBottom}..${fl.zTop}mm • ${fl.thickness}mm • ${fl.areaM2} m²)`,
-                            color: isRoof ? '#6ee7b7' : (isBasement ? '#5eead4' : (isLower ? '#bae6fd' : '#fef08a')),
-                            bg: isRoof
-                                ? 'rgba(6, 78, 59, 0.94)'
-                                : (isBasement
-                                    ? 'rgba(19, 78, 74, 0.94)'
-                                    : (isLower ? 'rgba(12, 74, 110, 0.94)' : 'rgba(113, 63, 18, 0.94)')),
+                            text: `${layerStyle ? layerStyle.icon : (isRoof ? '🏠' : '🧱')} ${fl.id} (Z=${fl.zBottom}..${fl.zTop}mm • ${fl.thickness}mm • ${fl.areaM2} m²)`,
+                            color: layerStyle ? layerStyle.hex : (isRoof ? '#6ee7b7' : (isBasement ? '#5eead4' : (isLower ? '#bae6fd' : '#fef08a'))),
+                            bg: layerStyle
+                                ? layerStyle.bg
+                                : (isRoof
+                                    ? 'rgba(6, 78, 59, 0.94)'
+                                    : (isBasement
+                                        ? 'rgba(19, 78, 74, 0.94)'
+                                        : (isLower ? 'rgba(12, 74, 110, 0.94)' : 'rgba(113, 63, 18, 0.94)'))),
                             fontSize: 11.5
                         });
                     }
@@ -2730,10 +2803,12 @@
                     !q ||
                     f.id.toLowerCase().includes(q) ||
                     f.name.toLowerCase().includes(q) ||
+                    (f.parentGroup && f.parentGroup.toLowerCase().includes(q)) ||
+                    (f.materialLabel && f.materialLabel.toLowerCase().includes(q)) ||
                     (f.rooms && f.rooms.toLowerCase().includes(q))
                 ));
                 if (matchingFloors.length > 0) {
-                    optionsContainer.appendChild(createEl('div', 'wall-group-header', '3D Floor & Flat Roof Slabs (data/walls.js)'));
+                    optionsContainer.appendChild(createEl('div', 'wall-group-header', '3D Floor Layers & Flat Roof Slabs (data/walls.js)'));
                     matchingFloors.forEach(f => {
                         const isChecked = appState.selectedIds.has(f.id);
                         const row = createEl('label', 'wall-option-row' + (isChecked ? ' checked' : ''));
@@ -2753,25 +2828,28 @@
                         const isRoof = (f.category === 'roof' || f.category === 'terrace' || f.id.startsWith('ROOF_') || f.id.startsWith('TERRACE_'));
                         const isBasement = (!isRoof && (f.id === 'FLOOR_BASEMENT' || f.floor === 'basement'));
                         const isLower = (!isRoof && !isBasement && (f.id === 'FLOOR_LOWER' || f.floor === 'ground'));
-                        const idSpan = createEl('span', 'wall-option-id', `${isRoof ? '🏠' : '🧱'} ${f.id}`);
-                        let descLabel = 'Solid Upper Floor Slab (Strop nad parterem +296..+333 cm)';
-                        if (isBasement) {
-                            descLabel = 'Basement Floor Slab within BW_* Walls (-260..-247 cm • 13 cm thick)';
-                        } else if (f.id === 'CEILING_KITCHEN_DINING') {
-                            descLabel = 'Suspended Ceiling Over 0.13 Kuchnia & 0.12 Jadalnia (+280..+281.5 cm)';
-                        } else if (isLower) {
-                            descLabel = 'Solid Lower Floor Slab (Podłoga na gruncie -22..0 cm)';
-                        } else if (f.id === 'TERRACE_UPPER') {
-                            descLabel = 'NE Terrace & Ceiling Over 0.14/0.15 (+285..+333 cm)';
-                        } else if (f.id === 'ROOF_GYM') {
-                            descLabel = 'SW Wing / Gym Flat Roof (+296..+340 cm)';
-                        } else if (f.id === 'ROOF_GARAGE') {
-                            descLabel = 'Garage & Magazyn Flat Roof (+296..+340 cm)';
-                        } else if (f.id === 'ROOF_UPPER') {
-                            descLabel = 'Second Floor Flat Roof (Stropodach nad piętrem +630..+674 cm)';
+                        const layerStyle = FLOOR_UPPER_LAYER_STYLES[f.id] || null;
+                        const idSpan = createEl('span', 'wall-option-id', `${layerStyle ? layerStyle.icon : (isRoof ? '🏠' : '🧱')} ${f.id}`);
+                        let descLabel = layerStyle ? layerStyle.shortDesc : 'Solid Upper Floor Slab (Strop nad parterem +296..+333 cm)';
+                        if (!layerStyle) {
+                            if (isBasement) {
+                                descLabel = 'Basement Floor Slab within BW_* Walls (-260..-247 cm • 13 cm thick)';
+                            } else if (f.id === 'CEILING_KITCHEN_DINING') {
+                                descLabel = 'Suspended Ceiling Over 0.13 Kuchnia & 0.12 Jadalnia (+280..+281.5 cm)';
+                            } else if (isLower) {
+                                descLabel = 'Solid Lower Floor Slab (Podłoga na gruncie -22..0 cm)';
+                            } else if (f.id === 'TERRACE_UPPER') {
+                                descLabel = 'NE Terrace & Ceiling Over 0.14/0.15 (+285..+333 cm)';
+                            } else if (f.id === 'ROOF_GYM') {
+                                descLabel = 'SW Wing / Gym Flat Roof (+296..+340 cm)';
+                            } else if (f.id === 'ROOF_GARAGE') {
+                                descLabel = 'Garage & Magazyn Flat Roof (+296..+340 cm)';
+                            } else if (f.id === 'ROOF_UPPER') {
+                                descLabel = 'Second Floor Flat Roof (Stropodach nad piętrem +630..+674 cm)';
+                            }
                         }
                         const nameSpan = createEl('span', '', descLabel);
-                        nameSpan.style.color = isRoof ? '#6ee7b7' : (isBasement ? '#5eead4' : (isLower ? '#bae6fd' : '#fef08a'));
+                        nameSpan.style.color = layerStyle ? layerStyle.hex : (isRoof ? '#6ee7b7' : (isBasement ? '#5eead4' : (isLower ? '#bae6fd' : '#fef08a')));
                         nameSpan.style.fontSize = '11px';
                         nameSpan.style.overflow = 'hidden';
                         nameSpan.style.textOverflow = 'ellipsis';
@@ -3220,10 +3298,12 @@
                 // 2. Floor / Roof Slab Inspector Cards
                 selectedFloors.forEach(f => {
                     const isRoof = (f.category === 'roof' || f.category === 'terrace' || f.id.startsWith('ROOF_') || f.id.startsWith('TERRACE_'));
-                    const isLower = (!isRoof && (f.id === 'FLOOR_LOWER' || f.floor === 'ground'));
+                    const layerStyle = FLOOR_UPPER_LAYER_STYLES[f.id] || null;
                     const card = createEl('div', 'inspector-wall-card');
                     const header = createEl('div', 'inspector-wall-header');
-                    header.appendChild(createEl('span', 'inspector-wall-id', `${isRoof ? '🏠' : '🧱'} ${f.id}`));
+                    const idEl = createEl('span', 'inspector-wall-id', `${layerStyle ? layerStyle.icon : (isRoof ? '🏠' : '🧱')} ${f.id}`);
+                    if (layerStyle) idEl.style.color = layerStyle.hex;
+                    header.appendChild(idEl);
                     header.appendChild(createEl('span', 'tech-pill', `${f.thickness} mm • Z=${f.zBottom}..${f.zTop} • ${f.areaM2} m²`));
                     card.appendChild(header);
 
@@ -3236,6 +3316,9 @@
                         card.appendChild(r);
                     };
 
+                    if (f.parentGroup === 'FLOOR_UPPER') {
+                        addKv('Layer & Material', `Layer ${f.layerIndex}/4 of FLOOR_UPPER (37 cm total) • ${f.materialLabel || f.layerRole}`);
+                    }
                     addKv('Elevation & Thickness', `Z = ${f.zBottom}..${f.zTop} mm (${f.zBottom / 10}..${f.zTop / 10} cm, ${f.thickness / 10} cm thick)`);
                     addKv('X / Y Footprint Bounds', `X: ${f.x1}..${f.x2} | Y: ${f.y1}..${f.y2} mm`);
                     addKv('Polygon Topology', `1 solid piece • ${(f.footprint2D || []).length} vertices • ${(f.sideQuads3D || []).length} vertical edge faces`);
@@ -3577,7 +3660,7 @@
             document.getElementById('preset-cab-full-house').addEventListener('click', () => {
                 appState.yaw = 42 * Math.PI / 180;
                 appState.pitch = 38 * Math.PI / 180;
-                applyPreset(allWalls.map(w => w.id).concat(['FLOOR_BASEMENT', 'FLOOR_LOWER', 'FLOOR_UPPER', 'TERRACE_UPPER', 'ROOF_GYM', 'ROOF_GARAGE', 'ROOF_UPPER', 'STAIRS_1', 'STAIRS_BASEMENT']).concat(allFurniture.map(fn => fn.id)));
+                applyPreset(allWalls.map(w => w.id).concat(['FLOOR_BASEMENT', 'FLOOR_LOWER'], FLOOR_UPPER_LAYER_IDS, ['TERRACE_UPPER', 'ROOF_GYM', 'ROOF_GARAGE', 'ROOF_UPPER', 'STAIRS_1', 'STAIRS_BASEMENT']).concat(allFurniture.map(fn => fn.id)));
             });
             document.getElementById('preset-cab-clear').addEventListener('click', () => {
                 allFurniture.forEach(fn => appState.selectedIds.delete(fn.id));
@@ -3614,10 +3697,18 @@
                     applyPreset(['BW_NORTH', 'BW_EAST', 'BW_SOUTH', 'BW_WEST', 'FLOOR_BASEMENT', 'FLOOR_LOWER', 'STAIRS_BASEMENT', 'GW_13', 'GW_14', 'GW_15', 'EW_NORTH_RECESSED', 'EW_EAST_CORE']);
                 });
             }
+            const upperFloorLayersPresetBtn = document.getElementById('preset-upper-floor-layers');
+            if (upperFloorLayersPresetBtn) {
+                upperFloorLayersPresetBtn.addEventListener('click', () => {
+                    appState.yaw = 42 * Math.PI / 180;
+                    appState.pitch = 26 * Math.PI / 180;
+                    applyPreset(FLOOR_UPPER_LAYER_IDS);
+                });
+            }
             document.getElementById('preset-upper-slab').addEventListener('click', () => {
                 appState.yaw = 42 * Math.PI / 180;
                 appState.pitch = 38 * Math.PI / 180;
-                applyPreset(['FLOOR_BASEMENT', 'FLOOR_LOWER', 'FLOOR_UPPER', 'TERRACE_UPPER', 'ROOF_GYM', 'ROOF_GARAGE', 'ROOF_UPPER', 'WALL_BAND', 'STAIRS_1', 'STAIRS_BASEMENT', 'BW_NORTH', 'BW_EAST', 'BW_SOUTH', 'BW_WEST', 'GW_14', 'FW_1b', 'FW_8', 'FW_9']);
+                applyPreset(['FLOOR_BASEMENT', 'FLOOR_LOWER'].concat(FLOOR_UPPER_LAYER_IDS, ['TERRACE_UPPER', 'ROOF_GYM', 'ROOF_GARAGE', 'ROOF_UPPER', 'WALL_BAND', 'STAIRS_1', 'STAIRS_BASEMENT', 'BW_NORTH', 'BW_EAST', 'BW_SOUTH', 'BW_WEST', 'GW_14', 'FW_1b', 'FW_8', 'FW_9']));
             });
             document.getElementById('preset-stairs-hall').addEventListener('click', () => {
                 appState.yaw = 65 * Math.PI / 180;
@@ -3640,10 +3731,10 @@
                 applyPreset(allWalls.filter(w => w.floor === 'ground').map(w => w.id).concat(['FLOOR_LOWER', 'TERRACE_UPPER', 'ROOF_GYM', 'ROOF_GARAGE', 'WALL_BAND', 'STAIRS_1', 'STAIRS_BASEMENT']).concat(allFurniture.map(fn => fn.id)));
             });
             document.getElementById('preset-first-all').addEventListener('click', () => {
-                applyPreset(allWalls.filter(w => w.floor === 'first').map(w => w.id).concat(['FLOOR_UPPER', 'TERRACE_UPPER', 'ROOF_UPPER', 'WALL_BAND', 'STAIRS_1']));
+                applyPreset(allWalls.filter(w => w.floor === 'first').map(w => w.id).concat(FLOOR_UPPER_LAYER_IDS, ['TERRACE_UPPER', 'ROOF_UPPER', 'WALL_BAND', 'STAIRS_1']));
             });
             document.getElementById('preset-all-walls').addEventListener('click', () => {
-                applyPreset(allWalls.map(w => w.id).concat(['FLOOR_BASEMENT', 'FLOOR_LOWER', 'FLOOR_UPPER', 'TERRACE_UPPER', 'ROOF_GYM', 'ROOF_GARAGE', 'ROOF_UPPER', 'STAIRS_1', 'STAIRS_BASEMENT']).concat(allFurniture.map(fn => fn.id)));
+                applyPreset(allWalls.map(w => w.id).concat(['FLOOR_BASEMENT', 'FLOOR_LOWER'], FLOOR_UPPER_LAYER_IDS, ['TERRACE_UPPER', 'ROOF_GYM', 'ROOF_GARAGE', 'ROOF_UPPER', 'STAIRS_1', 'STAIRS_BASEMENT']).concat(allFurniture.map(fn => fn.id)));
             });
             document.getElementById('preset-clear').addEventListener('click', () => {
                 appState.selectedIds.clear();

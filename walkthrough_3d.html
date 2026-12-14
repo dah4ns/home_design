@@ -2140,44 +2140,62 @@
               if (lp && lp.length >= 4) addQuad3D(targetSide, lp[0], lp[1], lp[2], lp[3], sq.normal);
             });
           } else if (slab.id === 'TERRACE_UPPER') {
-            // TERRACE_UPPER (Z = 2,850..3,330 mm): top gres terrace tiles stopped at exterior faces of UW_TERRACE_EAST (X=6,115)
-            // and UW_TERRACE_BACK (Y=5,890) so balcony tiles never protrude under O14b or into 1.01 Master Bedroom;
+            // TERRACE_UPPER (Z = 2,850..3,330 mm): top gres terrace tiles extend flush into balcony door D1's exterior reveal (X=6,115..6,315, Y=4,810..5,800)
+            // at 0 cm floor level (Z = 3,330 mm), while the 1,820 mm fixed corner pane of O14b (Y=3,170..4,810) sits at +10 cm (Z = 3,430 mm) aligned with 14a;
             // bottom face at Z = 2,850 mm forms the full ceiling over 0.14 Spiżarnia & 0.15 Gabinet (X=95..6,315, Y=3,170..6,110).
             addQuad3D(bTerrace, [95, 3170, 3330], [6115, 3170, 3330], [6115, 5890, 3330], [95, 5890, 3330], [0, 0, 1], 0, 0, 5.02, 2.27);
+            // Flush 0 cm terrace tiles, RAL 7021 door threshold, and bedroom oak floor ONLY under balcony door D1 + 90 mm pillar (Y = 4,810..5,800, Z = 3,330 mm)
+            addQuad3D(bTerrace, [6115, 4810, 3330], [6315, 4810, 3330], [6315, 5800, 3330], [6115, 5800, 3330], [0, 0, 1], 5.02, 1.367, 5.187, 2.192);
+            addQuad3D(bWindowFrames, [6315, 4810, 3330], [6395, 4810, 3330], [6395, 5800, 3330], [6315, 5800, 3330], [0, 0, 1]);
+            addQuad3D(bFloorUpper, [6395, 4810, 3330], [6495, 4810, 3330], [6495, 5800, 3330], [6395, 5800, 3330], [0, 0, 1]);
             (slab.bottomCellQuads3D || []).forEach(function (q) {
               addQuad3D(bInteriorCeiling, q[0], q[1], q[2], q[3], [0, 0, -1]);
             });
-            // Exterior base closure at Z = 3,330..3,430 mm where UW_TERRACE_EAST (X=6,115) & UW_TERRACE_BACK (Y=5,890) start at Z = 3,430 mm
-            addQuad3D(bFascia, [6115, 3170, 3330], [6115, 5890, 3330], [6115, 5890, 3430], [6115, 3170, 3430], [-1, 0, 0]);
+            // 10 cm parapet step (Z = 3,330..3,430 mm) under O14b's 1,820 mm fixed corner window (Y = 3,170..4,810 mm, continuous around corner with 14a)
+            addQuad3D(bFascia, [6115, 4810, 3330], [6115, 3170, 3330], [6115, 3170, 3430], [6115, 4810, 3430], [-1, 0, 0]);
+            addQuad3D(bInteriorWall, [6495, 3170, 3330], [6495, 4810, 3330], [6495, 4810, 3430], [6495, 3170, 3430], [1, 0, 0]);
+            // Horizontal window sill at Z = 3,430 mm under O14b fixed pane (Y = 3,170..4,810: 280 mm exterior fascia + 100 mm interior white reveal)
+            addQuad3D(bFascia, [6115, 3170, 3430], [6395, 3170, 3430], [6395, 4810, 3430], [6115, 4810, 3430], [0, 0, 1]);
+            addQuad3D(bInteriorReveal, [6395, 3170, 3430], [6495, 3170, 3430], [6495, 4810, 3430], [6395, 4810, 3430], [0, 0, 1]);
+            // Vertical 10 cm step-down end face at Y = 4,810 mm where fixed corner sill drops to floor-level balcony door D1
+            addQuad3D(bFascia, [6395, 4810, 3330], [6115, 4810, 3330], [6115, 4810, 3430], [6395, 4810, 3430], [0, 1, 0]);
+            addQuad3D(bInteriorReveal, [6495, 4810, 3330], [6395, 4810, 3330], [6395, 4810, 3430], [6495, 4810, 3430], [0, 1, 0]);
+            // Exterior base closure at Z = 3,330..3,430 mm where UW_TERRACE_BACK (Y=5,890) starts at Z = 3,430 mm
             addQuad3D(bFascia, [6115, 5890, 3330], [95, 5890, 3330], [95, 5890, 3430], [6115, 5890, 3430], [0, -1, 0]);
-            // Interior base closure at Z = 3,330..3,430 mm along UW_TERRACE_EAST_INT (X=6,495, Y=3,170..6,270) in 1.01 Master Bedroom
-            addQuad3D(bInteriorWall, [6495, 3170, 3330], [6495, 6270, 3330], [6495, 6270, 3430], [6495, 3170, 3430], [1, 0, 0]);
-            // Horizontal window sill / threshold at Z = 3,430 mm under O14b (280 mm exterior fascia X=6,115..6,395 + 100 mm interior white reveal X=6,395..6,495)
-            addQuad3D(bFascia, [6115, 3070, 3430], [6395, 3070, 3430], [6395, 5800, 3430], [6115, 5800, 3430], [0, 0, 1]);
-            addQuad3D(bInteriorReveal, [6395, 3170, 3430], [6495, 3170, 3430], [6495, 5800, 3430], [6395, 5800, 3430], [0, 0, 1]);
             // Cap 20 mm interior step at Z = 3,430 mm between GW_15_SOUTH (Y=6,290) and UW_TERRACE_BACK_INT (Y=6,270)
             addQuad3D(bInteriorWall, [95, 6270, 3430], [6495, 6270, 3430], [6495, 6290, 3430], [95, 6290, 3430], [0, 0, 1]);
-          } else if (slab.id === 'FLOOR_UPPER') {
-            (slab.topCellQuads3D || []).forEach(function (q) {
-              // Skip the 180 mm strip (X = 6,315..6,495, Y = 6,270..11,200) buried underneath solid wall FW_9
-              // so bFloorUpper never creates a T-junction seam at Z = 3,330 mm along FW_9_EAST (X = 6,315 mm)
-              var maxX = Math.max(q[0][0], q[1][0], q[2][0], q[3][0]);
-              if (maxX <= 6496) return;
-              // Inset vertices under FW_8 (X=10,695, Y>=9,370) and FW_1b (X=15,535, Y>=8,360) by 5 mm inside the wall
-              var adjQ = q.map(function (pt) {
-                var x = pt[0], y = pt[1], z = pt[2];
-                if (Math.abs(x - 10695) < 2 && y >= 9369) x = 10690;
-                if (Math.abs(x - 15535) < 2 && y >= 8359) x = 15540;
-                return [x, y, z];
+          } else if (slab.id === 'FLOOR_UPPER' || slab.parentGroup === 'FLOOR_UPPER') {
+            // FLOOR_UPPER is split into 4 stacked layers (20 cm concrete + 8 cm thermal insulation + 7 cm screed + 2 cm flooring = 37 cm):
+            // - Top finished oak surface at Z = 3,330 mm comes from the top layer (FLOOR_UPPER_FLOORING)
+            // - Bottom white ceiling soffit at Z = 2,960 mm comes from the bottom layer (FLOOR_UPPER_CONCRETE)
+            // - Exposed gallery/stairwell/void vertical edges are emitted by all 4 layers seamlessly from Z = 2,960..3,330 mm
+            var isTopUpperLayer = (slab.id === 'FLOOR_UPPER' || slab.id === 'FLOOR_UPPER_FLOORING');
+            var isBottomUpperLayer = (slab.id === 'FLOOR_UPPER' || slab.id === 'FLOOR_UPPER_CONCRETE');
+
+            if (isTopUpperLayer) {
+              (slab.topCellQuads3D || []).forEach(function (q) {
+                // Skip the 180 mm strip (X = 6,315..6,495, Y = 6,270..11,200) buried underneath solid wall FW_9
+                // so bFloorUpper never creates a T-junction seam at Z = 3,330 mm along FW_9_EAST (X = 6,315 mm)
+                var maxX = Math.max(q[0][0], q[1][0], q[2][0], q[3][0]);
+                if (maxX <= 6496) return;
+                // Inset vertices under FW_8 (X=10,695, Y>=9,370) and FW_1b (X=15,535, Y>=8,360) by 5 mm inside the wall
+                var adjQ = q.map(function (pt) {
+                  var x = pt[0], y = pt[1], z = pt[2];
+                  if (Math.abs(x - 10695) < 2 && y >= 9369) x = 10690;
+                  if (Math.abs(x - 15535) < 2 && y >= 8359) x = 15540;
+                  return [x, y, z];
+                });
+                addQuad3D(bFloorUpper, adjQ[0], adjQ[1], adjQ[2], adjQ[3], [0, 0, 1]);
               });
-              addQuad3D(bFloorUpper, adjQ[0], adjQ[1], adjQ[2], adjQ[3], [0, 0, 1]);
-            });
-            (slab.bottomCellQuads3D || []).forEach(function (q) {
-              // Skip bottom ceiling quads (X <= 11,910) that are enclosed inside the sealed cavity above CEILING_KITCHEN_DINING
-              var maxX = Math.max(q[0][0], q[1][0], q[2][0], q[3][0]);
-              if (maxX <= 11911) return;
-              addQuad3D(bInteriorCeiling, q[0], q[1], q[2], q[3], [0, 0, -1]);
-            });
+            }
+            if (isBottomUpperLayer) {
+              (slab.bottomCellQuads3D || []).forEach(function (q) {
+                // Skip bottom ceiling quads (X <= 11,910) that are enclosed inside the sealed cavity above CEILING_KITCHEN_DINING
+                var maxX = Math.max(q[0][0], q[1][0], q[2][0], q[3][0]);
+                if (maxX <= 11911) return;
+                addQuad3D(bInteriorCeiling, q[0], q[1], q[2], q[3], [0, 0, -1]);
+              });
+            }
             // Only emit interior void/gallery sideQuads3D (skip outer perimeter edges at Y=3170, Y=11200, X=20325, X=6495 and Y=6270 buried in GW_15)
             (slab.sideQuads3D || []).forEach(function (sq) {
               var lp = sq.loop3D;
@@ -2526,6 +2544,7 @@
                   var p0 = a0.slice(), p1 = a1.slice();
                   for (var ci = 0; ci < cornerPostCoords.length; ci++) {
                     var cp = cornerPostCoords[ci];
+                    if (p0[2] < cp[2] - 1 || p0[2] > cp[3] + 1) continue;
                     if (Math.hypot(p0[0] - cp[0], p0[1] - cp[1]) < 150) {
                       var dx0 = p1[0] - p0[0], dy0 = p1[1] - p0[1], l0 = Math.hypot(dx0, dy0) || 1;
                       p0[0] += (dx0 / l0) * 48;

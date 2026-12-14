@@ -1390,9 +1390,9 @@
             {
                 id: 'O14b', name: 'O14b + D1', floor: 'first', facade: 'East Facade (Terrace)', room: '1.04 Sypialnia / Taras',
                 axis: 'z', fixedX: 6115, inwardSign: 1, start: 2990, end: 5800,
-                widthMm: 2810, heightMm: 2700, sillMm: 0, sashes: 2, sashRatios: [1820 / 2720], pillarMm: 90,
+                widthMm: 2810, heightMm: 2800, sillMm: 0, sashes: 2, sashRatios: [1820 / 2720], pillarMm: 90,
                 jambStart: false, jambEnd: true, cornerJoinStart: true,
-                specs: '2,810 × 2,700 mm (hp = 0 mm) • 1,820 mm fixed pane + 90 mm pillar + 900 mm terrace door D1'
+                specs: '2,810 mm • 1,820 × 2,700 mm fixed corner pane (+3.43 m / 10 cm, aligned with 14a) + 90 mm pillar + 900 × 2,800 mm terrace door D1 (+3.33 m / 0 cm flush)'
             },
             {
                 id: 'O15', name: 'O15', floor: 'first', facade: 'North Facade', room: '1.04 Sypialnia',
@@ -1625,7 +1625,8 @@
 
                 if (win.sill !== undefined) {
                     const rawSill = Number(win.sill);
-                    op.sillMm = (op.floor === 'first' && rawSill >= 3430) ? (rawSill - 3430) : rawSill;
+                    const firstFloorBase = (op.id === 'O14b') ? 3330 : 3430;
+                    op.sillMm = (op.floor === 'first' && rawSill >= firstFloorBase) ? (rawSill - firstFloorBase) : rawSill;
                 }
                 if (win.sashes !== undefined) {
                     op.sashes = Number(win.sashes) || op.sashes;
@@ -1643,10 +1644,11 @@
             if (!defWin) return;
 
             const deltaStart = Math.round(op.start - op.defaultStart);
+            const firstFloorBase = (op.id === 'O14b') ? 3330 : 3430;
             const updates = {
                 width: Math.round(op.widthMm),
                 height: Math.round(op.heightMm),
-                sill: (op.floor === 'first') ? Math.round(op.sillMm + 3430) : Math.round(op.sillMm)
+                sill: (op.floor === 'first') ? Math.round(op.sillMm + firstFloorBase) : Math.round(op.sillMm)
             };
             if (op.axis === 'x') {
                 updates.x = Math.round((Number(defWin.x) || 0) + deltaStart);

@@ -804,6 +804,11 @@
                         <filter id="shadow" x="-5%" y="-5%" width="110%" height="120%">
                             <feDropShadow dx="0" dy="8" stdDeviation="6" flood-color="#000000" flood-opacity="0.4" />
                         </filter>
+
+                        <!-- Clip recessed O14b (+3.33 m sill) behind foreground intermediate cornice (+3.43 m = Y:-343) -->
+                        <clipPath id="clip-o14b-above-cornice">
+                            <rect x="1500" y="-700" width="350" height="357" />
+                        </clipPath>
                     </defs>
 
                     <!-- ==================================== -->
@@ -955,8 +960,10 @@
                         <!-- Dynamic Window Component: O9 (Upper East Bedroom tall glazing, 5090×2700 mm, hp=0 mm, 90 mm pillars) -->
                         <g data-window-component="O9" data-view-id="east_facade" data-window-style="exterior" id="facade-window-O9"></g>
 
-                        <!-- Dynamic Window Component: O14b (Upper Covered Terrace door D1 900 mm + 90 mm pillar + fix 1820 mm = 2810×2700 mm) -->
-                        <g data-window-component="O14b" data-view-id="east_facade" data-window-style="exterior" id="facade-window-O14b"></g>
+                        <!-- Dynamic Window Component: O14b (900×2800 mm door D1 at +3.33 m + 90 mm pillar + 1820×2700 mm fixed corner pane at +3.43 m) -->
+                        <g clip-path="url(#clip-o14b-above-cornice)">
+                            <g data-window-component="O14b" data-view-id="east_facade" data-window-style="exterior" id="facade-window-O14b"></g>
+                        </g>
 
                         <!-- Glass Balustrade in front of Covered Upper Terrace (min. 90 cm = 90px high from -343 to -433, across X = 1521.5 to 1811) -->
                         <g id="upper-terrace-balustrade" pointer-events="none">
@@ -1218,7 +1225,7 @@
                             5
                             <div class="hotspot-tooltip">
                                 <strong>5. Upper Terrace Glazing D1 + O14b (1.04 Sypialnia / Taras)</strong><br>
-                                Width: 2,810 mm (900 mm door D1 + 90 mm pillar + 1,820 mm fix) | Height: 2,700 mm<br>
+                                Width: 2,810 mm (900×2,800 mm door D1 flush at +3.33 m + 90 mm pillar + 1,820×2,700 mm fixed pane at +3.43 m)<br>
                                 Preceded by 400 mm front pier + 85 mm recessed background strip; 200 mm right jamb
                             </div>
                         </div>
@@ -1382,10 +1389,10 @@
             },
             'O14b': {
                 title: 'Terrace Glazing D1 + O14b — Upper Covered Terrace (1.04 Sypialnia / Taras)',
-                subtitle: 'Tilt-and-Turn Terrace Door D1 (900 mm) + 90 mm Pillar + Fixed Panoramic Window (1,820 mm) = 2,810 mm',
-                dims: 'Width: 2,810 mm (900 mm left door + 90 mm pillar + 1,820 mm right fix) | Height: 2,700 mm | Sill: +3.43 m | Screen X: 15,300 to 18,110 mm | Global Y: 3,015 mm',
+                subtitle: 'Tilt-and-Turn Terrace Door D1 (900 × 2,800 mm, 0 cm) + 90 mm Pillar + Fixed Corner Window (1,820 × 2,700 mm, +10 cm) = 2,810 mm',
+                dims: 'Width: 2,810 mm (900 mm left door D1 at +3.33 m / 0 cm + 90 mm pillar + 1,820 mm right fixed pane at +3.43 m / +10 cm aligned with 14a) | Head: +6.13 m | Screen X: 15,300 to 18,110 mm | Global Y: 3,015 mm',
                 room: 'First Floor, Eastern Bedroom (1.04) opening onto the covered North-East corner terrace (17.3 m²). Preceded by a 400 mm foreground timber pier (14,815–15,215 mm) and an 85 mm recessed background strip next to O14b (15,215–15,300 mm), and flanked on the right by a 200 mm window jamb (18,110–18,310 mm).',
-                specs: 'RAL 7021 aluminum tilt-and-turn balcony door (900 mm left sash with dashed opening lines) + 90 mm inner pillar + 1,820 mm fixed panoramic window behind a 900 mm high glass balustrade.'
+                specs: 'RAL 7021 aluminum tilt-and-turn balcony door D1 (900 × 2,800 mm flush at +3.33 m floor level) + 90 mm inner pillar + 1,820 × 2,700 mm fixed corner window (+3.43 m, 10 cm above floor matching 14a) behind a 900 mm high glass balustrade.'
             },
             'LEFT_RECESSED_WING': {
                 title: 'Left Ground-Floor Wing (South Wing — Recessed in the Back)',

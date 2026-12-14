@@ -993,16 +993,18 @@
                 "frameWidthMm": 45,
                 "frameDepthMm": 80,
                 "outerLoop": [
-                    [6315, 5825, 3430],
+                    [6315, 5825, 3330],
+                    [6315, 4835, 3330],
+                    [6315, 4835, 3430],
                     [6315, 3015, 3430],
                     [6315, 3015, 6130],
                     [6315, 5825, 6130]
                 ],
                 "x": 6315,
                 "y": 3015,
-                "sill": 3430,
+                "sill": 3330,
                 "width": 2810,
-                "height": 2700,
+                "height": 2800,
                 "room": "1.04 Sypialnia / Taras (D1 + O14b)",
                 "floor": "first",
                 "wall": "east",
@@ -1012,15 +1014,16 @@
                 "sashes": 2,
                 "pillarWidth": 90,
                 "sashWidths": [900, 1820],
+                "sashSills": [3330, 3430],
                 "tiltTurnSashes": [1],
                 "hasMullion": true,
                 "handlePosition": "left",
-                "description": "Upper floor covered terrace glazing & balcony door assembly (2,810 × 2,700 mm: 900 mm left tilt-and-turn terrace door D1 + 90 mm inner pillar + 1,820 mm right fixed window O14b behind 900 mm glass balustrade)",
+                "description": "Upper floor covered terrace glazing & balcony door assembly (2,810 mm: 900 × 2,800 mm left tilt-and-turn terrace door D1 flush at +3.33 m floor level + 90 mm inner pillar + 1,820 × 2,700 mm right fixed corner window O14b at +3.43 m / 10 cm above floor)",
                 "specs": {
                     "glazing": "Safety tempered and laminated glass (VSG/ESG) with 900 mm exterior glass balustrade",
                     "frame": "Black-grey aluminum tilt-and-turn terrace door + 90 mm inner pillar + fixed panoramic frame (RAL 7021)",
-                    "sillExterior": "Covered upper terrace gres deck (+3.31 m / +3.43 m)",
-                    "sillInterior": "Bedroom threshold at +3.33 m"
+                    "sillExterior": "Door D1 flush with covered terrace gres deck (+3.33 m); fixed corner pane at +3.43 m",
+                    "sillInterior": "Door D1 flush at +3.33 m (0 cm); fixed corner pane aligned with 14a at +3.43 m (10 cm)"
                 }
             }
         }

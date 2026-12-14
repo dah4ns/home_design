@@ -64,8 +64,30 @@
     };
 
     let needsHealZ2Persist = false;
+    let needsHealO14bPersist = false;
     function normalizeWindowItem(item) {
         if (!item || typeof item !== 'object') return item;
+        // Migrate legacy persisted O14b (either old flat +3.43 m / 2,700 mm or unstepped +3.33 m without sashSills)
+        // to stepped threshold: door D1 at +3.33 m (0 cm) + fixed corner pane at +3.43 m (10 cm aligned with 14a)
+        if (
+            item.id === 'O14b' &&
+            defaultWindows.O14b &&
+            (
+                (Number(item.sill) === 3430 && Number(item.height) === 2700) ||
+                (Number(item.sill) === 3330 && Number(item.height) === 2800 && !Array.isArray(item.sashSills))
+            )
+        ) {
+            needsHealO14bPersist = true;
+            return {
+                ...item,
+                sill: defaultWindows.O14b.sill,
+                height: defaultWindows.O14b.height,
+                sashSills: defaultWindows.O14b.sashSills,
+                outerLoop: defaultWindows.O14b.outerLoop,
+                description: defaultWindows.O14b.description,
+                specs: defaultWindows.O14b.specs
+            };
+        }
         const bounds = OPENING_WALL_BOUNDS[item.id];
         if (bounds) {
             const defItem = defaultWindows[item.id] || {};
@@ -105,6 +127,22 @@
             PersistenceService.upsert(ENTITY_WINDOWS, 'Z2', {
                 y: defaultWindows.Z2.y,
                 width: defaultWindows.Z2.width
+            });
+        } catch (e) {
+            // Ignore storage write failures in restricted environments
+        }
+    }
+
+    if (needsHealO14bPersist && defaultWindows.O14b) {
+        needsHealO14bPersist = false;
+        try {
+            PersistenceService.upsert(ENTITY_WINDOWS, 'O14b', {
+                sill: defaultWindows.O14b.sill,
+                height: defaultWindows.O14b.height,
+                sashSills: defaultWindows.O14b.sashSills,
+                outerLoop: defaultWindows.O14b.outerLoop,
+                description: defaultWindows.O14b.description,
+                specs: defaultWindows.O14b.specs
             });
         } catch (e) {
             // Ignore storage write failures in restricted environments
