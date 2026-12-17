@@ -535,7 +535,7 @@
                 <span>🛋️</span> 2D Furniture Planner
             </a>
             <a href="plumbing.html" class="nav-btn" style="background: rgba(249, 115, 22, 0.18); color: #fb923c; border-color: rgba(249, 115, 22, 0.45);">
-                <span>🟠</span> Sewage Pipes
+                <span>🟠💧</span> Plumbing &amp; Water
             </a>
             <a href="objects_3d.html" class="nav-btn" style="background: rgba(56, 189, 248, 0.16); color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);">
                 <span>🧱</span> 3D Objects Space
@@ -618,7 +618,7 @@
                     <button class="ctrl-btn active" id="layer-jambs" onclick="togglePlanLayer('jambs', this)">⬛ 200mm Jambs</button>
                     <button class="ctrl-btn active" id="layer-roofs" onclick="togglePlanLayer('roofs', this)">🏠 Overhangs / Roofs</button>
                     <button class="ctrl-btn active" id="layer-objects" onclick="toggleElectricityLayer()" style="border-color: rgba(239, 68, 68, 0.45);">⚡ Electricity Layer</button>
-                    <button class="ctrl-btn active" id="layer-pipes" onclick="togglePlanLayer('pipes', this)" style="grid-column: span 2; border-color: rgba(249, 115, 22, 0.45); color: #fdba74;">🟠 Sewage Pipes (PVC-U &amp; Slab Drops)</button>
+                    <button class="ctrl-btn active" id="layer-pipes" onclick="togglePlanLayer('pipes', this)" style="grid-column: span 2; border-color: rgba(249, 115, 22, 0.45); color: #fdba74;">🟠💧 Plumbing &amp; Water Pipes (Sewage + Cold/Hot/Recirc)</button>
                 </div>
             </div>
 
@@ -3828,8 +3828,63 @@
             const compiledPipes = WallService.getPipes3D();
             if (!Array.isArray(compiledPipes) || compiledPipes.length === 0) return;
 
+            const sysOrder = { sewage: 0, cold_water: 1, hot_water: 2, recirculation: 3 };
+            const flatSegs = [];
             compiledPipes.forEach(pipe => {
+                // Draw 3-Pipe Rectangular Concrete Slot Openings on BOTH first and ground floors
+                (pipe.penetrations || []).forEach(pen => {
+                    if (pen.kind !== 'triple_water_slot') return;
+                    const px = toSvgX(pen.x);
+                    const pz = toSvgZ(pen.y);
+                    pipesG.appendChild(svgEl('rect', {
+                        x: px - pen.xSpanMm * 0.5,
+                        y: pz - pen.ySpanMm * 0.5,
+                        width: pen.xSpanMm,
+                        height: pen.ySpanMm,
+                        rx: 14,
+                        fill: 'rgba(219, 39, 119, 0.22)',
+                        stroke: '#f472b6',
+                        'stroke-width': 18,
+                        'stroke-dasharray': '48,28'
+                    }));
+                });
                 (pipe.segments || []).forEach(seg => {
+                    const baseRank = sysOrder[seg.system] !== undefined ? sysOrder[seg.system] : 0;
+                    flatSegs.push({ seg, order: (seg.isVertical ? 10 : 0) + baseRank });
+                });
+            });
+            flatSegs.sort((a, b) => a.order - b.order);
+
+            function buildFloorPlanPipePath(sx1, sz1, sx2, sz2, crossovers) {
+                const dx = sx2 - sx1, dz = sz2 - sz1;
+                const len = Math.hypot(dx, dz);
+                if (len < 1 || !Array.isArray(crossovers) || crossovers.length === 0) {
+                    return null;
+                }
+                const ux = dx / len, uz = dz / len;
+                let px = -uz, pz = ux;
+                if (pz > 0.1 || (Math.abs(pz) <= 0.1 && px > 0)) { px = -px; pz = -pz; }
+                let d = `M ${sx1.toFixed(1)} ${sz1.toFixed(1)}`;
+                let curS = 0;
+                crossovers.forEach(cr => {
+                    const scx = toSvgX(cr.x), scz = toSvgZ(cr.y);
+                    const sMid = (scx - sx1) * ux + (scz - sz1) * uz;
+                    const hopR = Math.min(Math.max((cr.coldDiameterMm || 20) * 1.25, 28), Math.max(12, Math.min(sMid - curS, len - sMid) * 0.92));
+                    if (hopR < 8) return;
+                    const sA = Math.max(curS, sMid - hopR);
+                    const sB = Math.min(len, sMid + hopR);
+                    const ax = sx1 + ux * sA, az = sz1 + uz * sA;
+                    const bx = sx1 + ux * sB, bz = sz1 + uz * sB;
+                    const ctrlX = sx1 + ux * sMid + px * hopR * 1.85;
+                    const ctrlZ = sz1 + uz * sMid + pz * hopR * 1.85;
+                    d += ` L ${ax.toFixed(1)} ${az.toFixed(1)} Q ${ctrlX.toFixed(1)} ${ctrlZ.toFixed(1)} ${bx.toFixed(1)} ${bz.toFixed(1)}`;
+                    curS = sB;
+                });
+                d += ` L ${sx2.toFixed(1)} ${sz2.toFixed(1)}`;
+                return d;
+            }
+
+            flatSegs.forEach(({ seg }) => {
                     const zMin = Math.min(seg.p1[2], seg.p2[2]);
                     const zMax = Math.max(seg.p1[2], seg.p2[2]);
                     const onFirst = (zMax >= 2960);
@@ -3841,102 +3896,96 @@
                     const sz1 = toSvgZ(seg.p1[1]);
                     const sx2 = toSvgX(seg.p2[0]);
                     const sz2 = toSvgZ(seg.p2[1]);
-                    const strokeW = Math.max(46, seg.diameterMm);
+                    const isWater = !!seg.isWater;
+                    const bodyColor = seg.colorHex || '#ea580c';
+                    const hiColor = seg.highlightHex || '#fed7aa';
+                    const strokeW = isWater
+                        ? Math.max(22, Math.round(seg.diameterMm * 1.15))
+                        : Math.max(46, seg.diameterMm);
 
                     if (!seg.isVertical) {
                         const isCeilingOverhead = (floor === 'ground' && zMin >= 2300);
+                        const arcD = buildFloorPlanPipePath(sx1, sz1, sx2, sz2, seg.crossovers);
                         // Dark halo for legibility over floor plans
-                        pipesG.appendChild(svgEl('line', {
+                        pipesG.appendChild(svgEl(arcD ? 'path' : 'line', arcD ? {
+                            d: arcD, fill: 'none', stroke: '#0f172a',
+                            'stroke-width': strokeW + (isWater ? 14 : 24),
+                            'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+                            opacity: isCeilingOverhead ? 0.55 : 0.85
+                        } : {
                             x1: sx1, y1: sz1, x2: sx2, y2: sz2,
                             stroke: '#0f172a',
-                            'stroke-width': strokeW + 24,
+                            'stroke-width': strokeW + (isWater ? 14 : 24),
                             'stroke-linecap': 'round',
                             opacity: isCeilingOverhead ? 0.55 : 0.85
                         }));
-                        // Orange PVC-U body
-                        pipesG.appendChild(svgEl('line', {
+                        // System-colored pipe body (Orange PVC-U / Blue Cold / Red Hot / Violet Recirc)
+                        pipesG.appendChild(svgEl(arcD ? 'path' : 'line', arcD ? {
+                            d: arcD, fill: 'none', stroke: bodyColor,
+                            'stroke-width': strokeW,
+                            'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+                            'stroke-dasharray': isCeilingOverhead ? '120,75' : 'none',
+                            opacity: isCeilingOverhead ? 0.78 : 0.96
+                        } : {
                             x1: sx1, y1: sz1, x2: sx2, y2: sz2,
-                            stroke: '#ea580c',
+                            stroke: bodyColor,
                             'stroke-width': strokeW,
                             'stroke-linecap': 'round',
                             'stroke-dasharray': isCeilingOverhead ? '120,75' : 'none',
                             opacity: isCeilingOverhead ? 0.78 : 0.96
                         }));
                         // Subtle highlight stripe
-                        pipesG.appendChild(svgEl('line', {
+                        pipesG.appendChild(svgEl(arcD ? 'path' : 'line', arcD ? {
+                            d: arcD, fill: 'none', stroke: hiColor,
+                            'stroke-width': Math.max(6, Math.round(strokeW * 0.22)),
+                            'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+                            'stroke-dasharray': '90,90',
+                            opacity: 0.72
+                        } : {
                             x1: sx1, y1: sz1, x2: sx2, y2: sz2,
-                            stroke: '#fed7aa',
-                            'stroke-width': Math.max(10, Math.round(strokeW * 0.22)),
+                            stroke: hiColor,
+                            'stroke-width': Math.max(6, Math.round(strokeW * 0.22)),
                             'stroke-linecap': 'round',
                             'stroke-dasharray': '90,90',
                             opacity: 0.72
                         }));
-
-                        // Diameter label at midpoint if segment is long enough
-                        if (seg.horizLenMm >= 350) {
-                            const mx = 0.5 * (sx1 + sx2);
-                            const mz = 0.5 * (sz1 + sz2);
-                            pipesG.appendChild(svgEl('text', {
-                                x: mx,
-                                y: mz - strokeW * 0.65 - 24,
-                                fill: '#fdba74',
-                                stroke: '#0f172a',
-                                'stroke-width': 28,
-                                'paint-order': 'stroke fill',
-                                'font-family': 'JetBrains Mono, monospace',
-                                'font-size': 118,
-                                'font-weight': 700,
-                                'text-anchor': 'middle'
-                            }, `Ø${seg.diameterMm}${seg.slopePct ? ` (${seg.slopePct}%)` : ''}`));
-                        }
                     }
 
                     // Concrete floor penetration marker (shown on BOTH first floor and ground floor!)
                     if (seg.penetratesUpperConcrete && Array.isArray(seg.penetrationPt)) {
                         const px = toSvgX(seg.penetrationPt[0]);
                         const pz = toSvgZ(seg.penetrationPt[1]);
-                        const rOuter = Math.max(85, Math.round((seg.diameterMm + 28) * 0.65));
-                        const rInner = Math.max(45, Math.round(seg.diameterMm * 0.5));
+                        const rInner = isWater
+                            ? Math.max(18, Math.round(seg.diameterMm * 0.8))
+                            : Math.max(45, Math.round(seg.diameterMm * 0.5));
+                        const rOuter = Math.max(rInner + 28, Math.round((seg.diameterMm + 28) * 0.65));
 
-                        pipesG.appendChild(svgEl('circle', {
-                            cx: px, cy: pz, r: rOuter + 24,
-                            fill: 'rgba(225, 29, 72, 0.22)',
-                            stroke: '#fb7185',
-                            'stroke-width': 20,
-                            'stroke-dasharray': '55,35'
-                        }));
+                        if (!seg.slotGroupId) {
+                            pipesG.appendChild(svgEl('circle', {
+                                cx: px, cy: pz, r: rOuter + 24,
+                                fill: 'rgba(225, 29, 72, 0.22)',
+                                stroke: '#fb7185',
+                                'stroke-width': 20,
+                                'stroke-dasharray': '55,35'
+                            }));
+                        }
                         pipesG.appendChild(svgEl('circle', {
                             cx: px, cy: pz, r: rInner,
-                            fill: '#ea580c',
-                            stroke: '#fff7ed',
-                            'stroke-width': 18
+                            fill: bodyColor,
+                            stroke: '#ffffff',
+                            'stroke-width': isWater ? 8 : 18
                         }));
                         pipesG.appendChild(svgEl('line', {
-                            x1: px - rInner * 0.7, y1: pz - rInner * 0.7,
-                            x2: px + rInner * 0.7, y2: pz + rInner * 0.7,
-                            stroke: '#fff7ed', 'stroke-width': 16
+                            x1: px - rInner * 0.65, y1: pz - rInner * 0.65,
+                            x2: px + rInner * 0.65, y2: pz + rInner * 0.65,
+                            stroke: '#ffffff', 'stroke-width': isWater ? 7 : 16
                         }));
                         pipesG.appendChild(svgEl('line', {
-                            x1: px - rInner * 0.7, y1: pz + rInner * 0.7,
-                            x2: px + rInner * 0.7, y2: pz - rInner * 0.7,
-                            stroke: '#fff7ed', 'stroke-width': 16
+                            x1: px - rInner * 0.65, y1: pz + rInner * 0.65,
+                            x2: px + rInner * 0.65, y2: pz - rInner * 0.65,
+                            stroke: '#ffffff', 'stroke-width': isWater ? 7 : 16
                         }));
-                        pipesG.appendChild(svgEl('text', {
-                            x: px,
-                            y: pz + rOuter + 145,
-                            fill: '#fda4af',
-                            stroke: '#0f172a',
-                            'stroke-width': 28,
-                            'paint-order': 'stroke fill',
-                            'font-family': 'JetBrains Mono, monospace',
-                            'font-size': 112,
-                            'font-weight': 700,
-                            'text-anchor': 'middle'
-                        }, floor === 'first'
-                            ? `⊗ SLAB DROP Ø${seg.diameterMm}`
-                            : `⊗ FROM 1ST FL Ø${seg.diameterMm}`));
                     }
-                });
             });
         }
 

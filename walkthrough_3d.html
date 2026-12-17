@@ -556,7 +556,7 @@
       <button class="mode-btn" id="floorUpperBtn" title="Switch to Upper Floor (Piętro +3.33 m)">Piętro (+3.33m)</button>
       <div class="mode-sep"></div>
       <button class="mode-btn active" id="toggleFurnitureTopBtn" title="Toggle 3D Kitchen &amp; Dining Room Furniture, Countertop, Sink &amp; Faucet">🗄️ Furniture: ON</button>
-      <button class="mode-btn active" id="togglePipesTopBtn" title="Toggle 3D Orange PVC-U Sewage Pipes &amp; Slab Penetrations">🟠 Pipes: ON</button>
+      <button class="mode-btn active" id="togglePipesTopBtn" title="Toggle 3D Sewage &amp; Domestic Water Pipes (Cold/Hot/Recirculation) &amp; Slab Drops">🟠💧 Pipes: ON</button>
       <button class="mode-btn" id="pointerLockBtn" title="Lock mouse cursor for FPS look-around (Esc to exit)">🎯 Mouse Look</button>
     </div>
 
@@ -644,9 +644,9 @@
           <input type="checkbox" id="showFurnitureToggle" checked>
           <span>🗄️ Furniture</span>
         </label>
-        <label class="toggle-chip" title="Show or hide 3D Orange PVC-U Sewage Pipes &amp; Floor Penetrations">
+        <label class="toggle-chip" title="Show or hide 3D Sewage &amp; Domestic Water Pipes (Cold/Hot/Recirc) &amp; Floor Drops">
           <input type="checkbox" id="showPipesToggle" checked>
-          <span>🟠 Sewage Pipes</span>
+          <span>🟠💧 Plumbing Pipes</span>
         </label>
         <label class="toggle-chip" title="Show or hide Cabinet Doors, Drawer Fronts &amp; Vitrine Glass to inspect interiors">
           <input type="checkbox" id="showCabinetFrontsToggle" checked>
@@ -3671,7 +3671,7 @@
         if (showPipesToggleEl) showPipesToggleEl.checked = showPipes;
         if (togglePipesTopBtnEl) {
           togglePipesTopBtnEl.classList.toggle('active', showPipes);
-          togglePipesTopBtnEl.textContent = showPipes ? '🟠 Pipes: ON' : '🟠 Pipes: OFF';
+          togglePipesTopBtnEl.textContent = showPipes ? '🟠💧 Pipes: ON' : '🟠💧 Pipes: OFF';
         }
       }
 
