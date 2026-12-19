@@ -1,0 +1,4010 @@
+(function () {
+    'use strict';
+
+    const _bp = (typeof PlumbingBlueprints !== 'undefined' ? PlumbingBlueprints : (typeof window !== 'undefined' && window.PlumbingBlueprints));
+    const _p3d = (typeof Plumbing3D !== 'undefined' ? Plumbing3D : (typeof window !== 'undefined' && window.Plumbing3D));
+    const _p2d = (typeof Plumbing2D !== 'undefined' ? Plumbing2D : (typeof window !== 'undefined' && window.Plumbing2D));
+    if (typeof WallService === 'undefined' || typeof PipeStore === 'undefined' || !_bp || !_p3d || !_p2d) {
+        return;
+    }
+
+    const {
+        createEl,
+        svgEl,
+        buildFittingThumbnailSvg,
+        buildRecuperatorTopBlueprintSvg,
+        buildRecuperatorFrontBlueprintSvg,
+        buildHeatPumpTopBlueprintSvg,
+        buildHeatPumpFrontBlueprintSvg
+    } = _bp;
+
+    const catalog = PipeStore.getCatalog();
+    const ROOM_SCOPES = catalog.roomScopes || [];
+    const UPPER_LAYERS = catalog.upperFloorLayers || [];
+    const FITTINGS_CATALOG = catalog.fittingsCatalog || PipeStore.getFittingsCatalog() || [];
+    const DUCT_PRESETS = catalog.ductPresets || PipeStore.getDuctPresets() || [];
+    const RECUPERATOR_MODELS = catalog.recuperatorModels || (PipeStore.getRecuperatorModels ? PipeStore.getRecuperatorModels() : []);
+    const HEATPUMP_MODELS = catalog.heatPumpModels || (PipeStore.getHeatPumpModels ? PipeStore.getHeatPumpModels() : []);
+    const ALL_WALLS = WallService.getWalls();
+    const ALL_FLOORS = WallService.getFloors3D();
+
+    // =================================================================
+    // 1. APPLICATION STATE (MULTI-TRADE MEP: SEWAGE + WATER + RECUPERATION)
+    // =================================================================
+    const state = {
+        layoutMode: 'split', // 'split' | '2d' | '3d'
+        roomScopeId: '1.02_1.03',
+        showFloorBelow: true,
+        cutWallsLow: true,
+        ghostWalls: false,
+        showDrawingLabels: false, // Clean drawings by default (toggleable)
+        showCeilingGrid: false,
+        // Upper Floor 37 cm layers: ONLY concrete solid by default + wall highlights ON!
+        showConcreteSolid: true,
+        showWallLayerGuides: true,
+        showInsulationSolid: false,
+        showScreedSolid: false,
+        showFlooringSolid: false,
+
+        // Multi-Trade Switcher & Visibility Coordination
+        activeTrade: 'sewage', // 'sewage' | 'water' | 'recuperation'
+        visibleTrades: { sewage: true, water: true, recuperation: true },
+        ghostInactiveTrades: false,
+        listOnlyActiveTrade: false,
+        lastSystemByTrade: { sewage: 'sewage', water: 'cold_water', recuperation: 'recup_supply' },
+        lastFittingByTrade: { sewage: 'elbow_88_floor', water: 'elbow_90', recuperation: 'recup_unit' },
+
+        toolMode: 'route', // 'route' | 'elbow' | 'wall_riser' | 'penetrate' | 'triple_drop' | 'select' | 'measure'
+        activeSystem: 'sewage',
+        activeDiameterMm: 110,
+        // Recuperation duct profile state
+        activeDuctGroup: 'peflex', // 'peflex' | 'spiro' | 'oval' | 'rect'
+        activeDuctPresetId: 'peflex_75',
+        activeProfile: 'round', // 'round' | 'oval' | 'rect'
+        activeWidthMm: 75,
+        activeHeightMm: 75,
+        activeDuctType: 'peflex',
+        activeInsulated: false,
+
+        routeZMm: 3310, // Jastrych / Screed top (+3.31 m) — default for unattached sewage pipes & 88° floor start elbows
+        customZOverride: false,
+        routeSlopePct: 2,
+        routeSlopeDir: 'down', // 'down' (1st point higher -> 2nd point lower) | 'up' (1st lower -> 2nd higher)
+        dropTargetZMm: 2840,
+        tripleSlotAxis: 'y', // 'y' (N-S) | 'x' (E-W)
+        tripleColdDn: 20,
+        tripleHotDn: 20,
+        tripleRecircDn: 16,
+        gridSnapMm: 1,     // Default 1 mm = full free placement anywhere (1 | 10 | 50)
+        angleSnap: false,  // Default OFF for full angle flexibility
+        pipeSnap: true,
+        wallSnap: true,    // Wall-face magnetic hugging for HRV units, wall risers & wall runs
+
+        // Vertical Wall Riser state (available across ALL 3 trades)
+        wallRiserZ1: 3200,
+        wallRiserZ2: 6100,
+        wallRiserPreview: null,
+
+        // Fittings & Recuperation Equipment catalog state
+        activeFittingType: 'elbow_88_floor',
+        fittingCategoryFilter: 'all',
+        fittingYawDeg: 0,
+        fittingFlip: false,
+        fittingAttachPortOffset: 0,
+        fittingSecondaryDn: null,
+        lastPlacedFitting: null,
+
+        // Recuperation parametric equipment config
+        manifoldBranchCount: 8,
+        manifoldTrunkDn: 200,
+        manifoldBranchDn: 75,
+        manifoldInletStyle: 'end',
+        manifoldBoxRows: 1,
+        hrvDeviceModelId: (RECUPERATOR_MODELS[0] && RECUPERATOR_MODELS[0].id) || 'custom',
+        hrvUnitWidthMm: (RECUPERATOR_MODELS[0] && RECUPERATOR_MODELS[0].widthMm) || 720,
+        hrvUnitDepthMm: (RECUPERATOR_MODELS[0] && RECUPERATOR_MODELS[0].depthMm) || 560,
+        hrvUnitHeightMm: (RECUPERATOR_MODELS[0] && RECUPERATOR_MODELS[0].heightMm) || 840,
+        hrvSpigotDn: (RECUPERATOR_MODELS[0] && RECUPERATOR_MODELS[0].primarySpigotDn) || 200,
+        hrvPortLayout: 'top',
+        silencerLengthMm: 600,
+        recuperatorsTabOpen: false,
+        heatPumpTabOpen: false,
+
+        // 2-Point Distance Check state (snaps to pipe center, wall face ⊥, or room corner)
+        measure: {
+            pt1: null,
+            pt2: null,
+            hoverPt: null
+        },
+
+        selectedPipeId: null,
+        selectedSegId: null,
+        selectedFittingId: null,
+        activeChain: null,
+        hoverWorld2D: null,
+        snappedPreview2D: null,
+        elbowPreview: null,
+        draggingNode: null,
+        draggingFitting: null,
+        altFreeKey: false,
+
+        // 2D Multi-View Mode: 'plan' (Top X-Y) | 'front_xz' (W<->E x Z) | 'side_yz' (N<->S x Z)
+        view2DMode: 'plan',
+        elevCutY: 3800,
+        elevCutX: 13000,
+        elevFlip: false,
+        elevShowAllDepth: true,
+
+        // 2D SVG Pan/Zoom viewBox in canonical mm
+        vb: { x: 10100, y: 2400, w: 6000, h: 5200 },
+        pan2D: null,
+
+        // 3D Camera (meters, Z-up spherical orbit)
+        yaw: 48 * Math.PI / 180,
+        pitch: 32 * Math.PI / 180,
+        distance: 6.4,
+        target: { x: 12.9, y: 4.9, z: 3.15 }
+    };
+
+    function isTradeVisible(trade) {
+        return state.visibleTrades[trade || 'sewage'] !== false;
+    }
+
+    function isTradeGhosted(trade) {
+        return Boolean(state.ghostInactiveTrades && (trade || 'sewage') !== state.activeTrade);
+    }
+
+    function getActiveFittingOpts() {
+        const t = state.activeFittingType;
+        if (t === 'recup_manifold') {
+            return {
+                branchCount: state.manifoldBranchCount,
+                branchDn: state.manifoldBranchDn,
+                inletStyle: state.manifoldInletStyle,
+                boxRows: state.manifoldBoxRows
+            };
+        }
+        if (t === 'recup_unit') {
+            const devModel = PipeStore.getRecuperatorModel && PipeStore.getRecuperatorModel(state.hrvDeviceModelId);
+            if (devModel) {
+                return {
+                    deviceModelId: devModel.id,
+                    unitWidthMm: devModel.widthMm,
+                    unitDepthMm: devModel.depthMm,
+                    unitHeightMm: devModel.heightMm,
+                    unitPortLayout: devModel.unitPortLayout || 'top'
+                };
+            }
+            return {
+                unitWidthMm: state.hrvUnitWidthMm,
+                unitDepthMm: state.hrvUnitDepthMm,
+                unitHeightMm: state.hrvUnitHeightMm,
+                unitPortLayout: state.hrvPortLayout
+            };
+        }
+        if (t === 'hp_nibe_s1157') {
+            return { deviceModelId: 'nibe_s1157_13' };
+        }
+        if (t === 'hp_tank_bast9030') {
+            return { deviceModelId: 'biawar_bast_9030_1fedc' };
+        }
+        if (t === 'hp_buffer_ukv100') {
+            return { deviceModelId: 'nibe_ukv_100' };
+        }
+        if (t === 'recup_silencer_h' || t === 'recup_silencer_v') {
+            return { silencerLengthMm: state.silencerLengthMm };
+        }
+        if (t === 'recup_anemostat_1' || t === 'recup_anemostat_2' || t === 'recup_wall_diffuser') {
+            return { branchDn: state.activeDiameterMm === 90 ? 90 : 75 };
+        }
+        if (t === 'recup_oval_round' || t === 'recup_flat_elbow_90' || t === 'recup_flat_elbow_v') {
+            return {
+                profile: state.activeProfile === 'rect' ? 'rect' : 'oval',
+                widthMm: state.activeProfile !== 'round' ? state.activeWidthMm : 117,
+                heightMm: state.activeProfile !== 'round' ? state.activeHeightMm : 52
+            };
+        }
+        return {};
+    }
+
+    function getEffectiveFittingPrimaryDn(type) {
+        if (type === 'recup_unit') {
+            const devModel = PipeStore.getRecuperatorModel && PipeStore.getRecuperatorModel(state.hrvDeviceModelId);
+            return devModel ? devModel.primarySpigotDn : (state.hrvSpigotDn || 200);
+        }
+        if (type === 'hp_nibe_s1157') return 28;
+        if (type === 'hp_tank_bast9030' || type === 'hp_buffer_ukv100') return 25;
+        if (type === 'recup_manifold') return state.manifoldTrunkDn || 200;
+        if (type === 'recup_silencer_h' || type === 'recup_silencer_v' || type === 'recup_wall_grille') {
+            return Math.max(125, state.activeDiameterMm);
+        }
+        return state.activeDiameterMm;
+    }
+
+    let compiledPipes = [];
+    let toastTimer = null;
+    let localUidSeq = 1;
+    function nextUid(prefix) {
+        return `${prefix}_${Date.now().toString(36).slice(-4)}_${localUidSeq++}`;
+    }
+
+    function showToast(msg) {
+        const el = document.getElementById('status-toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('visible');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('visible'), 2600);
+    }
+
+    function getActiveScope() {
+        return ROOM_SCOPES.find(r => r.id === state.roomScopeId) || ROOM_SCOPES[0];
+    }
+
+    let hasInitializedSelection = false;
+    function syncUndoButtons() {
+        const uBtn = document.getElementById('plan-undo-btn');
+        const rBtn = document.getElementById('plan-redo-btn');
+        if (uBtn) uBtn.disabled = !PipeStore.canUndo();
+        if (rBtn) rBtn.disabled = !PipeStore.canRedo();
+    }
+
+    function refreshPipesFromStore() {
+        compiledPipes = PipeStore.getAllCompiled3D();
+        if (engine2D) engine2D.setCompiledPipes(compiledPipes);
+        if (engine3D) engine3D.setCompiledPipes(compiledPipes);
+        const selPipe = state.selectedPipeId ? compiledPipes.find(p => p.id === state.selectedPipeId) : null;
+        if (!selPipe) {
+            state.selectedPipeId = null;
+            state.selectedSegId = null;
+            state.selectedFittingId = null;
+        } else {
+            if (state.selectedSegId && !selPipe.segments.some(s => s.id === state.selectedSegId)) {
+                state.selectedSegId = null;
+            }
+            if (state.selectedFittingId && !(selPipe.fittings || []).some(f => f.id === state.selectedFittingId)) {
+                state.selectedFittingId = null;
+            }
+        }
+        if (state.activeChain && state.activeChain.pipeId && !compiledPipes.some(p => p.id === state.activeChain.pipeId)) {
+            state.activeChain = null;
+        }
+        if (!hasInitializedSelection && !state.selectedPipeId && compiledPipes.length > 0) {
+            hasInitializedSelection = true;
+            state.selectedPipeId = compiledPipes[0].id;
+            if (compiledPipes[0].segments[0]) {
+                state.selectedSegId = compiledPipes[0].segments[0].id;
+                state.selectedFittingId = null;
+            } else if (compiledPipes[0].fittings && compiledPipes[0].fittings[0]) {
+                state.selectedSegId = null;
+                state.selectedFittingId = compiledPipes[0].fittings[0].id;
+            }
+        } else if (compiledPipes.length > 0) {
+            hasInitializedSelection = true;
+        }
+        syncUndoButtons();
+        renderAll();
+    }
+
+
+    // Initialize Modular 3D Cutaway & 2D Plan/Elevation Engines
+    const engine3D = _p3d.create({
+        ALL_WALLS,
+        ALL_FLOORS,
+        state,
+        isTradeVisible,
+        isTradeGhosted,
+        getActiveScope
+    });
+    const { glCanvas, gl, initWebGL, wallOverlapsScope, render3D } = engine3D;
+
+    const engine2D = _p2d.create({
+        catalog,
+        ALL_WALLS,
+        state,
+        isTradeVisible,
+        isTradeGhosted,
+        getActiveFittingOpts,
+        getEffectiveFittingPrimaryDn,
+        nextUid,
+        showToast,
+        getActiveScope,
+        createEl,
+        svgEl,
+        getUnattachedStartZMm,
+        getEffectiveSecondaryDn,
+        getOrCreateTargetPipeId,
+        appendSegmentToPipe,
+        ensureWallsVisibleForZ,
+        buildActiveDuctProps,
+        selectSegment,
+        selectFitting,
+        startRouteFromFittingPort,
+        gl,
+        wallOverlapsScope,
+        render3D,
+        setToolMode
+    });
+    const {
+        toSvgX,
+        fromSvgX,
+        isElevationView,
+        getElevDepthCoord,
+        setElevDepthCoord,
+        worldToElevUV,
+        worldToElevDepth,
+        elevUVToWorld,
+        getCeilingPlaneZ,
+        getWorkingPlanesForFloor,
+        setWorkingPlaneZ,
+        getPreferredDepthForScope,
+        syncView2DSubbarUI,
+        set2DViewMode,
+        jumpVerticalToElevation,
+        fit2DToScope,
+        fit3DToScope,
+        screenToSvg2D,
+        screenToWorld2D,
+        snapCoordToGrid,
+        findNearestWallFace2D,
+        getActivePlanFloor,
+        isPointZOnPlanFloor,
+        isSegmentOnPlanFloor,
+        isFittingOnPlanFloor,
+        findPipeSnap2D,
+        findPipeSnapElev2D,
+        computeSnappedTargetElev2D,
+        computeElbowPreviewElevAt,
+        resolveMeasureSnapElev2D,
+        computeSnappedTarget2D,
+        computeWallRiserPreviewAt,
+        computeElbowPreviewAt,
+        getActivePlanSlice,
+        computeNearbyWallDistances,
+        formatCmMm,
+        resolveMeasureSnap2D,
+        updateMeasureReadoutUI,
+        render2DPlan
+    } = engine2D;
+
+    function getUnattachedStartZMm() {
+        if (state.customZOverride) return state.routeZMm;
+        const sc = getActiveScope();
+        const isFirstLike = !sc || sc.floor === 'first' || sc.floor === 'all';
+        if (state.toolMode === 'elbow' && (state.activeFittingType === 'hp_nibe_s1157' || state.activeFittingType === 'hp_tank_bast9030')) {
+            if (sc && sc.floor === 'basement') return -2470;
+            if (sc && sc.floor === 'ground') return 0;
+            return isFirstLike ? PipeStore.FLOORING_Z_TOP : 0;
+        }
+        if (state.toolMode === 'elbow' && state.activeFittingType === 'hp_buffer_ukv100') {
+            if (sc && sc.floor === 'basement') return -1050;
+            if (sc && sc.floor === 'ground') return 1750; // Wall-mounted center height (+1.75 m -> 1.24..2.26 m on wall!)
+            return isFirstLike ? 4980 : 1750;
+        }
+        if (state.activeTrade === 'recuperation') {
+            if (state.toolMode === 'elbow') {
+                if (state.activeFittingType === 'recup_unit') return isFirstLike ? 4650 : 1550;
+                if (state.activeFittingType === 'recup_anemostat_1' || state.activeFittingType === 'recup_anemostat_2') {
+                    return isFirstLike ? 6050 : 2760;
+                }
+                if (state.activeFittingType === 'recup_wall_diffuser') return isFirstLike ? 5850 : 2580;
+                if (state.activeFittingType === 'recup_wall_grille') return isFirstLike ? 5600 : 2350;
+            }
+            if (isFirstLike) {
+                // PE-FLEX Ø75 or flat 52/60mm ducts fit inside 8 cm insulation; larger trunks run under ceiling!
+                const hMm = state.activeProfile !== 'round' ? state.activeHeightMm : state.activeDiameterMm;
+                return hMm <= 78 ? 3198 : 6080;
+            }
+            return 2820; // Ground floor ceiling void
+        }
+        if (isFirstLike) {
+            if (state.activeSystem === 'sewage') {
+                return PipeStore.SCREED_Z_TOP; // Jastrych / screed (+3,310 mm)
+            }
+            return 3200; // Water lines inside 8 cm thermal insulation
+        }
+        return 150;
+    }
+
+    function syncDefaultRouteZForUnattached() {
+        if (state.customZOverride || state.activeChain) return;
+        const defZ = getUnattachedStartZMm();
+        state.routeZMm = defZ;
+        const inp = document.getElementById('route-z-input');
+        if (inp) inp.value = String(defZ);
+        const jBtn = document.getElementById('z-preset-jastrych');
+        if (jBtn) jBtn.classList.toggle('active', defZ === PipeStore.SCREED_Z_TOP);
+    }
+
+    function getEffectiveSecondaryDn() {
+        const spec = PipeStore.getFittingSpec(state.activeFittingType);
+        if (!spec || !spec.hasSecondaryDn) return state.activeDiameterMm;
+        const sysSpec = PipeStore.getSystemSpec(state.activeSystem);
+        const dns = sysSpec.diameters || [50, 75, 110, 160];
+        if (state.fittingSecondaryDn && dns.includes(state.fittingSecondaryDn)) {
+            return state.fittingSecondaryDn;
+        }
+        return PipeStore.getDefaultSecondaryDn(state.activeDiameterMm, state.activeSystem, state.activeFittingType);
+    }
+
+    function syncEquipmentConfigPanels() {
+        const t = state.activeFittingType;
+        const manBox = document.getElementById('manifold-config-box');
+        const hrvBox = document.getElementById('hrv-config-box');
+        const silBox = document.getElementById('silencer-config-box');
+        if (manBox) manBox.classList.toggle('trade-hidden', !(state.activeTrade === 'recuperation' && t === 'recup_manifold'));
+        if (hrvBox) hrvBox.classList.toggle('trade-hidden', !(state.activeTrade === 'recuperation' && t === 'recup_unit'));
+        if (silBox) silBox.classList.toggle('trade-hidden', !(state.activeTrade === 'recuperation' && (t === 'recup_silencer_h' || t === 'recup_silencer_v')));
+    }
+
+    function syncElbowOrientationUI() {
+        const spec = PipeStore.getFittingSpec(state.activeFittingType);
+        const tag = document.getElementById('elbow-active-tag');
+        if (tag && spec) tag.textContent = spec.name;
+        const read = document.getElementById('elbow-orient-readout');
+        if (read) {
+            read.textContent = `${Math.round(state.fittingYawDeg)}°${state.fittingFlip ? ' • Flip' : ''}`;
+        }
+        const hint = document.getElementById('elbow-desc-hint');
+        if (hint && spec) {
+            hint.textContent = `${spec.description}. Click on 2D plan to place (T: rotate, F: flip, Q: port).`;
+        }
+        const secRow = document.getElementById('elbow-secondary-dn-row');
+        const secSel = document.getElementById('elbow-secondary-dn-select');
+        if (secRow && secSel) {
+            if (spec && spec.hasSecondaryDn) {
+                secRow.style.display = 'flex';
+                const sysSpec = PipeStore.getSystemSpec(state.activeSystem);
+                const dns = sysSpec.diameters || [50, 75, 110, 160];
+                const curSec = getEffectiveSecondaryDn();
+                secSel.replaceChildren();
+                dns.forEach(dn => {
+                    const opt = document.createElement('option');
+                    opt.value = String(dn);
+                    opt.textContent = `Ø ${dn} mm`;
+                    if (dn === curSec) opt.selected = true;
+                    secSel.appendChild(opt);
+                });
+            } else {
+                secRow.style.display = 'none';
+            }
+        }
+        syncEquipmentConfigPanels();
+    }
+
+    function getCatalogItemsForActiveTrade() {
+        return FITTINGS_CATALOG.filter(f => !Array.isArray(f.trades) || f.trades.includes(state.activeTrade));
+    }
+
+    function renderCatalogFilterBar() {
+        const bar = document.getElementById('elbow-filter-bar');
+        if (!bar) return;
+        bar.replaceChildren();
+        const tradeItems = getCatalogItemsForActiveTrade();
+        const cats = state.activeTrade === 'recuperation'
+            ? [
+                ['all', `All (${tradeItems.length})`],
+                ['equipment', 'HRV & Manifolds'],
+                ['diffuser', 'Diffusers'],
+                ['horizontal', 'Horiz Bends'],
+                ['vertical', 'Vert Bends'],
+                ['branch', 'Tees & Y'],
+                ['special', 'Transitions']
+            ]
+            : (state.activeTrade === 'water'
+                ? [
+                    ['all', `All (${tradeItems.length})`],
+                    ['equipment', 'Heat Pump & Tank'],
+                    ['horizontal', 'Horizontal'],
+                    ['vertical', 'Vertical'],
+                    ['branch', 'Tees & Wyes'],
+                    ['special', 'Special']
+                ]
+                : [
+                    ['all', `All (${tradeItems.length})`],
+                    ['horizontal', 'Horizontal'],
+                    ['vertical', 'Vertical'],
+                    ['branch', 'Tees & Wyes'],
+                    ['special', 'Special']
+                ]);
+        if (!cats.some(c => c[0] === state.fittingCategoryFilter)) {
+            state.fittingCategoryFilter = 'all';
+        }
+        cats.forEach(([catId, lbl]) => {
+            const btn = createEl('button', 'filter-pill' + (catId === state.fittingCategoryFilter ? ' active' : ''), lbl);
+            btn.type = 'button';
+            btn.setAttribute('data-cat', catId);
+            btn.addEventListener('click', () => {
+                state.fittingCategoryFilter = catId;
+                renderCatalogFilterBar();
+                renderElbowCatalogMenu();
+            });
+            bar.appendChild(btn);
+        });
+    }
+
+    function renderElbowCatalogMenu() {
+        const grid = document.getElementById('elbow-catalog-grid');
+        if (!grid) return;
+        grid.replaceChildren();
+        const sysSpec = PipeStore.getSystemSpec(state.activeSystem);
+        const tradeItems = getCatalogItemsForActiveTrade();
+        if (!tradeItems.some(f => f.id === state.activeFittingType) && tradeItems.length > 0) {
+            state.activeFittingType = tradeItems[0].id;
+        }
+        const items = tradeItems.filter(f =>
+            state.fittingCategoryFilter === 'all' || f.category === state.fittingCategoryFilter
+        );
+        items.forEach(fit => {
+            const card = createEl('button', 'elbow-card' + (fit.id === state.activeFittingType ? ' active' : ''));
+            card.type = 'button';
+            card.title = fit.description;
+            const wrap = createEl('div', 'elbow-svg-wrap');
+            wrap.appendChild(buildFittingThumbnailSvg(fit.id, sysSpec));
+            card.appendChild(wrap);
+            card.appendChild(createEl('span', 'elbow-card-label', fit.name));
+            card.addEventListener('click', () => {
+                state.activeFittingType = fit.id;
+                state.lastFittingByTrade[state.activeTrade] = fit.id;
+                state.fittingAttachPortOffset = 0;
+                state.fittingSecondaryDn = PipeStore.getDefaultSecondaryDn(state.activeDiameterMm, state.activeSystem, fit.id);
+                setToolMode('elbow');
+                if (!state.customZOverride) syncDefaultRouteZForUnattached();
+                renderElbowCatalogMenu();
+                showToast(`Selected ${fit.name} — click on 2D plan to place (hover walls/ports to auto-snap; T: rotate, F: flip)`);
+            });
+            grid.appendChild(card);
+        });
+        syncElbowOrientationUI();
+    }
+
+    // =================================================================
+    // 4. PIPE BUILDING & FLOOR PENETRATION ACTIONS
+    // =================================================================
+    function getOrCreateTargetPipeId() {
+        if (state.activeChain && state.activeChain.pipeId && PipeStore.getById(state.activeChain.pipeId)) {
+            return state.activeChain.pipeId;
+        }
+        const activeTrade = PipeStore.getTradeForSystem(state.activeSystem);
+        if (state.selectedPipeId) {
+            const selPipe = PipeStore.getById(state.selectedPipeId);
+            if (selPipe) {
+                const selTrade = PipeStore.getTradeForSystem(selPipe.system || 'sewage');
+                if (selTrade === activeTrade) {
+                    return state.selectedPipeId;
+                }
+            }
+        }
+        const sc = getActiveScope();
+        const seq = PipeStore.getAll().length + 1;
+        const sysPrefix = activeTrade === 'recuperation' ? 'RECUP' : (activeTrade === 'water' ? 'WATER' : 'SEWAGE');
+        return `PIPE_${sysPrefix}_${sc.id.replace(/[^A-Za-z0-9]/g, '_')}_${seq}`;
+    }
+
+    function appendSegmentToPipe(pipeId, segObj) {
+        const segSys = segObj.system || state.activeSystem || 'sewage';
+        const sysSpec = PipeStore.getSystemSpec(segSys);
+        const payload = Object.assign({ system: segSys }, segObj);
+        const existing = PipeStore.getById(pipeId);
+        if (existing) {
+            const created = PipeStore.addSegment(pipeId, payload);
+            if (created) {
+                selectSegment(pipeId, created.id);
+            }
+            return created;
+        }
+        const sc = getActiveScope();
+        const createdPipe = PipeStore.addPipe({
+            id: pipeId,
+            name: `${sc.code} ${sysSpec.isRecuperation ? 'Recuperation' : sysSpec.shortName} Run #${PipeStore.getAll().length + 1}`,
+            system: sysSpec.isRecuperation ? 'recuperation' : segSys,
+            roomId: sc.id,
+            floor: sc.floor === 'all' ? 'first' : sc.floor,
+            segments: [payload]
+        });
+        if (createdPipe && createdPipe.segments[0]) {
+            selectSegment(createdPipe.id, createdPipe.segments[0].id);
+            return createdPipe.segments[0];
+        }
+        return null;
+    }
+
+    function ensureWallsVisibleForZ(zVal) {
+        const sc = getActiveScope();
+        const clipZ = (sc.floor === 'ground') ? 2150 : 4750;
+        if (zVal > clipZ && state.cutWallsLow) {
+            state.cutWallsLow = false;
+            const cw = document.getElementById('toggle-cut-walls');
+            if (cw) cw.checked = false;
+        }
+    }
+
+    function buildActiveDuctProps() {
+        if (state.activeTrade !== 'recuperation') return {};
+        const p = {
+            profile: state.activeProfile || 'round',
+            ductType: state.activeDuctType || 'peflex'
+        };
+        if (p.profile !== 'round') {
+            p.widthMm = state.activeWidthMm;
+            p.heightMm = state.activeHeightMm;
+        }
+        if (state.activeInsulated) p.insulated = true;
+        return p;
+    }
+
+    function placeWallRiserAt(wx, wy, bypassSnap) {
+        const wr = computeWallRiserPreviewAt(wx, wy, bypassSnap);
+        if (!wr) return;
+        if (Math.abs(wr.z2 - wr.z1) < 20) {
+            showToast('Wall Riser Start Z1 and End Z2 must differ by at least 20 mm');
+            return;
+        }
+        const segSys = (wr.pipeHit && wr.pipeHit.system) ? wr.pipeHit.system : state.activeSystem;
+        const sysSpec = PipeStore.getSystemSpec(segSys);
+        const dn = (wr.pipeHit && wr.pipeHit.diameterMm) ? wr.pipeHit.diameterMm : state.activeDiameterMm;
+        const targetPipeId = wr.pipeId || getOrCreateTargetPipeId();
+        const passesConcrete = (Math.min(wr.z1, wr.z2) < PipeStore.CONCRETE_Z_TOP && Math.max(wr.z1, wr.z2) > PipeStore.CONCRETE_Z_BOT);
+        const extraProps = buildActiveDuctProps();
+        if (extraProps.profile && extraProps.profile !== 'round') {
+            extraProps.profileAngleDeg = wr.profileAngleDeg || 0;
+        }
+        const seg = appendSegmentToPipe(targetPipeId, Object.assign({
+            id: nextUid('SEG'),
+            system: segSys,
+            p1: [wr.x, wr.y, wr.z1],
+            p2: [wr.x, wr.y, wr.z2],
+            diameterMm: dn,
+            kind: passesConcrete ? 'floor_penetration' : 'wall_riser',
+            label: `${sysSpec.shortName} wall riser (${(wr.z1 / 1000).toFixed(2)}m → ${(wr.z2 / 1000).toFixed(2)}m)`
+        }, extraProps));
+        if (seg) {
+            ensureWallsVisibleForZ(Math.max(wr.z1, wr.z2));
+            state.routeZMm = wr.z2;
+            state.customZOverride = true;
+            const inp = document.getElementById('route-z-input');
+            if (inp) inp.value = String(wr.z2);
+            state.activeChain = { pipeId: targetPipeId, pt: [wr.x, wr.y, wr.z2] };
+            setToolMode('route');
+            showToast(`Placed ${sysSpec.shortName} vertical wall riser (${(wr.z1 / 1000).toFixed(2)}m → ${(wr.z2 / 1000).toFixed(2)}m) — click to continue horizontal run!`);
+        }
+    }
+
+    function dropVerticalThroughFloorAt(x, y, zTopStart, pipeIdOpt, systemOpt, dnOpt) {
+        const zTop = Math.round(zTopStart);
+        const zBot = Math.round(state.dropTargetZMm);
+        if (Math.abs(zTop - zBot) < 20) {
+            showToast('Target drop elevation must be below current pipe Z');
+            return;
+        }
+        const segSys = systemOpt || state.activeSystem || 'sewage';
+        const sysSpec = PipeStore.getSystemSpec(segSys);
+        const dn = dnOpt || state.activeDiameterMm;
+        const targetPipeId = pipeIdOpt || getOrCreateTargetPipeId();
+        const segId = nextUid('SEG');
+        const passesConcrete = (Math.min(zTop, zBot) < PipeStore.CONCRETE_Z_TOP && Math.max(zTop, zBot) > PipeStore.CONCRETE_Z_BOT);
+        const seg = appendSegmentToPipe(targetPipeId, {
+            id: segId,
+            system: segSys,
+            p1: [Math.round(x), Math.round(y), zTop],
+            p2: [Math.round(x), Math.round(y), zBot],
+            diameterMm: dn,
+            kind: passesConcrete ? 'floor_penetration' : 'riser',
+            label: passesConcrete
+                ? `${sysSpec.shortName} Ø${dn} floor drop (${(zTop / 1000).toFixed(2)}m → ${(zBot / 1000).toFixed(2)}m)`
+                : `${sysSpec.shortName} Ø${dn} vertical riser`
+        });
+        if (seg) {
+            state.activeChain = { pipeId: targetPipeId, pt: [Math.round(x), Math.round(y), zBot] };
+            state.routeZMm = zBot;
+            document.getElementById('route-z-input').value = String(zBot);
+            showToast(`Added ${sysSpec.shortName} Ø${dn} mm vertical floor drop to Z = ${zBot} mm`);
+        }
+    }
+
+    function dropTripleWaterSlotAt(x, y) {
+        const sc = getActiveScope();
+        const zTop = Math.max(PipeStore.CONCRETE_Z_TOP + 30, Math.round(state.routeZMm));
+        const zBot = Math.round(state.dropTargetZMm);
+        if (zTop <= zBot + 40) {
+            showToast('Start Z must be above the lower-floor target Z for a 3-pipe drop');
+            return;
+        }
+        const res = PipeStore.addTripleWaterDrop({
+            x: Math.round(x),
+            y: Math.round(y),
+            zTop,
+            zBottom: zBot,
+            slotAxis: state.tripleSlotAxis,
+            coldDn: state.tripleColdDn,
+            hotDn: state.tripleHotDn,
+            recircDn: state.tripleRecircDn,
+            roomId: sc.id,
+            roomName: sc.code,
+            floor: sc.floor === 'all' ? 'first' : sc.floor
+        });
+        if (res && res.pipeId) {
+            selectSegment(res.pipeId, res.segments[0] ? res.segments[0].id : null);
+            showToast(`Added 3-Pipe Water Drop (🔵Ø${state.tripleColdDn} / 🔴Ø${state.tripleHotDn} / 🟣Ø${state.tripleRecircDn}) through 20 cm concrete slot!`);
+        }
+    }
+
+    function handleDropActiveNodeThroughFloor() {
+        if (state.activeChain && state.activeChain.pt) {
+            const p = state.activeChain.pt;
+            dropVerticalThroughFloorAt(p[0], p[1], p[2], state.activeChain.pipeId, state.activeSystem, state.activeDiameterMm);
+            return;
+        }
+        if (state.selectedPipeId && state.selectedSegId) {
+            const pipe = PipeStore.getById(state.selectedPipeId);
+            const seg = pipe && pipe.segments.find(s => s.id === state.selectedSegId);
+            if (seg) {
+                dropVerticalThroughFloorAt(seg.p2[0], seg.p2[1], seg.p2[2], pipe.id, seg.system, seg.diameterMm);
+                return;
+            }
+        }
+        showToast('Click a start point on the 2D plan or select a segment first, or use the Drop tools');
+    }
+
+    function selectSegment(pipeId, segId) {
+        state.selectedPipeId = pipeId;
+        state.selectedSegId = segId;
+        state.selectedFittingId = null;
+        render2DPlan();
+        render3D();
+        renderInspector();
+    }
+
+    function selectFitting(pipeId, fittingId) {
+        state.selectedPipeId = pipeId;
+        state.selectedSegId = null;
+        state.selectedFittingId = fittingId;
+        render2DPlan();
+        render3D();
+        renderInspector();
+    }
+
+    function handleDeleteSelected() {
+        if (state.selectedPipeId && state.selectedSegId) {
+            const pipeId = state.selectedPipeId;
+            const segId = state.selectedSegId;
+            const pipeBefore = PipeStore.getById(pipeId);
+            const segBefore = pipeBefore && pipeBefore.segments.find(s => s.id === segId);
+            if (PipeStore.deleteSegment(pipeId, segId)) {
+                if (state.activeChain && state.activeChain.pipeId === pipeId && segBefore) {
+                    const stillHasPipe = !!PipeStore.getById(pipeId);
+                    const atDeletedEnd = Math.hypot(
+                        state.activeChain.pt[0] - segBefore.p2[0],
+                        state.activeChain.pt[1] - segBefore.p2[1],
+                        state.activeChain.pt[2] - segBefore.p2[2]
+                    ) < 5;
+                    if (stillHasPipe && atDeletedEnd) {
+                        state.activeChain.pt = segBefore.p1.slice();
+                        state.routeZMm = segBefore.p1[2];
+                        document.getElementById('route-z-input').value = String(segBefore.p1[2]);
+                        render2DPlan();
+                        render3D();
+                    } else if (!stillHasPipe) {
+                        state.activeChain = null;
+                    }
+                }
+                showToast(`Deleted segment ${segId} (⌘Z to undo)`);
+                return true;
+            }
+        }
+        if (state.selectedPipeId && state.selectedFittingId) {
+            const pipeId = state.selectedPipeId;
+            const fitId = state.selectedFittingId;
+            const pipeBefore = PipeStore.getById(pipeId);
+            const fitBefore = pipeBefore && (pipeBefore.fittings || []).find(f => f.id === fitId);
+            if (PipeStore.deleteFitting(pipeId, fitId)) {
+                const lbl = fitBefore ? PipeStore.getFittingSpec(fitBefore.type).name : fitId;
+                showToast(`Deleted ${lbl} (⌘Z to undo)`);
+                return true;
+            }
+        }
+        if (state.activeChain) {
+            state.activeChain = null;
+            render2DPlan();
+            render3D();
+            showToast('Cancelled active start point');
+            return true;
+        }
+        return false;
+    }
+
+    function handleUndo() {
+        if (PipeStore.undo()) {
+            state.activeChain = null;
+            syncUndoButtons();
+            render2DPlan();
+            render3D();
+            showToast('Undid last change (⇧⌘Z to redo)');
+            return true;
+        }
+        if (state.activeChain) {
+            state.activeChain = null;
+            render2DPlan();
+            render3D();
+            showToast('Cancelled active start point');
+            return true;
+        }
+        showToast('Nothing to undo');
+        return false;
+    }
+
+    function handleRedo() {
+        if (PipeStore.redo()) {
+            state.activeChain = null;
+            syncUndoButtons();
+            render2DPlan();
+            render3D();
+            showToast('Redid change');
+            return true;
+        }
+        showToast('Nothing to redo');
+        return false;
+    }
+
+    function startRouteFromFittingPort(pipeId, fittingId, portIdOpt) {
+        const pipe = compiledPipes.find(p => p.id === pipeId);
+        const fit = pipe && (pipe.fittings || []).find(f => f.id === fittingId);
+        if (!pipe || !fit || !fit.ports || fit.ports.length === 0) return false;
+        const port = (portIdOpt ? fit.ports.find(p => p.id === portIdOpt) : null)
+            || fit.ports.find(p => p.id === 'outlet')
+            || fit.ports.find(p => Math.hypot(p.dir[0], p.dir[1]) > 0.35)
+            || fit.ports[0];
+        if (!port) return false;
+        const targetSys = port.system || fit.system;
+        const targetTrade = PipeStore.getTradeForSystem(targetSys);
+        if (targetTrade !== state.activeTrade) {
+            setActiveTrade(targetTrade, true);
+        }
+        setActiveSystem(targetSys, port.dn || fit.diameterMm);
+        if (targetTrade === 'recuperation') {
+            if (port.profile && port.profile !== 'round') {
+                state.activeProfile = port.profile;
+                state.activeWidthMm = port.widthMm || 117;
+                state.activeHeightMm = port.heightMm || 52;
+                state.activeDuctGroup = port.profile;
+            } else {
+                state.activeProfile = 'round';
+                state.activeDuctType = (port.dn || fit.diameterMm) <= 90 ? 'peflex' : 'spiro';
+                state.activeDuctGroup = state.activeDuctType;
+            }
+            renderDuctPresetButtons();
+        }
+        if (targetSys === 'sewage') {
+            setSlopeDirection('down');
+        }
+        state.lastPlacedFitting = null;
+        setToolMode('route');
+        const rPt = [Math.round(port.pt[0]), Math.round(port.pt[1]), Math.round(port.pt[2])];
+        state.routeZMm = rPt[2];
+        state.customZOverride = true;
+        document.getElementById('route-z-input').value = String(rPt[2]);
+        state.activeChain = { pipeId: pipe.id, pt: rPt };
+        render2DPlan();
+        render3D();
+        showToast(`Attached ${PipeStore.getSystemSpec(targetSys).code} route to ${fit.typeName} ${port.id} (Ø${port.dn || fit.diameterMm}, Z=${rPt[2]} mm)`);
+        return true;
+    }
+
+    function placeElbowAt(wx, wy, bypassSnap) {
+        const ep = computeElbowPreviewAt(wx, wy, bypassSnap);
+        if (!ep || !ep.fitting) return;
+        const sc = getActiveScope();
+        const targetPipeId = (ep.snappedToPipe && ep.snappedToPipe.pipeId)
+            ? ep.snappedToPipe.pipeId
+            : getOrCreateTargetPipeId();
+        const fitId = nextUid('FIT');
+        const spec = PipeStore.getFittingSpec(ep.fitting.type);
+        const devModel = ep.fitting.type === 'recup_unit' && ep.fitting.deviceModelId && PipeStore.getRecuperatorModel
+            ? PipeStore.getRecuperatorModel(ep.fitting.deviceModelId)
+            : null;
+        const hpModel = (ep.fitting.type === 'hp_nibe_s1157' || ep.fitting.type === 'hp_tank_bast9030' || ep.fitting.type === 'hp_buffer_ukv100') && PipeStore.getHeatPumpModel
+            ? PipeStore.getHeatPumpModel(ep.fitting.deviceModelId || (ep.fitting.type === 'hp_nibe_s1157' ? 'nibe_s1157_13' : (ep.fitting.type === 'hp_buffer_ukv100' ? 'nibe_ukv_100' : 'biawar_bast_9030_1fedc')))
+            : null;
+        const payload = Object.assign({}, ep.fitting, {
+            id: fitId,
+            label: ep.fitting.type === 'recup_manifold'
+                ? `Manifold Ø${ep.fitting.diameterMm}→${ep.fitting.branchCount || 8}×Ø${ep.fitting.branchDn || 75}`
+                : (ep.fitting.type === 'recup_unit'
+                    ? (devModel
+                        ? `${devModel.name} (${devModel.widthMm}×${devModel.depthMm}×${devModel.heightMm})`
+                        : `HRV Unit (${ep.fitting.unitWidthMm || 720}×${ep.fitting.unitDepthMm || 560}, 4×Ø${ep.fitting.diameterMm})`)
+                    : (hpModel
+                        ? ((hpModel.kind === 'storage_tank' || hpModel.kind === 'buffer_tank')
+                            ? `${hpModel.name} (Ø${hpModel.diameterMm}×${hpModel.heightMm})`
+                            : `${hpModel.name} (${hpModel.widthMm}×${hpModel.depthMm}×${hpModel.heightMm})`)
+                        : `${spec.name} Ø${ep.fitting.diameterMm}`))
+        });
+        const res = PipeStore.addFitting(targetPipeId, payload, {
+            roomId: sc.id,
+            roomName: sc.code,
+            floor: sc.floor === 'all' ? 'first' : sc.floor
+        });
+        if (res && res.fitting) {
+            const topExtra = hpModel
+                ? (hpModel.wallMounted ? Math.round(hpModel.heightMm * 0.5 + 80) : (hpModel.heightMm + 80))
+                : (ep.fitting.type === 'recup_unit' ? 420 : 100);
+            ensureWallsVisibleForZ(res.fitting.pos[2] + topExtra);
+            state.lastPlacedFitting = { pipeId: res.pipeId, fittingId: res.fitting.id };
+            selectFitting(res.pipeId, res.fitting.id);
+            const snapNote = ep.snappedToWall
+                ? ` (mounted on ${ep.snappedToWall.wallId})`
+                : (ep.snappedToPipe ? ' (attached to port)' : (res.fitting.pos[2] === PipeStore.SCREED_Z_TOP ? ' @ Jastrych +3.31m' : ''));
+            showToast(`Placed ${payload.label}${snapNote}!`);
+        }
+    }
+
+    // =================================================================
+    // 6. RIGHT INSPECTOR, EQUIPMENT CONFIG & MULTI-TRADE MEP BOM
+    // =================================================================
+    function renderInspector() {
+        const listEl = document.getElementById('pipe-list-container');
+        listEl.replaceChildren();
+
+        let totalSegs = 0;
+        let totalFittings = 0;
+        let grandLenMm = 0;
+        const bomBySpecKey = Object.create(null);
+        const bomFittings = Object.create(null);
+        let totalJoints = 0;
+        let totalCorePens = 0;
+        let totalSlotPens = 0;
+        let shownCount = 0;
+
+        compiledPipes.forEach(pipe => {
+            totalSegs += pipe.segments.length;
+            totalFittings += (pipe.fittings || []).length;
+            grandLenMm += pipe.totalLengthMm;
+            totalJoints += pipe.jointCount;
+            (pipe.penetrations || []).forEach(pen => {
+                if (pen.kind === 'triple_water_slot') totalSlotPens += 1;
+                else totalCorePens += 1;
+            });
+            Object.keys(pipe.lengthBySpecKey || {}).forEach(k => {
+                bomBySpecKey[k] = (bomBySpecKey[k] || 0) + pipe.lengthBySpecKey[k];
+            });
+            Object.keys(pipe.fittingsByTypeDn || {}).forEach(k => {
+                bomFittings[k] = (bomFittings[k] || 0) + pipe.fittingsByTypeDn[k];
+            });
+
+            if (state.listOnlyActiveTrade && pipe.trade !== state.activeTrade) return;
+            shownCount += 1;
+
+            const isSelPipe = pipe.id === state.selectedPipeId;
+            const card = createEl('div', 'pipe-item-card' + (isSelPipe ? ' selected' : ''));
+            const hdr = createEl('div', 'pipe-item-header');
+            hdr.appendChild(createEl('span', '', `${pipe.systemIcon || '🟠'} ${pipe.name}`));
+            const delBtn = createEl('button', 'mini-btn', '✕');
+            delBtn.type = 'button';
+            delBtn.title = 'Delete run';
+            delBtn.addEventListener('click', ev => {
+                ev.stopPropagation();
+                PipeStore.deletePipe(pipe.id);
+                if (state.activeChain && state.activeChain.pipeId === pipe.id) state.activeChain = null;
+                showToast(`Deleted ${pipe.id}`);
+            });
+            hdr.appendChild(delBtn);
+            card.appendChild(hdr);
+
+            const fitCountHere = (pipe.fittings || []).length;
+            card.appendChild(createEl(
+                'div',
+                'pipe-item-meta',
+                `${pipe.segments.length} segs${fitCountHere > 0 ? ` • ${fitCountHere} item(s)` : ''} • ${(pipe.totalLengthMm / 1000).toFixed(2)} m${pipe.penetrations.length > 0 ? ` • ${pipe.penetrations.length} drop(s)` : ''}`
+            ));
+
+            pipe.segments.forEach((seg, idx) => {
+                const isSelSeg = isSelPipe && seg.id === state.selectedSegId;
+                const row = createEl('div', 'seg-row' + (isSelSeg ? ' selected' : ''));
+                const shapeIcon = seg.slotGroupId ? '▭' : (seg.penetratesUpperConcrete ? '🕳️' : (seg.isVertical ? '⬆️' : '━'));
+                row.appendChild(createEl('span', '', `${seg.systemIcon || '🟠'} ${shapeIcon} #${idx + 1} ${seg.sizeLabel || `Ø${seg.diameterMm}`} (${(seg.totalLenMm / 10).toFixed(0)} cm)`));
+                row.appendChild(createEl('span', 'meta-tag', `Z:${seg.p1[2]}→${seg.p2[2]}`));
+                row.addEventListener('click', ev => {
+                    ev.stopPropagation();
+                    selectSegment(pipe.id, seg.id);
+                });
+                card.appendChild(row);
+            });
+
+            (pipe.fittings || []).forEach(fit => {
+                const isSelFit = isSelPipe && fit.id === state.selectedFittingId;
+                const row = createEl('div', 'seg-row' + (isSelFit ? ' selected' : ''));
+                const dnTxt = fit.type === 'recup_manifold'
+                    ? `Ø${fit.diameterMm}→${fit.branchCount || 8}×Ø${fit.branchDn || 75}`
+                    : (fit.type === 'recup_unit'
+                        ? (fit.deviceModelId === 'komfovent_domekt_r900v' ? '4×Ø250+Ø125' : `4×Ø${fit.diameterMm}`)
+                        : (fit.type === 'hp_nibe_s1157'
+                            ? '600×620×1500 • 13kW'
+                            : (fit.type === 'hp_tank_bast9030'
+                                ? 'Ø673×1655 • 3.85m²'
+                                : (fit.type === 'hp_buffer_ukv100'
+                                    ? 'Ø450×1012 • Wall 100L'
+                                    : (fit.hasSecondaryDn && fit.secondaryDiameterMm !== fit.diameterMm
+                                        ? `Ø${fit.diameterMm}→${fit.secondaryDiameterMm}`
+                                        : `Ø${fit.diameterMm}`)))));
+                const fIcon = fit.type === 'recup_unit'
+                    ? '🌀'
+                    : (fit.type === 'recup_manifold'
+                        ? '📦'
+                        : (fit.type === 'hp_nibe_s1157' ? '🔥' : (fit.type === 'hp_tank_bast9030' ? '🛢️' : (fit.type === 'hp_buffer_ukv100' ? '🌡️' : '↪️'))));
+                row.appendChild(createEl('span', '', `${fit.systemIcon || '🟠'} ${fIcon} ${fit.typeName} ${dnTxt}`));
+                row.appendChild(createEl('span', 'meta-tag', `${Math.round(fit.yawDeg)}° Z:${fit.pos[2]}`));
+                row.addEventListener('click', ev => {
+                    ev.stopPropagation();
+                    selectFitting(pipe.id, fit.id);
+                });
+                card.appendChild(row);
+            });
+
+            card.addEventListener('click', () => {
+                if (pipe.segments[0]) selectSegment(pipe.id, pipe.segments[0].id);
+                else if (pipe.fittings && pipe.fittings[0]) selectFitting(pipe.id, pipe.fittings[0].id);
+            });
+            listEl.appendChild(card);
+        });
+
+        if (shownCount === 0) {
+            listEl.appendChild(createEl('div', 'small-hint', state.listOnlyActiveTrade
+                ? `No ${state.activeTrade} runs yet. Use Route (R), Equip/Elbows, or Wall Riser (V) to start modeling!`
+                : 'No runs yet. Pick a trade above (1/2/3) and start routing on floor, walls, or ceiling!'));
+        }
+
+        // Header pill & Multi-Trade BOM
+        const totalPens = totalCorePens + totalSlotPens;
+        document.getElementById('header-stats-pill').textContent =
+            `${compiledPipes.length} run(s) • ${totalSegs} segs • ${totalFittings} equip/fit • ${(grandLenMm / 1000).toFixed(2)} m`;
+
+        const bomEl = document.getElementById('bom-container');
+        bomEl.replaceChildren();
+        document.getElementById('bom-total-tag').textContent = `${(grandLenMm / 1000).toFixed(2)} m`;
+        Object.keys(bomBySpecKey).sort().forEach(k => {
+            const lenMm = bomBySpecKey[k] || 0;
+            if (lenMm <= 0) return;
+            const [sysId, sizeLbl] = k.split('|');
+            const sp = PipeStore.getSystemSpec(sysId);
+            const r = createEl('div', 'bom-row');
+            r.appendChild(createEl('span', '', `${sp.icon} ${sp.shortName} ${sizeLbl}`));
+            r.appendChild(createEl('span', 'meta-tag', `${(lenMm / 1000).toFixed(2)} m`));
+            bomEl.appendChild(r);
+        });
+        Object.keys(bomFittings).forEach(k => {
+            const parts = k.split(':');
+            const sp = PipeStore.getSystemSpec(parts[0]);
+            const fSpec = PipeStore.getFittingSpec(parts[1]);
+            const dn = parts.slice(2).join(':');
+            const r = createEl('div', 'bom-row');
+            const icon = fSpec.id === 'recup_unit'
+                ? '🌀'
+                : (fSpec.id === 'recup_manifold'
+                    ? '📦'
+                    : (fSpec.id === 'hp_nibe_s1157' ? '🔥' : (fSpec.id === 'hp_tank_bast9030' ? '🛢️' : (fSpec.id === 'hp_buffer_ukv100' ? '🌡️' : '↪️'))));
+            r.appendChild(createEl('span', '', `${sp.icon} ${icon} ${fSpec.name} ${dn}`));
+            r.appendChild(createEl('span', 'meta-tag', `${bomFittings[k]} pcs`));
+            bomEl.appendChild(r);
+        });
+        if (totalJoints > 0) {
+            const rJoints = createEl('div', 'bom-row');
+            rJoints.appendChild(createEl('span', '', 'Auto Pipe Couplings / Hubs'));
+            rJoints.appendChild(createEl('span', 'meta-tag', `${totalJoints} pcs`));
+            bomEl.appendChild(rJoints);
+        }
+        if (totalCorePens > 0) {
+            const rCores = createEl('div', 'bom-row');
+            rCores.appendChild(createEl('span', '', 'Circular Concrete Cores (20 cm)'));
+            rCores.appendChild(createEl('span', 'meta-tag', `${totalCorePens} core(s)`));
+            bomEl.appendChild(rCores);
+        }
+        if (totalSlotPens > 0) {
+            const rSlots = createEl('div', 'bom-row');
+            rSlots.appendChild(createEl('span', '', '3-Pipe Water Concrete Slots (20 cm)'));
+            rSlots.appendChild(createEl('span', 'meta-tag', `${totalSlotPens} slot(s)`));
+            bomEl.appendChild(rSlots);
+        }
+
+        // Selected Equipment / Fitting OR Pipe/Duct Segment Inspector
+        const body = document.getElementById('segment-inspector-body');
+        const badge = document.getElementById('sel-seg-badge');
+        body.replaceChildren();
+
+        const selPipe = compiledPipes.find(p => p.id === state.selectedPipeId);
+        const selFit = selPipe && state.selectedFittingId && (selPipe.fittings || []).find(f => f.id === state.selectedFittingId);
+        if (selPipe && selFit) {
+            const fitSysSpec = PipeStore.getSystemSpec(selFit.system);
+            const isHRV = selFit.type === 'recup_unit';
+            const isHeatPumpEquip = (selFit.type === 'hp_nibe_s1157' || selFit.type === 'hp_tank_bast9030' || selFit.type === 'hp_buffer_ukv100');
+            const isManifold = selFit.type === 'recup_manifold';
+            const isSilencer = selFit.type === 'recup_silencer_h' || selFit.type === 'recup_silencer_v';
+            badge.textContent = selFit.type === 'hp_nibe_s1157'
+                ? '🔥 NIBE S1157-13 • 600×620×1500'
+                : (selFit.type === 'hp_tank_bast9030'
+                    ? '🛢️ BA-ST 9030-1FEDC • Ø673×1655'
+                    : (selFit.type === 'hp_buffer_ukv100'
+                        ? '🌡️ NIBE UKV 100 • Ø450×1012 (Wall)'
+                        : `${fitSysSpec.icon} ${selFit.typeShortName} • Ø${selFit.diameterMm}`));
+
+            // Summary & outer Z box
+            const clr = createEl('div', 'clearance-box ok');
+            const selDevModel = isHRV && selFit.deviceModelId && PipeStore.getRecuperatorModel
+                ? PipeStore.getRecuperatorModel(selFit.deviceModelId)
+                : null;
+            const selHpModel = isHeatPumpEquip && PipeStore.getHeatPumpModel
+                ? PipeStore.getHeatPumpModel(selFit.deviceModelId || (selFit.type === 'hp_nibe_s1157' ? 'nibe_s1157_13' : (selFit.type === 'hp_buffer_ukv100' ? 'nibe_ukv_100' : 'biawar_bast_9030_1fedc')))
+                : null;
+            const tEl = createEl('div', '', isHRV
+                ? (selDevModel
+                    ? `${selDevModel.name} (${selDevModel.widthMm}×${selDevModel.depthMm}×${selDevModel.heightMm} mm)`
+                    : `HRV Central Unit (${selFit.unitWidthMm || 720}×${selFit.unitDepthMm || 560}×${selFit.unitHeightMm || 840} mm)`)
+                : (selHpModel
+                    ? ((selHpModel.kind === 'storage_tank' || selHpModel.kind === 'buffer_tank')
+                        ? `${selHpModel.name} (Ø${selHpModel.diameterMm}×${selHpModel.heightMm} mm)`
+                        : `${selHpModel.name} (${selHpModel.widthMm}×${selHpModel.depthMm}×${selHpModel.heightMm} mm)`)
+                    : (isManifold
+                        ? `Distribution Manifold (1×Ø${selFit.diameterMm} → ${selFit.branchCount || 8}×Ø${selFit.branchDn || 75})`
+                        : `${selFit.typeName} (${fitSysSpec.shortName})`)));
+            tEl.style.fontWeight = '700';
+            clr.appendChild(tEl);
+            clr.appendChild(createEl(
+                'div',
+                'meta-tag',
+                `Rot: ${Math.round(selFit.yawDeg)}°${selFit.flip ? ' (Mirrored L/R)' : ''} • Outer Z: ${selFit.zOuterMin}..${selFit.zOuterMax} mm`
+            ));
+            if (selDevModel && selDevModel.specs) {
+                clr.appendChild(createEl(
+                    'div',
+                    'meta-tag',
+                    `${selDevModel.exchangerShort} • ${selDevModel.specs.maxAirflowM3h} m³/h • ${selDevModel.specs.weightKg} kg • ${selDevModel.specs.spigotSummary}`
+                ));
+            } else if (selHpModel && selHpModel.specs) {
+                clr.appendChild(createEl(
+                    'div',
+                    'meta-tag',
+                    selHpModel.kind === 'storage_tank'
+                        ? `${selHpModel.specs.capacity} • ${selHpModel.specs.coils} • ${selHpModel.specs.weightKg}`
+                        : (selHpModel.kind === 'buffer_tank'
+                            ? `${selHpModel.specs.capacity} • ${selHpModel.specs.workingLimits} • ${selHpModel.specs.weightKg}`
+                            : `${selHpModel.specs.heatingOutput} • ${selHpModel.specs.refrigerant} • SCOP ${selHpModel.specs.scop}`)
+                ));
+            }
+            body.appendChild(clr);
+
+            // Nearby wall distances
+            const sc = getActiveScope();
+            const planFloor = sc.floor === 'ground' ? 'ground' : (sc.floor === 'basement' ? 'basement' : 'first');
+            const wd = computeNearbyWallDistances(selFit.pos[0], selFit.pos[1], getActivePlanSlice(planFloor), 6000);
+            const wdBox = createEl('div', 'wall-dist-grid');
+            [['W (Left)', wd.west], ['E (Right)', wd.east], ['N (Top)', wd.north], ['S (Bottom)', wd.south]].forEach(([lbl, hit]) => {
+                wdBox.appendChild(createEl('span', '', hit ? `${lbl}: ${formatCmMm(hit.dist)}` : `${lbl}: —`));
+            });
+            body.appendChild(wdBox);
+
+            // Dedicated HRV Wall Unit Configurator
+            if (isHRV) {
+                const hrvBox = createEl('div', 'sub-config-box cyan');
+                hrvBox.style.marginTop = '6px';
+                hrvBox.appendChild(createEl('div', 'meta-tag', '🌀 RECUPERATOR MODEL & CABINET SPEC'));
+
+                const mSel = createEl('select', 'form-select');
+                RECUPERATOR_MODELS.forEach(dm => {
+                    const o = document.createElement('option');
+                    o.value = dm.id;
+                    o.textContent = `${dm.name} (${dm.widthMm}×${dm.depthMm}×${dm.heightMm})`;
+                    if (dm.id === selFit.deviceModelId) o.selected = true;
+                    mSel.appendChild(o);
+                });
+                const custOpt = document.createElement('option');
+                custOpt.value = 'custom';
+                custOpt.textContent = 'Custom Generic HRV Size';
+                if (!selDevModel) custOpt.selected = true;
+                mSel.appendChild(custOpt);
+                mSel.addEventListener('change', () => {
+                    const nextM = PipeStore.getRecuperatorModel(mSel.value);
+                    if (nextM) {
+                        PipeStore.updateFitting(selPipe.id, selFit.id, {
+                            deviceModelId: nextM.id,
+                            unitWidthMm: nextM.widthMm,
+                            unitDepthMm: nextM.depthMm,
+                            unitHeightMm: nextM.heightMm,
+                            diameterMm: nextM.primarySpigotDn,
+                            unitPortLayout: nextM.unitPortLayout || 'top',
+                            label: `${nextM.name} (${nextM.widthMm}×${nextM.depthMm}×${nextM.heightMm})`
+                        });
+                        showToast(`Switched unit to ${nextM.name}`);
+                    } else {
+                        PipeStore.updateFitting(selPipe.id, selFit.id, { deviceModelId: null });
+                        showToast('Switched unit to Custom HRV dimensions');
+                    }
+                });
+                hrvBox.appendChild(mSel);
+
+                if (!selDevModel) {
+                    const dGrid = createEl('div', 'coord-grid');
+                    [
+                        ['W (mm)', 'unitWidthMm', selFit.unitWidthMm || 720],
+                        ['D (mm)', 'unitDepthMm', selFit.unitDepthMm || 560],
+                        ['H (mm)', 'unitHeightMm', selFit.unitHeightMm || 840]
+                    ].forEach(([lbl, key, val]) => {
+                        const f = createEl('div', 'coord-field');
+                        f.appendChild(createEl('label', '', lbl));
+                        const inp = createEl('input', 'form-input mono');
+                        inp.type = 'number'; inp.step = '10'; inp.value = String(val);
+                        inp.addEventListener('change', () => {
+                            PipeStore.updateFitting(selPipe.id, selFit.id, { [key]: Math.round(Number(inp.value) || val) });
+                        });
+                        f.appendChild(inp);
+                        dGrid.appendChild(f);
+                    });
+                    hrvBox.appendChild(dGrid);
+
+                    const row2 = createEl('div', 'btn-grid-2');
+                    const spSel = createEl('select', 'form-select');
+                    [160, 200, 250].forEach(dn => {
+                        const o = document.createElement('option');
+                        o.value = String(dn); o.textContent = `4× Ø${dn} Spigots`;
+                        if (dn === selFit.diameterMm) o.selected = true;
+                        spSel.appendChild(o);
+                    });
+                    spSel.addEventListener('change', () => {
+                        PipeStore.updateFitting(selPipe.id, selFit.id, { diameterMm: Number(spSel.value) || 200 });
+                    });
+                    row2.appendChild(spSel);
+
+                    const laySel = createEl('select', 'form-select');
+                    [['top', '4 Top Spigots'], ['top_bottom', '2 Top + 2 Bot']].forEach(([v, l]) => {
+                        const o = document.createElement('option');
+                        o.value = v; o.textContent = l;
+                        if (v === (selFit.unitPortLayout || 'top')) o.selected = true;
+                        laySel.appendChild(o);
+                    });
+                    laySel.addEventListener('change', () => {
+                        PipeStore.updateFitting(selPipe.id, selFit.id, { unitPortLayout: laySel.value });
+                    });
+                    row2.appendChild(laySel);
+                    hrvBox.appendChild(row2);
+                }
+
+                const snapWallBtn = createEl('button', 'ctrl-btn wall-riser-tool', '🧲 Re-Snap Flush Against Nearest Wall');
+                snapWallBtn.type = 'button';
+                snapWallBtn.addEventListener('click', () => {
+                    const wh = findNearestWallFace2D(selFit.pos[0], selFit.pos[1], getActivePlanSlice(planFloor), 1800, selFit.mountDepthHalfMm || 294);
+                    if (wh) {
+                        PipeStore.updateFitting(selPipe.id, selFit.id, { pos: [wh.mountPt[0], wh.mountPt[1], selFit.pos[2]], yawDeg: wh.yawDeg });
+                        showToast(`Mounted HRV flush onto wall ${wh.wallId} (${wh.yawDeg}°)`);
+                    } else {
+                        showToast('No wall found within 1.8 m');
+                    }
+                });
+                hrvBox.appendChild(snapWallBtn);
+                body.appendChild(hrvBox);
+            }
+
+            // Dedicated Distribution Manifold 1->N Configurator
+            if (isManifold) {
+                const mBox = createEl('div', 'sub-config-box cyan');
+                mBox.style.marginTop = '6px';
+                mBox.appendChild(createEl('div', 'meta-tag', '📦 MANIFOLD PORTS (1 TRUNK IN → N BRANCHES OUT)'));
+                const mGrid = createEl('div', 'coord-grid');
+                const brSel = createEl('select', 'form-select');
+                [4, 6, 8, 10, 12, 16].forEach(n => {
+                    const o = document.createElement('option');
+                    o.value = String(n); o.textContent = `${n}× OUT`;
+                    if (n === (selFit.branchCount || 8)) o.selected = true;
+                    brSel.appendChild(o);
+                });
+                brSel.addEventListener('change', () => {
+                    PipeStore.updateFitting(selPipe.id, selFit.id, { branchCount: Number(brSel.value) || 8 });
+                });
+                mGrid.appendChild(brSel);
+
+                const trSel = createEl('select', 'form-select');
+                [160, 200, 250].forEach(dn => {
+                    const o = document.createElement('option');
+                    o.value = String(dn); o.textContent = `IN Ø${dn}`;
+                    if (dn === selFit.diameterMm) o.selected = true;
+                    trSel.appendChild(o);
+                });
+                trSel.addEventListener('change', () => {
+                    PipeStore.updateFitting(selPipe.id, selFit.id, { diameterMm: Number(trSel.value) || 200 });
+                });
+                mGrid.appendChild(trSel);
+
+                const bDnSel = createEl('select', 'form-select');
+                [75, 90].forEach(dn => {
+                    const o = document.createElement('option');
+                    o.value = String(dn); o.textContent = `OUT Ø${dn}`;
+                    if (dn === (selFit.branchDn || 75)) o.selected = true;
+                    bDnSel.appendChild(o);
+                });
+                bDnSel.addEventListener('change', () => {
+                    PipeStore.updateFitting(selPipe.id, selFit.id, { branchDn: Number(bDnSel.value) || 75 });
+                });
+                mGrid.appendChild(bDnSel);
+                mBox.appendChild(mGrid);
+
+                const mRow2 = createEl('div', 'btn-grid-2');
+                const inSel = createEl('select', 'form-select');
+                [['end', 'Back End Entry'], ['side', 'Side 90° Entry'], ['top', 'Top/Vert Entry']].forEach(([v, l]) => {
+                    const o = document.createElement('option');
+                    o.value = v; o.textContent = l;
+                    if (v === (selFit.inletStyle || 'end')) o.selected = true;
+                    inSel.appendChild(o);
+                });
+                inSel.addEventListener('change', () => {
+                    PipeStore.updateFitting(selPipe.id, selFit.id, { inletStyle: inSel.value });
+                });
+                mRow2.appendChild(inSel);
+
+                const rowSel = createEl('select', 'form-select');
+                [['1', '1 Row (Slim)'], ['2', '2 Rows (Compact)']].forEach(([v, l]) => {
+                    const o = document.createElement('option');
+                    o.value = v; o.textContent = l;
+                    if (Number(v) === (selFit.boxRows || 1)) o.selected = true;
+                    rowSel.appendChild(o);
+                });
+                rowSel.addEventListener('change', () => {
+                    PipeStore.updateFitting(selPipe.id, selFit.id, { boxRows: Number(rowSel.value) || 1 });
+                });
+                mRow2.appendChild(rowSel);
+                mBox.appendChild(mRow2);
+                body.appendChild(mBox);
+            }
+
+            if (isSilencer) {
+                const sBox = createEl('div', 'sub-config-box cyan');
+                sBox.style.marginTop = '6px';
+                sBox.appendChild(createEl('div', 'meta-tag', 'SILENCER ACOUSTIC LENGTH'));
+                const sSel = createEl('select', 'form-select');
+                [600, 900, 1000].forEach(l => {
+                    const o = document.createElement('option');
+                    o.value = String(l); o.textContent = `${l} mm`;
+                    if (l === (selFit.silencerLengthMm || 600)) o.selected = true;
+                    sSel.appendChild(o);
+                });
+                sSel.addEventListener('change', () => {
+                    PipeStore.updateFitting(selPipe.id, selFit.id, { silencerLengthMm: Number(sSel.value) || 600 });
+                });
+                sBox.appendChild(sSel);
+                body.appendChild(sBox);
+            }
+
+            // Dedicated Heat Pump / Storage Tank Actions Box
+            if (isHeatPumpEquip) {
+                const hpBox = createEl('div', 'sub-config-box');
+                hpBox.style.marginTop = '6px';
+                hpBox.style.borderColor = selFit.type === 'hp_nibe_s1157'
+                    ? 'rgba(249, 115, 22, 0.45)'
+                    : (selFit.type === 'hp_buffer_ukv100' ? 'rgba(16, 185, 129, 0.45)' : 'rgba(56, 189, 248, 0.45)');
+                hpBox.appendChild(createEl('div', 'meta-tag', selFit.type === 'hp_nibe_s1157'
+                    ? '🔥 NIBE S1157-13 (13 kW) HEAT PUMP CONTROLS'
+                    : (selFit.type === 'hp_buffer_ukv100'
+                        ? '🌡️ NIBE UKV 100 (088207) WALL BUFFER CONTROLS'
+                        : '🛢️ BA-ST 9030-1FEDC STORAGE TANK CONTROLS')));
+                const snapHpWallBtn = createEl('button', 'ctrl-btn wall-riser-tool', '🧲 Re-Snap Flush Against Nearest Wall');
+                snapHpWallBtn.type = 'button';
+                snapHpWallBtn.addEventListener('click', () => {
+                    const wh = findNearestWallFace2D(selFit.pos[0], selFit.pos[1], getActivePlanSlice(planFloor), 1800, selFit.mountDepthHalfMm || 326);
+                    if (wh) {
+                        PipeStore.updateFitting(selPipe.id, selFit.id, { pos: [wh.mountPt[0], wh.mountPt[1], selFit.pos[2]], yawDeg: wh.yawDeg });
+                        showToast(`Aligned ${selFit.typeShortName} flush against wall ${wh.wallId} (${wh.yawDeg}°)`);
+                    } else {
+                        showToast('No wall found within 1.8 m');
+                    }
+                });
+                hpBox.appendChild(snapHpWallBtn);
+
+                const openHpDocsBtn = createEl('button', 'ctrl-btn blue', '🔥 Open Heat Pump Specs & Blueprints (5)');
+                openHpDocsBtn.type = 'button';
+                openHpDocsBtn.addEventListener('click', () => openHeatPumpTab());
+                hpBox.appendChild(openHpDocsBtn);
+                body.appendChild(hpBox);
+            }
+
+            // Fitting Type dropdown (filtered to same trade)
+            if (!isHRV && !isManifold && !isHeatPumpEquip) {
+                const typeWrap = createEl('div');
+                typeWrap.style.marginTop = '6px';
+                typeWrap.appendChild(createEl('div', 'meta-tag', 'FITTING / COMPONENT TYPE'));
+                const typeSel = createEl('select', 'form-select');
+                typeSel.style.marginTop = '3px';
+                FITTINGS_CATALOG.filter(fc => !Array.isArray(fc.trades) || fc.trades.includes(selFit.trade)).forEach(fc => {
+                    const opt = document.createElement('option');
+                    opt.value = fc.id;
+                    opt.textContent = `${fc.name} — ${fc.description}`;
+                    if (fc.id === selFit.type) opt.selected = true;
+                    typeSel.appendChild(opt);
+                });
+                typeSel.addEventListener('change', () => {
+                    const nextType = typeSel.value;
+                    const nextSec = PipeStore.getDefaultSecondaryDn(selFit.diameterMm, selFit.system, nextType);
+                    PipeStore.updateFitting(selPipe.id, selFit.id, { type: nextType, secondaryDiameterMm: nextSec });
+                    showToast(`Changed component to ${PipeStore.getFittingSpec(nextType).name}`);
+                });
+                typeWrap.appendChild(typeSel);
+                body.appendChild(typeWrap);
+            }
+
+            // System / Air Stream selector (trade-appropriate)
+            if (!isHRV && !isHeatPumpEquip) {
+                const sysWrap = createEl('div');
+                sysWrap.style.marginTop = '6px';
+                sysWrap.appendChild(createEl('div', 'meta-tag', selFit.isRecuperation ? 'AIR STREAM' : 'PIPE SYSTEM'));
+                const sysGrid = createEl('div', 'btn-grid-2');
+                sysGrid.style.marginTop = '4px';
+                const sysList = selFit.isRecuperation
+                    ? ['recup_supply', 'recup_extract', 'recup_intake', 'recup_exhaust']
+                    : ['sewage', 'cold_water', 'hot_water', 'recirculation'];
+                sysList.forEach(sysId => {
+                    const sp = PipeStore.getSystemSpec(sysId);
+                    const b = createEl('button', `ctrl-btn sys-${sysId}` + (selFit.system === sysId ? ' active' : ''), `${sp.icon} ${sp.shortName}`);
+                    b.type = 'button';
+                    b.addEventListener('click', () => {
+                        const nextDn = (sp.diameters || []).includes(selFit.diameterMm) ? selFit.diameterMm : sp.defaultDiameterMm;
+                        const nextSec = PipeStore.getDefaultSecondaryDn(nextDn, sysId, selFit.type);
+                        PipeStore.updateFitting(selPipe.id, selFit.id, { system: sysId, diameterMm: nextDn, secondaryDiameterMm: nextSec });
+                    });
+                    sysGrid.appendChild(b);
+                });
+                sysWrap.appendChild(sysGrid);
+                body.appendChild(sysWrap);
+            }
+
+            // Primary Diameter selector (when not HRV/Manifold/HeatPump which have fixed equipment specs)
+            if (!isHRV && !isManifold && !isHeatPumpEquip) {
+                const dnWrap = createEl('div');
+                dnWrap.style.marginTop = '6px';
+                dnWrap.appendChild(createEl('div', 'meta-tag', `DIAMETER (${fitSysSpec.code}, MM)`));
+                const dnGrid = createEl('div', 'btn-grid-4');
+                dnGrid.style.marginTop = '4px';
+                (fitSysSpec.diameters || [50, 75, 110, 160]).forEach(dn => {
+                    const b = createEl('button', 'ctrl-btn' + (selFit.diameterMm === dn ? ' active' : ''), `Ø${dn}`);
+                    b.type = 'button';
+                    b.addEventListener('click', () => {
+                        PipeStore.updateFitting(selPipe.id, selFit.id, { diameterMm: dn });
+                    });
+                    dnGrid.appendChild(b);
+                });
+                dnWrap.appendChild(dnGrid);
+                body.appendChild(dnWrap);
+            }
+
+            if (selFit.hasSecondaryDn) {
+                const secWrap = createEl('div');
+                secWrap.style.marginTop = '6px';
+                secWrap.appendChild(createEl('div', 'meta-tag', selFit.type === 'reducer' ? 'REDUCED OUTLET Ø (MM)' : 'BRANCH Ø (MM)'));
+                const secGrid = createEl('div', 'btn-grid-4');
+                secGrid.style.marginTop = '4px';
+                (fitSysSpec.diameters || [50, 75, 110, 160]).forEach(dn => {
+                    const b = createEl('button', 'ctrl-btn' + (selFit.secondaryDiameterMm === dn ? ' active' : ''), `Ø${dn}`);
+                    b.type = 'button';
+                    b.addEventListener('click', () => {
+                        PipeStore.updateFitting(selPipe.id, selFit.id, { secondaryDiameterMm: dn });
+                    });
+                    secGrid.appendChild(b);
+                });
+                secWrap.appendChild(secGrid);
+                body.appendChild(secWrap);
+            }
+
+            // Exact Center X / Y / Z coordinates
+            const posBox = createEl('div');
+            posBox.style.marginTop = '6px';
+            posBox.appendChild(createEl('div', 'meta-tag', isHRV
+                ? 'HRV UNIT CENTER / WALL HEIGHT (MM)'
+                : (selFit.type === 'hp_buffer_ukv100'
+                    ? 'WALL-MOUNT CENTER / HEIGHT Z (MM)'
+                    : (isHeatPumpEquip ? 'FLOOR BASE POSITION (MM)' : 'CENTER POSITION (MM)'))));
+            const posGrid = createEl('div', 'coord-grid');
+            posGrid.style.marginTop = '3px';
+            ['X', 'Y', 'Z'].forEach((axisLbl, idx) => {
+                const fld = createEl('div', 'coord-field');
+                fld.appendChild(createEl('label', '', `${axisLbl} (mm)`));
+                const inp = createEl('input', 'form-input mono');
+                inp.type = 'number'; inp.step = '1';
+                inp.value = String(Math.round(selFit.pos[idx]));
+                inp.addEventListener('change', () => {
+                    const nextPos = selFit.pos.slice();
+                    nextPos[idx] = Math.round(Number(inp.value) || 0);
+                    PipeStore.updateFitting(selPipe.id, selFit.id, { pos: nextPos });
+                });
+                fld.appendChild(inp);
+                posGrid.appendChild(fld);
+            });
+            posBox.appendChild(posGrid);
+            body.appendChild(posBox);
+
+            // Rotation Angle & Flip Controls
+            const rotBox = createEl('div');
+            rotBox.style.marginTop = '6px';
+            rotBox.appendChild(createEl('div', 'meta-tag', 'ORIENTATION (ROTATE / MIRROR)'));
+            const rotGrid = createEl('div', 'btn-grid-4');
+            rotGrid.style.marginTop = '4px';
+            const rotInput = createEl('input', 'form-input mono');
+            rotInput.type = 'number'; rotInput.step = '1';
+            rotInput.value = String(Math.round(selFit.yawDeg));
+            rotInput.addEventListener('change', () => {
+                PipeStore.updateFitting(selPipe.id, selFit.id, { yawDeg: Number(rotInput.value) || 0 });
+            });
+            rotGrid.appendChild(rotInput);
+            [['-45°', -45], ['+15°', 15], ['+45°', 45]].forEach(([lbl, delta]) => {
+                const rb = createEl('button', 'ctrl-btn', lbl);
+                rb.type = 'button';
+                rb.addEventListener('click', () => {
+                    PipeStore.updateFitting(selPipe.id, selFit.id, { yawDeg: (selFit.yawDeg + delta + 360) % 360 });
+                });
+                rotGrid.appendChild(rb);
+            });
+            rotBox.appendChild(rotGrid);
+            body.appendChild(rotBox);
+
+            // Route out of Ports (color-coded for HRV, compact grid for 1->N Manifold!)
+            const portsWrap = createEl('div');
+            portsWrap.style.marginTop = '7px';
+            portsWrap.appendChild(createEl('div', 'meta-tag', `CONNECT DUCT / PIPE TO PORTS (${(selFit.ports || []).length})`));
+            const pGrid = createEl('div', 'port-btn-grid' + ((selFit.ports || []).length > 6 ? ' compact' : ''));
+            (selFit.ports || []).forEach(port => {
+                const pSys = port.system || selFit.system;
+                const pSpec = PipeStore.getSystemSpec(pSys);
+                const lbl = (isHRV || isHeatPumpEquip) ? `${pSpec.icon} ${port.id}` : (isManifold ? (port.id === 'trunk_in' ? `IN Ø${port.dn}` : port.id.replace('out_', '#')) : `➕ ${port.id}`);
+                const pb = createEl('button', `ctrl-btn${(isHRV || isHeatPumpEquip) ? ` sys-${pSys} active` : ''}`, lbl);
+                pb.type = 'button';
+                pb.title = `Route ${pSpec.shortName} Ø${port.dn || selFit.diameterMm} from port ${port.id} (Z=${Math.round(port.pt[2])} mm)`;
+                pb.addEventListener('click', () => {
+                    startRouteFromFittingPort(selPipe.id, selFit.id, port.id);
+                });
+                pGrid.appendChild(pb);
+            });
+            portsWrap.appendChild(pGrid);
+            body.appendChild(portsWrap);
+
+            // Actions: Flip, Drop, Delete
+            const fActGrid = createEl('div', 'btn-grid-2');
+            fActGrid.style.marginTop = '7px';
+
+            const flipBtn = createEl('button', 'ctrl-btn', '⇄ Flip Left / Right');
+            flipBtn.type = 'button';
+            flipBtn.addEventListener('click', () => {
+                PipeStore.updateFitting(selPipe.id, selFit.id, { flip: !selFit.flip });
+            });
+            fActGrid.appendChild(flipBtn);
+
+            const dropFitBtn = createEl('button', 'ctrl-btn penetration', '⬇️ Drop Through Floor');
+            dropFitBtn.type = 'button';
+            dropFitBtn.addEventListener('click', () => {
+                const vertPort = (selFit.ports || []).find(p => p.dir && p.dir[2] < -0.5);
+                const pt = vertPort ? vertPort.pt : selFit.pos;
+                dropVerticalThroughFloorAt(pt[0], pt[1], pt[2], selPipe.id, selFit.system, selFit.diameterMm);
+            });
+            fActGrid.appendChild(dropFitBtn);
+
+            const delFitBtn = createEl('button', 'ctrl-btn danger', '🗑 Delete Component');
+            delFitBtn.type = 'button';
+            delFitBtn.style.gridColumn = 'span 2';
+            delFitBtn.addEventListener('click', () => {
+                PipeStore.deleteFitting(selPipe.id, selFit.id);
+                state.selectedFittingId = null;
+                showToast(`Deleted ${selFit.typeName}`);
+            });
+            fActGrid.appendChild(delFitBtn);
+
+            body.appendChild(fActGrid);
+            return;
+        }
+
+        const selSeg = selPipe && selPipe.segments.find(s => s.id === state.selectedSegId);
+        if (!selPipe || !selSeg) {
+            badge.textContent = 'None';
+            body.appendChild(createEl('div', 'small-hint', 'Select any pipe, ventilation duct, HRV unit, manifold, or elbow to edit its properties.'));
+            return;
+        }
+
+        const selSysSpec = PipeStore.getSystemSpec(selSeg.system);
+        badge.textContent = `${selSysSpec.icon} ${selSeg.id} • ${selSeg.sizeLabel || `Ø${selSeg.diameterMm}`}`;
+
+        // Floor Layer / Ceiling / Wall Clearance Card
+        const clr = createEl('div', `clearance-box ${selSeg.layerSeverity}`);
+        const clrTitle = createEl('div', '', selSeg.layerBadge);
+        clrTitle.style.fontWeight = '700';
+        clr.appendChild(clrTitle);
+        clr.appendChild(createEl(
+            'div',
+            'meta-tag',
+            `${selSysSpec.name} • Outer Z: ${selSeg.zOuterMin}..${selSeg.zOuterMax} mm • Len: ${(selSeg.totalLenMm / 10).toFixed(1)} cm`
+        ));
+        if (!selSeg.isVertical) {
+            const dzSeg = selSeg.p2[2] - selSeg.p1[2];
+            const dirSummary = dzSeg < 0
+                ? `↘ Slope ${selSeg.slopePct}% (P1 High ${selSeg.p1[2]} → P2 Low ${selSeg.p2[2]} mm)`
+                : (dzSeg > 0
+                    ? `↗ Slope ${selSeg.slopePct}% (P1 Low ${selSeg.p1[2]} → P2 High ${selSeg.p2[2]} mm)`
+                    : `━ Level 0% (Z = ${selSeg.p1[2]} mm)`);
+            clr.appendChild(createEl('div', 'meta-tag', dirSummary));
+        }
+        if (selSeg.slotGroupId) {
+            const slotPen = (selPipe.penetrations || []).find(p => p.slotGroupId === selSeg.slotGroupId);
+            if (slotPen) {
+                clr.appendChild(createEl('div', 'meta-tag', `▭ ${slotPen.label} (${slotPen.slotAxis === 'x' ? 'E–W' : 'N–S'})`));
+            }
+        }
+        if (Array.isArray(selSeg.crossovers) && selSeg.crossovers.length > 0) {
+            const cr0 = selSeg.crossovers[0];
+            clr.appendChild(createEl(
+                'div',
+                'meta-tag',
+                `⤴ ${selSeg.crossovers.length} crossover arc(s) over Cold Water (crest +${cr0.liftMm} mm → Z=${cr0.zApex} mm)`
+            ));
+        }
+        body.appendChild(clr);
+
+        // Nearby Wall Distances Card for vertical risers/drops
+        if (selSeg.isVertical) {
+            const sc = getActiveScope();
+            const planFloor = sc.floor === 'ground' ? 'ground' : (sc.floor === 'basement' ? 'basement' : 'first');
+            const wd = computeNearbyWallDistances(selSeg.p1[0], selSeg.p1[1], getActivePlanSlice(planFloor), 6000);
+            const halfD = selSeg.diameterMm * 0.5;
+            const wdBox = createEl('div', 'wall-dist-grid');
+            [['W (Left)', wd.west], ['E (Right)', wd.east], ['N (Top)', wd.north], ['S (Bottom)', wd.south]].forEach(([lbl, hit]) => {
+                const txt = hit
+                    ? `${lbl}: ${formatCmMm(hit.dist)} (clr ${formatCmMm(Math.max(0, Math.round(hit.dist - halfD)))})`
+                    : `${lbl}: —`;
+                wdBox.appendChild(createEl('span', '', txt));
+            });
+            body.appendChild(wdBox);
+        }
+
+        // System / Air Stream Selector for Selected Segment
+        const sysWrap = createEl('div');
+        sysWrap.style.marginTop = '6px';
+        sysWrap.appendChild(createEl('div', 'meta-tag', selSeg.isRecuperation ? 'AIR STREAM' : 'PIPE SYSTEM'));
+        const sysGrid = createEl('div', 'btn-grid-2');
+        sysGrid.style.marginTop = '4px';
+        const segSysChoices = selSeg.isRecuperation
+            ? ['recup_supply', 'recup_extract', 'recup_intake', 'recup_exhaust']
+            : ['sewage', 'cold_water', 'hot_water', 'recirculation'];
+        segSysChoices.forEach(sysId => {
+            const sp = PipeStore.getSystemSpec(sysId);
+            const b = createEl('button', `ctrl-btn sys-${sysId}` + (selSeg.system === sysId ? ' active' : ''), `${sp.icon} ${sp.shortName}`);
+            b.type = 'button';
+            b.addEventListener('click', () => {
+                const nextDn = (sp.diameters || []).includes(selSeg.diameterMm) ? selSeg.diameterMm : sp.defaultDiameterMm;
+                PipeStore.updateSegment(selPipe.id, selSeg.id, { system: sysId, diameterMm: nextDn });
+                showToast(`Changed ${selSeg.id} to ${sp.shortName}`);
+            });
+            sysGrid.appendChild(b);
+        });
+        sysWrap.appendChild(sysGrid);
+        body.appendChild(sysWrap);
+
+        // Duct Profile / Size Selector (for Recuperation) OR Diameter Selector (Sewage/Water)
+        if (selSeg.isRecuperation) {
+            const profWrap = createEl('div');
+            profWrap.style.marginTop = '6px';
+            profWrap.appendChild(createEl('div', 'meta-tag', 'DUCT CROSS-SECTION & INSULATION'));
+            const profSel = createEl('select', 'form-select');
+            profSel.style.marginTop = '3px';
+            DUCT_PRESETS.forEach(pr => {
+                const opt = document.createElement('option');
+                opt.value = pr.id;
+                opt.textContent = `${pr.label} — ${pr.usage}`;
+                const isMatch = (pr.profile === (selSeg.profile || 'round')) &&
+                    (pr.profile === 'round' ? pr.diameterMm === selSeg.diameterMm : (pr.widthMm === selSeg.widthMm && pr.heightMm === selSeg.heightMm));
+                if (isMatch) opt.selected = true;
+                profSel.appendChild(opt);
+            });
+            profSel.addEventListener('change', () => {
+                const pr = DUCT_PRESETS.find(p => p.id === profSel.value);
+                if (pr) {
+                    PipeStore.updateSegment(selPipe.id, selSeg.id, {
+                        profile: pr.profile,
+                        diameterMm: pr.diameterMm,
+                        widthMm: pr.widthMm,
+                        heightMm: pr.heightMm,
+                        ductType: pr.ductType
+                    });
+                    showToast(`Changed ${selSeg.id} to ${pr.label}`);
+                }
+            });
+            profWrap.appendChild(profSel);
+
+            const isoLbl = createEl('label', 'checkbox-row');
+            const isoLeft = createEl('span', 'checkbox-left');
+            const isoCb = document.createElement('input');
+            isoCb.type = 'checkbox';
+            isoCb.checked = !!selSeg.insulated;
+            isoCb.addEventListener('change', () => {
+                PipeStore.updateSegment(selPipe.id, selSeg.id, { insulated: isoCb.checked });
+            });
+            isoLeft.appendChild(isoCb);
+            isoLeft.appendChild(createEl('span', '', '🧥 Insulated Jacket (+22 mm)'));
+            isoLbl.appendChild(isoLeft);
+            profWrap.appendChild(isoLbl);
+            body.appendChild(profWrap);
+        } else {
+            const dnWrap = createEl('div');
+            dnWrap.style.marginTop = '6px';
+            dnWrap.appendChild(createEl('div', 'meta-tag', `SEGMENT DIAMETER (${selSysSpec.code}, MM)`));
+            const dnGrid = createEl('div', 'btn-grid-4');
+            dnGrid.style.marginTop = '4px';
+            (selSysSpec.diameters || [50, 75, 110, 160]).forEach(dn => {
+                const b = createEl('button', 'ctrl-btn' + (selSeg.diameterMm === dn ? ' active' : ''), `Ø${dn}`);
+                b.type = 'button';
+                b.addEventListener('click', () => {
+                    PipeStore.updateSegment(selPipe.id, selSeg.id, { diameterMm: dn });
+                    showToast(`Changed ${selSeg.id} to Ø${dn} mm`);
+                });
+                dnGrid.appendChild(b);
+            });
+            dnWrap.appendChild(dnGrid);
+            body.appendChild(dnWrap);
+        }
+
+        // Start P1 & End P2 Coordinates
+        function makeCoordRow(titleText, ptKey, ptVal) {
+            const box = createEl('div');
+            box.style.marginTop = '6px';
+            box.appendChild(createEl('div', 'meta-tag', titleText));
+            const grid = createEl('div', 'coord-grid');
+            grid.style.marginTop = '3px';
+            ['X', 'Y', 'Z'].forEach((axisLbl, idx) => {
+                const fld = createEl('div', 'coord-field');
+                fld.appendChild(createEl('label', '', `${axisLbl} (mm)`));
+                const inp = createEl('input', 'form-input mono');
+                inp.type = 'number'; inp.step = '1';
+                inp.value = String(ptVal[idx]);
+                inp.addEventListener('change', () => {
+                    const nextPt = ptVal.slice();
+                    nextPt[idx] = Math.round(Number(inp.value) || 0);
+                    PipeStore.updateSegment(selPipe.id, selSeg.id, { [ptKey]: nextPt });
+                });
+                fld.appendChild(inp);
+                grid.appendChild(fld);
+            });
+            box.appendChild(grid);
+            return box;
+        }
+        body.appendChild(makeCoordRow('START POINT P1 (CENTERLINE)', 'p1', selSeg.p1));
+        body.appendChild(makeCoordRow('END POINT P2 (CENTERLINE)', 'p2', selSeg.p2));
+
+        // Quick Segment Actions
+        const actGrid = createEl('div', 'btn-grid-2');
+        actGrid.style.marginTop = '8px';
+
+        if (!selSeg.isRecuperation) {
+            const restBtn = createEl('button', 'ctrl-btn', 'Rest on Concrete');
+            restBtn.type = 'button';
+            restBtn.addEventListener('click', () => {
+                const zBase = Math.round(PipeStore.CONCRETE_Z_TOP + selSeg.diameterMm * 0.5);
+                const zRise = Math.round(zBase + (selSeg.horizLenMm * (state.routeSlopePct / 100)));
+                const isUp = state.routeSlopeDir === 'up';
+                PipeStore.updateSegment(selPipe.id, selSeg.id, {
+                    p1: [selSeg.p1[0], selSeg.p1[1], isUp ? zBase : zRise],
+                    p2: [selSeg.p2[0], selSeg.p2[1], isUp ? zRise : zBase]
+                });
+                showToast(`Set ${selSeg.id} flush on concrete (+3.16 m)`);
+            });
+            actGrid.appendChild(restBtn);
+        }
+
+        if (!selSeg.isVertical && !selSeg.isRecuperation) {
+            const flipSlopeBtn = createEl('button', 'ctrl-btn blue', '⇄ Flip Slope (P1↔P2 Z)');
+            flipSlopeBtn.type = 'button';
+            flipSlopeBtn.addEventListener('click', () => {
+                let z1 = selSeg.p1[2], z2 = selSeg.p2[2];
+                if (Math.abs(z1 - z2) < 2) {
+                    const pct = state.routeSlopePct > 0 ? state.routeSlopePct : 2;
+                    const dz = Math.round(selSeg.horizLenMm * (pct / 100));
+                    z2 = z1 + (state.routeSlopeDir === 'up' ? dz : -dz);
+                } else {
+                    const tmp = z1; z1 = z2; z2 = tmp;
+                }
+                PipeStore.updateSegment(selPipe.id, selSeg.id, {
+                    p1: [selSeg.p1[0], selSeg.p1[1], z1],
+                    p2: [selSeg.p2[0], selSeg.p2[1], z2]
+                });
+                showToast(`Flipped slope: P1 Z=${z1} mm → P2 Z=${z2} mm`);
+            });
+            actGrid.appendChild(flipSlopeBtn);
+        }
+
+        const contBtn = createEl('button', 'ctrl-btn', '➕ Route from P2');
+        contBtn.type = 'button';
+        contBtn.addEventListener('click', () => {
+            const segTrade = PipeStore.getTradeForSystem(selSeg.system);
+            if (segTrade !== state.activeTrade) setActiveTrade(segTrade, true);
+            setActiveSystem(selSeg.system || 'sewage', selSeg.diameterMm);
+            setToolMode('route');
+            state.routeZMm = selSeg.p2[2];
+            state.customZOverride = true;
+            document.getElementById('route-z-input').value = String(selSeg.p2[2]);
+            state.activeChain = { pipeId: selPipe.id, pt: selSeg.p2.slice() };
+            render2DPlan();
+            render3D();
+            showToast(`Routing ${selSysSpec.shortName} continued from ${selSeg.id} end P2`);
+        });
+        actGrid.appendChild(contBtn);
+
+        const riseP2Btn = createEl('button', 'ctrl-btn wall-riser-tool', '⬆️ Wall Riser from P2');
+        riseP2Btn.type = 'button';
+        riseP2Btn.addEventListener('click', () => {
+            const targetZ = selSeg.p2[2] < 2500 ? 2820 : (selSeg.p2[2] < 4800 ? 6080 : 3200);
+            const segProps = selSeg.isRecuperation ? {
+                profile: selSeg.profile || 'round',
+                widthMm: selSeg.widthMm,
+                heightMm: selSeg.heightMm,
+                ductType: selSeg.ductType,
+                insulated: !!selSeg.insulated
+            } : {};
+            const created = appendSegmentToPipe(selPipe.id, Object.assign({
+                id: nextUid('SEG'),
+                system: selSeg.system,
+                p1: selSeg.p2.slice(),
+                p2: [selSeg.p2[0], selSeg.p2[1], targetZ],
+                diameterMm: selSeg.diameterMm,
+                kind: 'wall_riser',
+                label: `${selSysSpec.shortName} vertical wall riser`
+            }, segProps));
+            if (created) {
+                ensureWallsVisibleForZ(Math.max(selSeg.p2[2], targetZ));
+                state.routeZMm = targetZ;
+                state.customZOverride = true;
+                document.getElementById('route-z-input').value = String(targetZ);
+                state.activeChain = { pipeId: selPipe.id, pt: [selSeg.p2[0], selSeg.p2[1], targetZ] };
+                setToolMode('route');
+                showToast(`Added vertical wall riser from P2 to Z=${targetZ} mm`);
+            }
+        });
+        actGrid.appendChild(riseP2Btn);
+
+        const attachElbowBtn = createEl('button', 'ctrl-btn elbow-tool', '↪️ Attach Fitting to P2');
+        attachElbowBtn.type = 'button';
+        attachElbowBtn.addEventListener('click', () => {
+            const segTrade = PipeStore.getTradeForSystem(selSeg.system);
+            if (segTrade !== state.activeTrade) setActiveTrade(segTrade, true);
+            setActiveSystem(selSeg.system || 'sewage', selSeg.diameterMm);
+            if (state.activeFittingType === 'elbow_88_floor' || state.activeFittingType === 'recup_unit' || state.activeFittingType === 'hp_nibe_s1157' || state.activeFittingType === 'hp_tank_bast9030' || state.activeFittingType === 'hp_buffer_ukv100') {
+                state.activeFittingType = 'elbow_45';
+                renderElbowCatalogMenu();
+            }
+            setToolMode('elbow');
+            state.elbowPreview = computeElbowPreviewAt(selSeg.p2[0], selSeg.p2[1], false);
+            render2DPlan();
+            render3D();
+            showToast(`Click on P2 (or pick any fitting) to attach onto ${selSeg.id} end!`);
+        });
+        actGrid.appendChild(attachElbowBtn);
+
+        const dropBtn = createEl('button', 'ctrl-btn penetration', '⬇️ Drop Through Floor');
+        dropBtn.type = 'button';
+        dropBtn.addEventListener('click', () => {
+            dropVerticalThroughFloorAt(selSeg.p2[0], selSeg.p2[1], selSeg.p2[2], selPipe.id, selSeg.system, selSeg.diameterMm);
+        });
+        actGrid.appendChild(dropBtn);
+
+        const delSegBtn = createEl('button', 'ctrl-btn danger', '🗑 Delete Segment');
+        delSegBtn.type = 'button';
+        delSegBtn.style.gridColumn = 'span 2';
+        delSegBtn.addEventListener('click', () => {
+            PipeStore.deleteSegment(selPipe.id, selSeg.id);
+            showToast(`Deleted segment ${selSeg.id}`);
+        });
+        actGrid.appendChild(delSegBtn);
+
+        body.appendChild(actGrid);
+    }
+
+    function renderAll() {
+        render2DPlan();
+        render3D();
+        renderInspector();
+    }
+
+    // =================================================================
+    // 7. EVENT WIRING (CONTROLS, 2D SVG MOUSE, 3D WEBGL ORBIT)
+    // =================================================================
+    function populateRoomDropdown() {
+        const sel = document.getElementById('room-scope-select');
+        sel.replaceChildren();
+        const groups = [
+            { label: 'Upper Floor (Piętro — Concrete + Wall Layer Marks)', items: ROOM_SCOPES.filter(r => r.floor === 'first') },
+            { label: 'Ground Floor (Parter — Wet Rooms)', items: ROOM_SCOPES.filter(r => r.floor === 'ground') },
+            { label: 'Basement & Full Building', items: ROOM_SCOPES.filter(r => r.floor === 'basement' || r.floor === 'all') }
+        ];
+        groups.forEach(g => {
+            const og = document.createElement('optgroup');
+            og.label = g.label;
+            g.items.forEach(r => {
+                const opt = document.createElement('option');
+                opt.value = r.id;
+                opt.textContent = (r.wetRoom ? '💧 ' : '') + r.name;
+                if (r.id === state.roomScopeId) opt.selected = true;
+                og.appendChild(opt);
+            });
+            sel.appendChild(og);
+        });
+    }
+
+    function syncDiameterButtons() {
+        const sysSpec = PipeStore.getSystemSpec(state.activeSystem);
+        const dns = sysSpec.diameters || [50, 75, 110, 160];
+        const grp = document.getElementById('diameter-btn-group');
+        const lbl = document.getElementById('diameter-group-label');
+        const sysTag = document.getElementById('active-system-tag');
+        if (lbl) lbl.textContent = `PIPE DIAMETER (${sysSpec.shortName.toUpperCase()})`;
+        if (sysTag) sysTag.textContent = `${sysSpec.icon} ${sysSpec.code}`;
+        if (grp) {
+            grp.replaceChildren();
+            dns.forEach(dn => {
+                const btn = createEl('button', 'ctrl-btn' + (dn === state.activeDiameterMm ? ' active' : ''), `Ø ${dn}`);
+                btn.type = 'button';
+                btn.setAttribute('data-dn', String(dn));
+                btn.addEventListener('click', () => {
+                    const prevHalf = state.activeDiameterMm * 0.5;
+                    state.activeDiameterMm = dn;
+                    state.fittingSecondaryDn = PipeStore.getDefaultSecondaryDn(dn, state.activeSystem, state.activeFittingType);
+                    if (state.customZOverride && Math.abs(state.routeZMm - (PipeStore.CONCRETE_Z_TOP + prevHalf)) <= 8) {
+                        state.routeZMm = Math.round(PipeStore.CONCRETE_Z_TOP + state.activeDiameterMm * 0.5);
+                        document.getElementById('route-z-input').value = String(state.routeZMm);
+                    }
+                    syncDiameterButtons();
+                    syncElbowOrientationUI();
+                    if (state.hoverWorld2D && state.toolMode === 'elbow') {
+                        state.elbowPreview = computeElbowPreviewAt(state.hoverWorld2D[0], state.hoverWorld2D[1]);
+                    }
+                    render2DPlan();
+                });
+                grp.appendChild(btn);
+            });
+        }
+    }
+
+    function renderDuctPresetButtons() {
+        const grid = document.getElementById('duct-preset-grid');
+        if (!grid) return;
+        grid.replaceChildren();
+        const items = DUCT_PRESETS.filter(p => p.group === state.activeDuctGroup);
+        document.querySelectorAll('#duct-group-tabs .filter-pill').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-dgrp') === state.activeDuctGroup);
+        });
+        items.forEach(pr => {
+            const isAct = (pr.id === state.activeDuctPresetId) ||
+                (pr.profile === state.activeProfile && pr.diameterMm === state.activeDiameterMm &&
+                    (pr.profile === 'round' || (pr.widthMm === state.activeWidthMm && pr.heightMm === state.activeHeightMm)));
+            const btn = createEl('button', 'ctrl-btn duct-preset-btn' + (isAct ? ' active' : ''), pr.label);
+            btn.type = 'button';
+            btn.title = pr.usage;
+            btn.addEventListener('click', () => {
+                state.activeDuctPresetId = pr.id;
+                state.activeProfile = pr.profile;
+                state.activeDiameterMm = pr.diameterMm;
+                state.activeWidthMm = pr.widthMm;
+                state.activeHeightMm = pr.heightMm;
+                state.activeDuctType = pr.ductType;
+                if (!state.customZOverride) syncDefaultRouteZForUnattached();
+                renderDuctPresetButtons();
+                syncElbowOrientationUI();
+                render2DPlan();
+                showToast(`Duct: ${pr.label} — ${pr.usage}`);
+            });
+            grid.appendChild(btn);
+        });
+    }
+
+    // =================================================================
+    // 7B. RECUPERATOR DEVICES CATALOG TAB (KOMFOVENT R 900 V & ZEHNDER Q600 ERV)
+    // =================================================================
+    const ACTIVE_RECUP_MODEL_KEY = 'agy_active_recup_model_v1';
+    try {
+        if (typeof localStorage !== 'undefined') {
+            const savedModelId = localStorage.getItem(ACTIVE_RECUP_MODEL_KEY);
+            if (savedModelId === 'custom' || (savedModelId && PipeStore.getRecuperatorModel && PipeStore.getRecuperatorModel(savedModelId))) {
+                state.hrvDeviceModelId = savedModelId;
+            }
+        }
+    } catch (err) { /* ignore storage errors */ }
+
+    function syncHrvModelSelectorUI() {
+        const sel = document.getElementById('hrv-model-select');
+        const specLine = document.getElementById('hrv-model-spec-line');
+        const custDims = document.getElementById('hrv-custom-dims-row');
+        const custLay = document.getElementById('hrv-custom-layout-row');
+        const devModel = PipeStore.getRecuperatorModel && PipeStore.getRecuperatorModel(state.hrvDeviceModelId);
+
+        if (sel) {
+            sel.replaceChildren();
+            RECUPERATOR_MODELS.forEach(dm => {
+                const opt = document.createElement('option');
+                opt.value = dm.id;
+                opt.textContent = `${dm.name} (${dm.widthMm}×${dm.depthMm}×${dm.heightMm})`;
+                if (dm.id === state.hrvDeviceModelId) opt.selected = true;
+                sel.appendChild(opt);
+            });
+            const cust = document.createElement('option');
+            cust.value = 'custom';
+            cust.textContent = 'Custom Generic HRV Size';
+            if (!devModel) cust.selected = true;
+            sel.appendChild(cust);
+            sel.value = devModel ? devModel.id : 'custom';
+        }
+        if (devModel) {
+            state.hrvUnitWidthMm = devModel.widthMm;
+            state.hrvUnitDepthMm = devModel.depthMm;
+            state.hrvUnitHeightMm = devModel.heightMm;
+            state.hrvSpigotDn = devModel.primarySpigotDn;
+            state.hrvPortLayout = devModel.unitPortLayout || 'top';
+            if (specLine) {
+                specLine.textContent = `${devModel.exchangerShort} • ${devModel.specs.maxAirflowM3h} m³/h • ${devModel.specs.spigotSummary}`;
+            }
+            if (custDims) custDims.classList.add('trade-hidden');
+            if (custLay) custLay.classList.add('trade-hidden');
+        } else {
+            if (specLine) {
+                specLine.textContent = `Custom HRV (${state.hrvUnitWidthMm}×${state.hrvUnitDepthMm}×${state.hrvUnitHeightMm} mm, 4×Ø${state.hrvSpigotDn})`;
+            }
+            if (custDims) custDims.classList.remove('trade-hidden');
+            if (custLay) custLay.classList.remove('trade-hidden');
+        }
+        const pill = document.getElementById('recup-active-device-pill');
+        if (pill) {
+            pill.textContent = devModel
+                ? `Active: ${devModel.name} (${devModel.widthMm}×${devModel.depthMm}×${devModel.heightMm} mm)`
+                : `Active: Custom HRV (${state.hrvUnitWidthMm}×${state.hrvUnitDepthMm}×${state.hrvUnitHeightMm} mm)`;
+        }
+    }
+
+    function selectRecuperatorModel(modelId, opts) {
+        const devModel = PipeStore.getRecuperatorModel && PipeStore.getRecuperatorModel(modelId);
+        state.hrvDeviceModelId = devModel ? devModel.id : 'custom';
+        try {
+            if (typeof localStorage !== 'undefined') {
+                localStorage.setItem(ACTIVE_RECUP_MODEL_KEY, state.hrvDeviceModelId);
+            }
+        } catch (err) { /* ignore storage errors */ }
+        syncHrvModelSelectorUI();
+        if (state.recuperatorsTabOpen) {
+            renderRecuperatorsCatalogView();
+        }
+        refreshEquipPreviewIfActive();
+        if (!opts || !opts.silent) {
+            showToast(devModel
+                ? `Selected recuperator: ${devModel.name} (${devModel.widthMm}×${devModel.depthMm}×${devModel.heightMm} mm)`
+                : 'Selected Custom Generic HRV Size');
+        }
+    }
+
+    function countPlacedHrvUnits() {
+        let n = 0;
+        compiledPipes.forEach(p => {
+            (p.fittings || []).forEach(f => {
+                if (f.type === 'recup_unit') n += 1;
+            });
+        });
+        return n;
+    }
+
+    function swapAllPlacedHrvToModel(modelId) {
+        const devModel = PipeStore.getRecuperatorModel && PipeStore.getRecuperatorModel(modelId);
+        if (!devModel) return 0;
+        let updated = 0;
+        PipeStore.beginBatch();
+        try {
+            PipeStore.getAll().forEach(pipe => {
+                (pipe.fittings || []).forEach(fit => {
+                    if (fit.type === 'recup_unit') {
+                        PipeStore.updateFitting(pipe.id, fit.id, {
+                            deviceModelId: devModel.id,
+                            unitWidthMm: devModel.widthMm,
+                            unitDepthMm: devModel.depthMm,
+                            unitHeightMm: devModel.heightMm,
+                            diameterMm: devModel.primarySpigotDn,
+                            unitPortLayout: devModel.unitPortLayout || 'top',
+                            label: `${devModel.name} (${devModel.widthMm}×${devModel.depthMm}×${devModel.heightMm})`
+                        });
+                        updated += 1;
+                    }
+                });
+            });
+        } finally {
+            PipeStore.endBatch();
+        }
+        if (updated > 0) {
+            selectRecuperatorModel(devModel.id, { silent: true });
+            showToast(`Updated ${updated} placed recuperator unit(s) to ${devModel.name}!`);
+        }
+        return updated;
+    }
+
+    function renderRecuperatorsCatalogView() {
+        syncHrvModelSelectorUI();
+        const grid = document.getElementById('recup-devices-grid');
+        const cmpWrap = document.getElementById('recup-compare-container');
+        if (!grid || !cmpWrap) return;
+        grid.replaceChildren();
+        cmpWrap.replaceChildren();
+
+        const placedCount = countPlacedHrvUnits();
+
+        RECUPERATOR_MODELS.forEach(model => {
+            const isSel = (state.hrvDeviceModelId === model.id);
+            const card = createEl('article', 'recup-device-card' + (isSel ? ' selected' : ''));
+            card.setAttribute('data-recup-model-id', model.id);
+
+            // Top header row
+            const top = createEl('div', 'recup-card-top');
+            const titleCol = createEl('div');
+            const subTop = createEl('div', '', `${model.brand.toUpperCase()} • ${model.exchangerType}`);
+            subTop.style.cssText = `font-size: 11px; font-weight: 700; color: ${model.accentHex}; letter-spacing: 0.05em;`;
+            titleCol.appendChild(subTop);
+            titleCol.appendChild(createEl('div', 'recup-card-title', model.name));
+            titleCol.appendChild(createEl('div', 'meta-tag', model.subtitle));
+            top.appendChild(titleCol);
+
+            const badgeCol = createEl('div');
+            badgeCol.style.cssText = 'display: flex; flex-direction: column; align-items: flex-end; gap: 5px;';
+            if (isSel) {
+                badgeCol.appendChild(createEl('span', 'recup-badge active-pill', '✓ ACTIVE MODEL'));
+            } else {
+                badgeCol.appendChild(createEl('span', 'recup-badge', model.exchangerShort));
+            }
+            if (typeof model.url === 'string' && model.url.startsWith('https://')) {
+                const lnk = createEl('a', 'mini-btn', '🔗 Product Spec ↗');
+                lnk.href = model.url;
+                lnk.target = '_blank';
+                lnk.rel = 'noopener noreferrer';
+                lnk.style.textDecoration = 'none';
+                badgeCol.appendChild(lnk);
+            }
+            top.appendChild(badgeCol);
+            card.appendChild(top);
+
+            // True-to-scale Blueprint SVGs (Top View + Front Elevation)
+            const bpRow = createEl('div', 'recup-blueprints-row');
+            const topBox = createEl('div', 'recup-bp-box');
+            topBox.appendChild(createEl('span', 'meta-tag', `TOP VIEW (SPIGOTS • ${model.widthMm}×${model.depthMm} mm)`));
+            topBox.appendChild(buildRecuperatorTopBlueprintSvg(model));
+            bpRow.appendChild(topBox);
+
+            const frontBox = createEl('div', 'recup-bp-box');
+            frontBox.appendChild(createEl('span', 'meta-tag', `FRONT ELEVATION (H ${model.heightMm}/${model.totalHeightMm} mm)`));
+            frontBox.appendChild(buildRecuperatorFrontBlueprintSvg(model));
+            bpRow.appendChild(frontBox);
+            card.appendChild(bpRow);
+
+            // Key KPI chips
+            const kpis = createEl('div', 'recup-kpi-strip');
+            [
+                ['Max Airflow', `${model.specs.maxAirflowM3h} m³/h`],
+                ['W × D × H', `${model.widthMm}×${model.depthMm}×${model.heightMm}`],
+                ['Spigots', `${model.spigots.length}× (Ø${model.primarySpigotDn})`],
+                ['Weight', `${model.specs.weightKg} kg`]
+            ].forEach(([k, v]) => {
+                const cell = createEl('div', 'recup-kpi');
+                cell.appendChild(createEl('span', 'recup-kpi-lbl', k));
+                cell.appendChild(createEl('span', 'recup-kpi-val', v));
+                kpis.appendChild(cell);
+            });
+            card.appendChild(kpis);
+
+            // Detailed Technical Spec Table
+            const tbl = createEl('table', 'recup-spec-table');
+            const tb = document.createElement('tbody');
+            [
+                ['Dimensions (W×D×H)', `${model.widthMm} × ${model.depthMm} × ${model.heightMm} mm (total H: ${model.totalHeightMm} mm)`],
+                ['Airflow Capacity', model.specs.nominalAirflow],
+                ['Heat Exchanger', model.exchangerType],
+                ['Thermal Efficiency', model.specs.thermalEfficiency],
+                ['Moisture / Enthalpy', model.specs.moistureRecovery],
+                ['Duct Connections', model.specs.spigotSummary],
+                ['Sound Level', model.specs.soundDb],
+                ['Power Consumption', model.specs.powerW],
+                ['Filters', model.specs.filters],
+                ['Control & Energy', `${model.specs.control} • Class ${model.specs.energyClass}`],
+                ['Condensate Drain', model.specs.condensateDrain],
+                ['Mounting', model.specs.mounting]
+            ].forEach(([k, v]) => {
+                const tr = document.createElement('tr');
+                tr.appendChild(createEl('td', '', k));
+                tr.appendChild(createEl('td', '', v));
+                tb.appendChild(tr);
+            });
+            tbl.appendChild(tb);
+            card.appendChild(tbl);
+
+            // Action buttons
+            const acts = createEl('div', 'recup-card-actions');
+            const selBtn = createEl('button', 'ctrl-btn' + (isSel ? ' emerald active' : ' blue'), isSel ? '✓ Selected Active Model' : '✅ Select This Model');
+            selBtn.type = 'button';
+            selBtn.setAttribute('data-action', 'select-model');
+            selBtn.addEventListener('click', () => {
+                selectRecuperatorModel(model.id);
+            });
+            acts.appendChild(selBtn);
+
+            const placeBtn = createEl('button', 'ctrl-btn wall-riser-tool', '📍 Place on 2D Plan →');
+            placeBtn.type = 'button';
+            placeBtn.setAttribute('data-action', 'place-model');
+            placeBtn.addEventListener('click', () => {
+                selectRecuperatorModel(model.id, { silent: true });
+                closeRecuperatorsTab();
+                setActiveTrade('recuperation', true);
+                state.activeFittingType = 'recup_unit';
+                state.lastFittingByTrade.recuperation = 'recup_unit';
+                setToolMode('elbow');
+                renderElbowCatalogMenu();
+                showToast(`Ready to place ${model.name} (${model.widthMm}×${model.depthMm}×${model.heightMm} mm) — click any wall on 2D plan!`);
+            });
+            acts.appendChild(placeBtn);
+
+            if (placedCount > 0) {
+                const swapBtn = createEl('button', 'ctrl-btn', `🔄 Swap Placed Unit${placedCount > 1 ? 's' : ''} (${placedCount})`);
+                swapBtn.type = 'button';
+                swapBtn.setAttribute('data-action', 'swap-placed');
+                swapBtn.addEventListener('click', () => {
+                    swapAllPlacedHrvToModel(model.id);
+                });
+                acts.appendChild(swapBtn);
+            }
+            card.appendChild(acts);
+            grid.appendChild(card);
+        });
+
+        // Side-by-Side Technical Comparison Table
+        const cmpTbl = createEl('table', 'recup-compare-table');
+        const thead = document.createElement('thead');
+        const hRow = document.createElement('tr');
+        hRow.appendChild(createEl('th', '', 'Parameter'));
+        RECUPERATOR_MODELS.forEach(m => {
+            const th = createEl('th', m.id === state.hrvDeviceModelId ? 'col-active' : '', m.name + (m.id === state.hrvDeviceModelId ? ' ✓' : ''));
+            hRow.appendChild(th);
+        });
+        thead.appendChild(hRow);
+        cmpTbl.appendChild(thead);
+
+        const cBody = document.createElement('tbody');
+        const rows = [
+            ['Cabinet (W × D × H)', m => `${m.widthMm} × ${m.depthMm} × ${m.heightMm} mm (tot ${m.totalHeightMm})`],
+            ['Wall Footprint (W × D)', m => `${((m.widthMm * m.depthMm) / 1e6).toFixed(2)} m²`],
+            ['Max Airflow', m => `${m.specs.maxAirflowM3h} m³/h`],
+            ['Exchanger Type', m => m.exchangerType],
+            ['Thermal Efficiency', m => m.specs.thermalEfficiency],
+            ['Moisture Recovery', m => m.specs.moistureRecovery],
+            ['Duct Spigots', m => m.specs.spigotSummary],
+            ['Weight', m => `${m.specs.weightKg} kg`],
+            ['Sound Level', m => m.specs.soundDb],
+            ['Condensate Drain', m => m.specs.condensateDrain],
+            ['Energy Class', m => m.specs.energyClass]
+        ];
+        rows.forEach(([label, fn]) => {
+            const tr = document.createElement('tr');
+            const td0 = createEl('td', '', label);
+            td0.style.color = '#94a3b8';
+            td0.style.fontWeight = '600';
+            tr.appendChild(td0);
+            RECUPERATOR_MODELS.forEach(m => {
+                const td = createEl('td', m.id === state.hrvDeviceModelId ? 'col-active' : '', fn(m));
+                td.style.fontFamily = 'JetBrains Mono, monospace';
+                td.style.fontSize = '11.5px';
+                tr.appendChild(td);
+            });
+            cBody.appendChild(tr);
+        });
+        cmpTbl.appendChild(cBody);
+        cmpWrap.appendChild(cmpTbl);
+    }
+
+    function openRecuperatorsTab() {
+        if (state.heatPumpTabOpen) {
+            state.heatPumpTabOpen = false;
+            const hpViewEl = document.getElementById('heatpump-devices-view');
+            if (hpViewEl) hpViewEl.classList.add('trade-hidden');
+        }
+        state.recuperatorsTabOpen = true;
+        const viewEl = document.getElementById('recup-devices-view');
+        const wsEl = document.getElementById('mep-workspace');
+        if (viewEl) viewEl.classList.remove('trade-hidden');
+        if (wsEl) wsEl.classList.add('trade-hidden');
+        document.querySelectorAll('.trade-tab-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-trade') === 'recuperators');
+        });
+        renderRecuperatorsCatalogView();
+    }
+
+    function closeRecuperatorsTab() {
+        if (!state.recuperatorsTabOpen) return;
+        state.recuperatorsTabOpen = false;
+        const viewEl = document.getElementById('recup-devices-view');
+        const wsEl = document.getElementById('mep-workspace');
+        if (viewEl) viewEl.classList.add('trade-hidden');
+        if (wsEl && !state.heatPumpTabOpen) wsEl.classList.remove('trade-hidden');
+        syncTradeUI();
+        setTimeout(() => render3D(), 20);
+    }
+
+    function countPlacedHeatPumpEquipment() {
+        let hpCount = 0;
+        let tankCount = 0;
+        let bufferCount = 0;
+        compiledPipes.forEach(p => {
+            (p.fittings || []).forEach(f => {
+                if (f.type === 'hp_nibe_s1157') hpCount += 1;
+                else if (f.type === 'hp_tank_bast9030') tankCount += 1;
+                else if (f.type === 'hp_buffer_ukv100') bufferCount += 1;
+            });
+        });
+        return { hpCount, tankCount, bufferCount };
+    }
+
+    function startPlacingHeatPumpEquipment(model, focusBoilerRoom) {
+        if (!model) return;
+        closeHeatPumpTab();
+        if (focusBoilerRoom) {
+            const boilerScope = ROOM_SCOPES.find(r => r.id === '0.03_0.06') || ROOM_SCOPES.find(r => r.floor === 'ground');
+            if (boilerScope) {
+                state.roomScopeId = boilerScope.id;
+                const rSel = document.getElementById('room-scope-select');
+                if (rSel) rSel.value = boilerScope.id;
+                const belowTag = document.getElementById('room-below-tag');
+                if (belowTag) belowTag.textContent = boilerScope.belowRooms || '';
+                state.cutWallsLow = false;
+                const cutEl = document.getElementById('toggle-cut-walls');
+                if (cutEl) cutEl.checked = false;
+                syncWallRiserPresetsForFloor();
+                fit2DToScope();
+                fit3DToScope('iso');
+            }
+        }
+        setActiveTrade('water', true);
+        state.activeFittingType = model.fittingType;
+        state.lastFittingByTrade.water = model.fittingType;
+        state.fittingCategoryFilter = 'equipment';
+        state.customZOverride = false;
+        setToolMode('elbow');
+        syncDefaultRouteZForUnattached();
+        renderCatalogFilterBar();
+        renderElbowCatalogMenu();
+        render2DPlan();
+        render3D();
+        showToast(`Ready to place ${model.name} (${model.widthMm}×${model.depthMm}×${model.heightMm} mm) — click any wall/floor in 2D plan!`);
+    }
+
+    function renderHeatPumpCatalogView() {
+        const grid = document.getElementById('heatpump-devices-grid');
+        const pairWrap = document.getElementById('heatpump-pairing-container');
+        const pill = document.getElementById('heatpump-placed-pill');
+        if (!grid || !pairWrap) return;
+        grid.replaceChildren();
+        pairWrap.replaceChildren();
+
+        const counts = countPlacedHeatPumpEquipment();
+        if (pill) {
+            pill.textContent = `Placed: ${counts.hpCount} Heat Pump • ${counts.tankCount} DHW Tank • ${counts.bufferCount} Buffer`;
+        }
+
+        HEATPUMP_MODELS.forEach(model => {
+            const isTank = model.kind === 'storage_tank';
+            const isBuffer = model.kind === 'buffer_tank';
+            const placedN = isBuffer ? counts.bufferCount : (isTank ? counts.tankCount : counts.hpCount);
+            const accentClass = isBuffer ? 'hp-accent-emerald' : (isTank ? 'hp-accent-sky' : 'hp-accent-orange');
+            const card = createEl('article', 'recup-device-card ' + accentClass);
+            card.setAttribute('data-hp-model-id', model.id);
+
+            // Header
+            const top = createEl('div', 'recup-card-top');
+            const titleCol = createEl('div');
+            const kindLbl = isBuffer ? 'WALL-MOUNTED BUFFER TANK' : (isTank ? 'DHW STORAGE TANK' : 'GROUND-SOURCE HEAT PUMP');
+            const subTop = createEl('div', '', `${model.brand.toUpperCase()} • ${kindLbl}`);
+            subTop.style.cssText = `font-size: 11px; font-weight: 700; color: ${model.accentHex}; letter-spacing: 0.05em;`;
+            titleCol.appendChild(subTop);
+            titleCol.appendChild(createEl('div', 'recup-card-title', model.name));
+            titleCol.appendChild(createEl('div', 'meta-tag', model.subtitle));
+            top.appendChild(titleCol);
+
+            const badgeCol = createEl('div');
+            badgeCol.style.cssText = 'display: flex; flex-direction: column; align-items: flex-end; gap: 5px;';
+            badgeCol.appendChild(createEl('span', isBuffer ? 'recup-badge active-pill' : (isTank ? 'recup-badge' : 'recup-badge hp-pill'), model.badge || model.model));
+            if (placedN > 0) {
+                badgeCol.appendChild(createEl('span', 'recup-badge active-pill', `✓ ${placedN} Placed`));
+            }
+            if (typeof model.url === 'string' && model.url.startsWith('https://')) {
+                const lnk = createEl('a', 'mini-btn', '🔗 Official Docs ↗');
+                lnk.href = model.url;
+                lnk.target = '_blank';
+                lnk.rel = 'noopener noreferrer';
+                lnk.style.textDecoration = 'none';
+                badgeCol.appendChild(lnk);
+            }
+            top.appendChild(badgeCol);
+            card.appendChild(top);
+
+            // True-to-scale Blueprint SVGs (Top Footprint + Front/Side Elevation)
+            const bpRow = createEl('div', 'recup-blueprints-row');
+            const topBox = createEl('div', 'recup-bp-box');
+            topBox.appendChild(createEl('span', 'meta-tag', isBuffer
+                ? `TOP VIEW (Ø${model.diameterMm} + ${model.wallOffsetMm} mm WALL GAP)`
+                : (isTank
+                    ? `TOP VIEW (Ø${model.diameterMm} / INNER Ø${model.innerDiameterMm} mm)`
+                    : `TOP VIEW (5× Ø28 • XL1/XL6/XL9/XL7/XL2 • ${model.widthMm}×${model.depthMm} mm)`)));
+            topBox.appendChild(buildHeatPumpTopBlueprintSvg(model));
+            bpRow.appendChild(topBox);
+
+            const elevBox = createEl('div', 'recup-bp-box');
+            elevBox.appendChild(createEl('span', 'meta-tag', isBuffer
+                ? `FRONT ELEVATION (WALL-HUNG • E:${model.heightMm} / D:${model.bodyHeightMm} mm)`
+                : (isTank
+                    ? `SIDE ELEVATION (I/H/E/D/C + SENSORS G/F • H ${model.heightMm} mm)`
+                    : `FRONT ELEVATION (H ${model.heightMm} / CEIL ${model.minCeilingMm} mm)`)));
+            elevBox.appendChild(buildHeatPumpFrontBlueprintSvg(model));
+            bpRow.appendChild(elevBox);
+            card.appendChild(bpRow);
+
+            // Key KPI Chips
+            const kpis = createEl('div', 'recup-kpi-strip');
+            const kpiList = isBuffer
+                ? [
+                    ['Outer Ø × H', `Ø${model.diameterMm}×${model.heightMm}`],
+                    ['Net Volume', '98 L (100 L)'],
+                    ['Mounting', 'Wall-Hung'],
+                    ['Weight / Bar', '31 kg • 6 bar']
+                ]
+                : (isTank
+                    ? [
+                        ['Outer Ø × H', `Ø${model.diameterMm}×${model.heightMm}`],
+                        ['Net Storage', '265 L (300 L)'],
+                        ['HP Coil Area', '3.85 m² (1×)'],
+                        ['Weight', '165 kg']
+                    ]
+                    : [
+                        ['W × D × H', `${model.widthMm}×${model.depthMm}×${model.heightMm}`],
+                        ['Output / R290', '2–13 kW • 0.54 kg'],
+                        ['SCOP 35°/55°', '5.45 / 4.21 (A+++)'],
+                        ['Weight', '179 kg']
+                    ]);
+            kpiList.forEach(([k, v]) => {
+                const cell = createEl('div', 'recup-kpi');
+                cell.appendChild(createEl('span', 'recup-kpi-lbl', k));
+                cell.appendChild(createEl('span', 'recup-kpi-val', v));
+                kpis.appendChild(cell);
+            });
+            card.appendChild(kpis);
+
+            // Full Technical Spec Table
+            const tbl = createEl('table', 'recup-spec-table');
+            const tb = document.createElement('tbody');
+            const specRows = isBuffer
+                ? [
+                    ['Dimensions (A × E)', model.specs.dimensions],
+                    ['Mounting Type', model.specs.mounting],
+                    ['Volume / Code', model.specs.capacity],
+                    ['Vessel & Casing', model.specs.vesselType],
+                    ['Operating Limits', model.specs.workingLimits],
+                    ['Standing Loss / Class', model.specs.standingLoss],
+                    ['Weight (Empty / Full)', model.specs.weightKg],
+                    ['Sensor Pocket', model.specs.sensorPocket],
+                    ['4× G 1" Connections', model.specs.connections]
+                ]
+                : (isTank
+                    ? [
+                        ['Dimensions (Ø × H)', model.specs.dimensions],
+                        ['Storage Capacity', model.specs.capacity],
+                        ['Heat-Pump Coil', model.specs.coils],
+                        ['Operating Limits', model.specs.workingLimits],
+                        ['Corrosion Protection', model.specs.protection],
+                        ['Thermal Insulation', model.specs.insulation],
+                        ['Standing Loss / Class', model.specs.standingLoss],
+                        ['Net Empty Weight', model.specs.weightKg],
+                        ['Inspection / Heater', model.specs.manhole],
+                        ['Thermometer & Sensors', `${model.specs.thermometer} • ${model.specs.sensorPockets}`],
+                        ['Rear Hydraulic Ports (5×)', model.specs.connections]
+                    ]
+                    : [
+                        ['Dimensions (W × D × H)', model.specs.dimensions],
+                        ['Heat Pump Type', model.specs.type],
+                        ['Heating Output', model.specs.heatingOutput],
+                        ['Refrigerant', model.specs.refrigerant],
+                        ['Max Flow Temp', model.specs.maxFlowTemp],
+                        ['External DHW Tank', model.specs.dhwPairing],
+                        ['Seasonal SCOP', model.specs.scop],
+                        ['Energy Class', model.specs.energyClass],
+                        ['Sound Power (LWA)', model.specs.soundPower],
+                        ['Weight / Supply', `${model.specs.weightKg} • ${model.specs.powerSupply}`],
+                        ['Top Pipe Ports (5× Ø28)', model.specs.connections],
+                        ['Smart Control', model.specs.control]
+                    ]);
+            specRows.forEach(([k, v]) => {
+                const tr = document.createElement('tr');
+                tr.appendChild(createEl('td', '', k));
+                tr.appendChild(createEl('td', '', v));
+                tb.appendChild(tr);
+            });
+            tbl.appendChild(tb);
+            card.appendChild(tbl);
+
+            // Placement Action Buttons
+            const acts = createEl('div', 'recup-card-actions');
+            const placeBtn = createEl('button', 'ctrl-btn active', isBuffer ? `📍 Mount ${model.shortName} on Wall →` : `📍 Place ${model.shortName} on 2D Plan →`);
+            placeBtn.type = 'button';
+            placeBtn.setAttribute('data-action', 'place-hp-model');
+            placeBtn.addEventListener('click', () => startPlacingHeatPumpEquipment(model, false));
+            acts.appendChild(placeBtn);
+
+            const boilerBtn = createEl('button', 'ctrl-btn wall-riser-tool', isBuffer ? '🎯 Focus 0.03 Kotłownia & Wall-Mount →' : '🎯 Focus 0.03 Kotłownia & Place →');
+            boilerBtn.type = 'button';
+            boilerBtn.setAttribute('data-action', 'place-hp-kotlownia');
+            boilerBtn.addEventListener('click', () => startPlacingHeatPumpEquipment(model, true));
+            acts.appendChild(boilerBtn);
+
+            card.appendChild(acts);
+            grid.appendChild(card);
+        });
+
+        // Boiler Room Footprint & Hydraulic Pairing Summary Table
+        const pTbl = createEl('table', 'recup-compare-table');
+        const thead = document.createElement('thead');
+        const hRow = document.createElement('tr');
+        ['Parameter', 'NIBE S1157-13 (13 kW HP)', 'BA-ST 9030-1FEDC (300 L DHW)', 'NIBE UKV 100 (100 L Buffer)'].forEach(txt => {
+            hRow.appendChild(createEl('th', '', txt));
+        });
+        thead.appendChild(hRow);
+        pTbl.appendChild(thead);
+
+        const pBody = document.createElement('tbody');
+        [
+            ['Mounting & Footprint', 'Floor • 600 × 620 mm (0.37 m²)', 'Floor • Ø 673 mm / A: 780 mm (0.45 m²)', 'Wall-Mounted • Ø 450 × 475 mm (0 m² floor!)'],
+            ['Height & Elevation', '1,500 mm (min ceiling 1,670 mm)', '1,655 mm (1,634 + 21 mm feet)', '1,012 mm (default wall center Z = +1.75 m)'],
+            ['Snap-Connect Ports', '5× Ø28 top: XL1/XL2, XL9 (DHW), XL6/XL7', '5 rear ports I/H/E/D/C + 2 sensors G/F', '4× G 1": XL8/XL1 (Top) & XL9/XL2 (Bottom)'],
+            ['Kotłownia Piping Role', 'Primary brine/water heat generator', 'DHW storage: S1157 XL9 → Port D (1205)', 'Heating buffer: S1157 XL1 → XL8 • XL9 → XL2']
+        ].forEach(cols => {
+            const tr = document.createElement('tr');
+            cols.forEach((txt, idx) => {
+                const td = createEl('td', '', txt);
+                if (idx === 0) {
+                    td.style.color = '#94a3b8';
+                    td.style.fontWeight = '600';
+                } else {
+                    td.style.fontFamily = 'JetBrains Mono, monospace';
+                    td.style.fontSize = '11.5px';
+                }
+                tr.appendChild(td);
+            });
+            pBody.appendChild(tr);
+        });
+        pTbl.appendChild(pBody);
+        pairWrap.appendChild(pTbl);
+    }
+
+    function openHeatPumpTab() {
+        if (state.recuperatorsTabOpen) {
+            state.recuperatorsTabOpen = false;
+            const recViewEl = document.getElementById('recup-devices-view');
+            if (recViewEl) recViewEl.classList.add('trade-hidden');
+        }
+        state.heatPumpTabOpen = true;
+        const viewEl = document.getElementById('heatpump-devices-view');
+        const wsEl = document.getElementById('mep-workspace');
+        if (viewEl) viewEl.classList.remove('trade-hidden');
+        if (wsEl) wsEl.classList.add('trade-hidden');
+        document.querySelectorAll('.trade-tab-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-trade') === 'heatpump');
+        });
+        renderHeatPumpCatalogView();
+    }
+
+    function closeHeatPumpTab() {
+        if (!state.heatPumpTabOpen) return;
+        state.heatPumpTabOpen = false;
+        const viewEl = document.getElementById('heatpump-devices-view');
+        const wsEl = document.getElementById('mep-workspace');
+        if (viewEl) viewEl.classList.add('trade-hidden');
+        if (wsEl && !state.recuperatorsTabOpen) wsEl.classList.remove('trade-hidden');
+        syncTradeUI();
+        setTimeout(() => render3D(), 20);
+    }
+
+    function syncTradeUI() {
+        const tr = state.activeTrade;
+        document.querySelectorAll('.trade-tab-btn').forEach(btn => {
+            const dTr = btn.getAttribute('data-trade');
+            const isActive = state.recuperatorsTabOpen
+                ? (dTr === 'recuperators')
+                : (state.heatPumpTabOpen ? (dTr === 'heatpump') : (dTr === tr));
+            btn.classList.toggle('active', isActive);
+        });
+        const heading = document.getElementById('trade-panel-heading');
+        if (heading) {
+            heading.textContent = tr === 'recuperation'
+                ? '2. Recuperation (MVHR) Tools'
+                : (tr === 'water' ? '2. Domestic Water Tools' : '2. Sewage (PVC-U) Tools');
+        }
+        const catHeading = document.getElementById('catalog-section-heading');
+        if (catHeading) {
+            catHeading.textContent = tr === 'recuperation'
+                ? '3. HRV Unit, Manifolds & Duct Bends'
+                : '3. Hydraulic Elbows & Fittings';
+        }
+        const elbowBtn = document.getElementById('tool-elbow-btn');
+        if (elbowBtn) {
+            elbowBtn.textContent = tr === 'recuperation' ? '🌀 Equip/Fit' : '↪️ Elbows';
+        }
+
+        // Contextually show ONLY relevant trade controls!
+        const waterSys = document.getElementById('water-system-block');
+        const triBtn = document.getElementById('tool-triple-drop-btn');
+        const triBox = document.getElementById('triple-drop-config-box');
+        const recupSys = document.getElementById('recup-system-block');
+        const pipeDnBlock = document.getElementById('pipe-diameter-block');
+        const slopeField = document.getElementById('route-slope-field');
+        const slopeDirBlock = document.getElementById('slope-dir-block');
+        const jBtn = document.getElementById('z-preset-jastrych');
+
+        if (waterSys) waterSys.classList.toggle('trade-hidden', tr !== 'water');
+        if (triBtn) triBtn.classList.toggle('trade-hidden', tr !== 'water');
+        if (triBox) triBox.classList.toggle('trade-hidden', tr !== 'water');
+        if (recupSys) recupSys.classList.toggle('trade-hidden', tr !== 'recuperation');
+        if (pipeDnBlock) pipeDnBlock.classList.toggle('trade-hidden', tr === 'recuperation');
+        if (slopeField) slopeField.classList.toggle('trade-hidden', tr !== 'sewage');
+        if (slopeDirBlock) slopeDirBlock.classList.toggle('trade-hidden', tr !== 'sewage');
+        if (jBtn) jBtn.classList.toggle('trade-hidden', tr === 'recuperation');
+
+        if (tr === 'recuperation') {
+            renderDuctPresetButtons();
+        } else {
+            syncDiameterButtons();
+        }
+        renderCatalogFilterBar();
+        renderElbowCatalogMenu();
+        syncVisibilityPills();
+    }
+
+    function syncVisibilityPills() {
+        ['sewage', 'water', 'recuperation'].forEach(tr => {
+            const pill = document.getElementById(`vis-trade-${tr}`);
+            if (pill) {
+                const on = state.visibleTrades[tr] !== false;
+                pill.classList.toggle('on', on);
+                pill.style.opacity = on ? '1' : '0.45';
+            }
+        });
+        const gPill = document.getElementById('vis-ghost-inactive');
+        if (gPill) {
+            gPill.classList.toggle('ghost-on', !!state.ghostInactiveTrades);
+        }
+    }
+
+    function setActiveTrade(tradeId, silent) {
+        if (tradeId === 'recuperators') {
+            openRecuperatorsTab();
+            return;
+        }
+        if (tradeId === 'heatpump') {
+            openHeatPumpTab();
+            return;
+        }
+        if (!['sewage', 'water', 'recuperation'].includes(tradeId)) return;
+        closeRecuperatorsTab();
+        closeHeatPumpTab();
+        state.activeTrade = tradeId;
+        state.visibleTrades[tradeId] = true; // Auto-ensure active trade is visible
+        state.activeChain = null;
+        state.lastPlacedFitting = null;
+        if (tradeId !== 'water' && state.toolMode === 'triple_drop') {
+            state.toolMode = 'route';
+        }
+        const targetSys = state.lastSystemByTrade[tradeId]
+            || (tradeId === 'recuperation' ? 'recup_supply' : (tradeId === 'water' ? 'cold_water' : 'sewage'));
+        state.activeFittingType = state.lastFittingByTrade[tradeId]
+            || (tradeId === 'recuperation' ? 'recup_unit' : (tradeId === 'water' ? 'elbow_90' : 'elbow_88_floor'));
+        state.fittingCategoryFilter = 'all';
+        state.customZOverride = false;
+        setActiveSystem(targetSys);
+        syncTradeUI();
+        renderAll();
+        if (!silent) {
+            const names = { sewage: '🟠 Sewage (Kanalizacja)', water: '💧 Domestic Water (ZW/CWU)', recuperation: '🌀 Recuperation (MVHR Rekuperacja)' };
+            showToast(`Active Trade: ${names[tradeId]}`);
+        }
+    }
+
+    function setActiveSystem(sysId, preferredDn) {
+        const sp = PipeStore.getSystemSpec(sysId);
+        state.activeSystem = sp.id;
+        const tr = PipeStore.getTradeForSystem(sp.id);
+        state.lastSystemByTrade[tr] = sp.id;
+        const dns = sp.diameters || [50, 75, 110, 160];
+        state.activeDiameterMm = (preferredDn && dns.includes(preferredDn))
+            ? preferredDn
+            : (dns.includes(state.activeDiameterMm) ? state.activeDiameterMm : sp.defaultDiameterMm);
+        state.routeSlopePct = sp.defaultSlopePct;
+        const slopeEl = document.getElementById('route-slope-select');
+        if (slopeEl) slopeEl.value = String(state.routeSlopePct);
+
+        if (sp.isRecuperation) {
+            // Auto-enable thermal/acoustic insulation for outdoor ODA intake & EHA exhaust (installer can override anytime)
+            if (sp.id === 'recup_intake' || sp.id === 'recup_exhaust') {
+                state.activeInsulated = true;
+                state.activeDuctGroup = 'spiro';
+                state.activeProfile = 'round';
+                state.activeDuctType = 'spiro';
+                if (state.activeDiameterMm < 125) state.activeDiameterMm = 200;
+                state.activeDuctPresetId = `spiro_${state.activeDiameterMm}`;
+            } else if (state.activeProfile === 'round') {
+                state.activeDuctGroup = state.activeDiameterMm <= 90 ? 'peflex' : 'spiro';
+                state.activeDuctType = state.activeDuctGroup;
+                state.activeDuctPresetId = `${state.activeDuctGroup}_${state.activeDiameterMm}`;
+            }
+            const isoCb = document.getElementById('toggle-duct-insulated');
+            if (isoCb) isoCb.checked = !!state.activeInsulated;
+        }
+
+        const sysTag = document.getElementById('active-system-tag');
+        if (sysTag) sysTag.textContent = `${sp.icon} ${sp.code}`;
+
+        if (!state.activeChain && !state.customZOverride) {
+            syncDefaultRouteZForUnattached();
+        }
+
+        document.querySelectorAll('#water-system-btn-group .ctrl-btn, #recup-system-btn-group .ctrl-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-sys') === state.activeSystem);
+        });
+        state.fittingSecondaryDn = PipeStore.getDefaultSecondaryDn(state.activeDiameterMm, state.activeSystem, state.activeFittingType);
+        if (sp.isRecuperation) {
+            renderDuctPresetButtons();
+        } else {
+            syncDiameterButtons();
+        }
+        renderElbowCatalogMenu();
+        render2DPlan();
+    }
+
+    function setSlopeDirection(dir) {
+        state.routeSlopeDir = (dir === 'up') ? 'up' : 'down';
+        const dBtn = document.getElementById('slope-dir-down-btn');
+        const uBtn = document.getElementById('slope-dir-up-btn');
+        if (dBtn) dBtn.classList.toggle('active', state.routeSlopeDir === 'down');
+        if (uBtn) uBtn.classList.toggle('active', state.routeSlopeDir === 'up');
+        if (state.hoverWorld2D && state.toolMode === 'route') {
+            state.snappedPreview2D = computeSnappedTarget2D(state.hoverWorld2D[0], state.hoverWorld2D[1]);
+        }
+        render2DPlan();
+        if (state.activeChain) render3D();
+    }
+
+    function setGridSnapMm(mm) {
+        state.gridSnapMm = Math.max(1, Number(mm) || 1);
+        document.querySelectorAll('#grid-snap-group .grid-snap-btn').forEach(btn => {
+            btn.classList.toggle('active', Number(btn.getAttribute('data-grid')) === state.gridSnapMm);
+        });
+    }
+
+    function rotateActiveElbow(deltaDeg) {
+        state.fittingYawDeg = ((state.fittingYawDeg + deltaDeg) % 360 + 360) % 360;
+        syncElbowOrientationUI();
+        if (state.hoverWorld2D && state.toolMode === 'elbow') {
+            state.elbowPreview = computeElbowPreviewAt(state.hoverWorld2D[0], state.hoverWorld2D[1]);
+        }
+        render2DPlan();
+        render3D();
+    }
+
+    function flipActiveElbow() {
+        state.fittingFlip = !state.fittingFlip;
+        syncElbowOrientationUI();
+        if (state.hoverWorld2D && state.toolMode === 'elbow') {
+            state.elbowPreview = computeElbowPreviewAt(state.hoverWorld2D[0], state.hoverWorld2D[1]);
+        }
+        render2DPlan();
+        render3D();
+    }
+
+    function cycleElbowAttachPort() {
+        state.fittingAttachPortOffset = (state.fittingAttachPortOffset + 1) % 4;
+        if (state.hoverWorld2D && state.toolMode === 'elbow') {
+            state.elbowPreview = computeElbowPreviewAt(state.hoverWorld2D[0], state.hoverWorld2D[1]);
+            render2DPlan();
+            render3D();
+            if (state.elbowPreview && state.elbowPreview.attachedPortId) {
+                showToast(`Switched mating port to: ${state.elbowPreview.attachedPortId}`);
+                return;
+            }
+        }
+        showToast('Switched elbow attachment port (hover a pipe end or elbow port)');
+    }
+
+    function toggleTripleSlotAxis() {
+        state.tripleSlotAxis = (state.tripleSlotAxis === 'y') ? 'x' : 'y';
+        const btn = document.getElementById('btn-rotate-slot');
+        if (btn) btn.textContent = state.tripleSlotAxis === 'y' ? '↻ ↕ N–S (T)' : '↻ ↔ E–W (T)';
+        render2DPlan();
+    }
+
+    function syncWallRiserPresetsForFloor() {
+        const sc = getActiveScope();
+        const isGround = (sc && sc.floor === 'ground');
+        state.wallRiserZ1 = isGround ? 150 : 3200;
+        state.wallRiserZ2 = isGround ? 2820 : 6080;
+        const z1El = document.getElementById('wall-riser-z1');
+        const z2El = document.getElementById('wall-riser-z2');
+        if (z1El) z1El.value = String(state.wallRiserZ1);
+        if (z2El) z2El.value = String(state.wallRiserZ2);
+    }
+
+    function setToolMode(mode) {
+        state.toolMode = mode;
+        if (mode !== 'route') state.activeChain = null;
+        if (mode !== 'elbow') state.elbowPreview = null;
+        if (mode !== 'wall_riser') state.wallRiserPreview = null;
+        document.getElementById('tool-route-btn').classList.toggle('active', mode === 'route');
+        document.getElementById('tool-elbow-btn').classList.toggle('active', mode === 'elbow');
+        document.getElementById('tool-wall-riser-btn').classList.toggle('active', mode === 'wall_riser');
+        document.getElementById('tool-penetrate-btn').classList.toggle('active', mode === 'penetrate');
+        document.getElementById('tool-triple-drop-btn').classList.toggle('active', mode === 'triple_drop');
+        document.getElementById('tool-select-btn').classList.toggle('active', mode === 'select');
+        document.getElementById('tool-measure-btn').classList.toggle('active', mode === 'measure');
+        const wrBox = document.getElementById('wall-riser-config-box');
+        if (wrBox) wrBox.classList.toggle('trade-hidden', mode !== 'wall_riser');
+        const hint = document.getElementById('tool-hint-text');
+        if (mode === 'route') {
+            hint.textContent = 'Route on floor, walls, or ceiling! Click to chain runs (🧲 Walls hugs wall faces; hold Alt for free no-snap; V for Wall Riser; Esc for Select).';
+        } else if (mode === 'wall_riser') {
+            hint.textContent = 'Click along any wall (or pipe/manifold port) to run a vertical riser from Z1 → Z2! Works for Recuperation, Water, and Sewage.';
+        } else if (mode === 'elbow') {
+            hint.textContent = state.activeTrade === 'recuperation'
+                ? 'Pick HRV Wall Unit, 1→N Manifold, Silencer, Diffuser or Bend below & click 2D plan! Wall equipment auto-snaps flush to walls (T: rotate, F: flip L/R).'
+                : 'Pick any hydraulic elbow drawing below & click 2D plan to place. Hover pipe ends to auto-align; T rotates (+45°), Shift+T (+15°), F flips, Q switches port.';
+        } else if (mode === 'penetrate') {
+            hint.textContent = 'Click any spot on the First Floor 2D plan to punch a single vertical drop through the 20 cm concrete slab (live wall distances shown from center).';
+        } else if (mode === 'triple_drop') {
+            hint.textContent = 'Click on the First Floor 2D plan to place a 3-Pipe Water Drop (Cold Blue + Hot Red + Recirc Violet) inside one rectangular concrete slot. Press T to rotate 90°.';
+        } else if (mode === 'measure') {
+            hint.textContent = 'Click any two points on the 2D plan to measure distance. Hovering any pipe/duct snaps to exact center; walls snap perpendicularly (90°).';
+        } else {
+            hint.textContent = 'Click any pipe, duct, HRV unit, manifold or elbow to inspect/edit, or drag freely on the 2D plan.';
+        }
+        render2DPlan();
+        render3D();
+    }
+
+    function clearMeasurement() {
+        state.measure.pt1 = null;
+        state.measure.pt2 = null;
+        state.measure.hoverPt = null;
+        render2DPlan();
+    }
+
+    function setLayoutMode(mode) {
+        state.layoutMode = mode;
+        const stage = document.getElementById('center-stage');
+        stage.className = 'center-stage' + (mode === '2d' ? ' mode-2d' : (mode === '3d' ? ' mode-3d' : ''));
+        document.getElementById('mode-split-btn').classList.toggle('active', mode === 'split');
+        document.getElementById('mode-2d-btn').classList.toggle('active', mode === '2d');
+        document.getElementById('mode-3d-btn').classList.toggle('active', mode === '3d');
+        setTimeout(() => render3D(), 30);
+    }
+
+    // Layout buttons
+    document.getElementById('mode-split-btn').addEventListener('click', () => setLayoutMode('split'));
+    document.getElementById('mode-2d-btn').addEventListener('click', () => setLayoutMode('2d'));
+    document.getElementById('mode-3d-btn').addEventListener('click', () => setLayoutMode('3d'));
+
+    // Top Multi-Trade Switcher & Layer Visibility Controls
+    document.querySelectorAll('.trade-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const tr = btn.getAttribute('data-trade');
+            if (tr) setActiveTrade(tr);
+        });
+    });
+    document.querySelectorAll('[data-vis-trade]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const tr = btn.getAttribute('data-vis-trade');
+            if (!tr) return;
+            state.visibleTrades[tr] = (state.visibleTrades[tr] === false);
+            syncVisibilityPills();
+            render2DPlan();
+            render3D();
+        });
+    });
+    document.getElementById('vis-ghost-inactive').addEventListener('click', () => {
+        state.ghostInactiveTrades = !state.ghostInactiveTrades;
+        syncVisibilityPills();
+        render2DPlan();
+        render3D();
+        showToast(state.ghostInactiveTrades ? 'Inactive trades ghosted for clean focus & clash check' : 'All visible trades at full opacity');
+    });
+    document.getElementById('btn-list-filter-toggle').addEventListener('click', () => {
+        state.listOnlyActiveTrade = !state.listOnlyActiveTrade;
+        const btn = document.getElementById('btn-list-filter-toggle');
+        if (btn) btn.textContent = state.listOnlyActiveTrade ? `Only ${state.activeTrade}` : 'All Trades';
+        renderInspector();
+    });
+
+    // Room selector & toggles
+    document.getElementById('room-scope-select').addEventListener('change', e => {
+        const prevFloor = getActivePlanFloor();
+        state.roomScopeId = e.target.value;
+        const sc = getActiveScope();
+        document.getElementById('room-below-tag').textContent = sc.belowRooms || '';
+        const newFloor = getActivePlanFloor();
+        if (state.activeChain && state.activeChain.pt && !isPointZOnPlanFloor(state.activeChain.pt[2], newFloor)) {
+            state.activeChain = null;
+        }
+        state.snappedPreview2D = null;
+        state.elbowPreview = null;
+        state.wallRiserPreview = null;
+        if (prevFloor !== newFloor) {
+            state.customZOverride = false;
+            syncDefaultRouteZForUnattached();
+        }
+        syncWallRiserPresetsForFloor();
+        if (isElevationView()) {
+            const prefD = getPreferredDepthForScope(state.view2DMode);
+            if (state.view2DMode === 'front_xz') state.elevCutY = prefD;
+            else state.elevCutX = prefD;
+        }
+        fit2DToScope();
+        fit3DToScope('iso');
+        render2DPlan();
+    });
+
+    // 2D Multi-View Switcher (Plan X-Y | Front Elev W<->E x Z | Side Elev N<->S x Z) & Working Plane / Cut-Plane Controls
+    document.querySelectorAll('#view2d-tabs .view2d-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const v2d = btn.getAttribute('data-v2d') || 'plan';
+            set2DViewMode(v2d);
+        });
+    });
+    document.getElementById('btn-jump-vert-ceiling').addEventListener('click', () => {
+        const fl = getActivePlanFloor();
+        jumpVerticalToElevation(getCeilingPlaneZ(fl), 'Ceiling');
+    });
+    document.getElementById('btn-jump-vert-floor').addEventListener('click', () => {
+        const fl = getActivePlanFloor();
+        const zFlr = fl === 'ground' ? 150 : (fl === 'basement' ? -2320 : 3200);
+        jumpVerticalToElevation(zFlr, 'Floor');
+    });
+    document.getElementById('btn-jump-vert-other-floor').addEventListener('click', () => {
+        const fl = getActivePlanFloor();
+        const zOther = fl === 'ground' ? 3200 : getCeilingPlaneZ('ground');
+        jumpVerticalToElevation(zOther, fl === 'ground' ? '2nd Floor (+3.20m)' : '1st Floor Ceiling');
+    });
+    document.getElementById('elev-cut-slider').addEventListener('input', e => {
+        setElevDepthCoord(Number(e.target.value));
+    });
+    document.getElementById('btn-elev-wall-a').addEventListener('click', () => {
+        const sc = getActiveScope();
+        const isFront = (state.view2DMode === 'front_xz');
+        // Front: North Wall (yMin + 240mm); Side: West Wall (xMax - 240mm)
+        setElevDepthCoord(isFront ? (sc.yMin + 240) : (sc.xMax - 240));
+    });
+    document.getElementById('btn-elev-center').addEventListener('click', () => {
+        const sc = getActiveScope();
+        const isFront = (state.view2DMode === 'front_xz');
+        setElevDepthCoord(isFront ? 0.5 * (sc.yMin + sc.yMax) : 0.5 * (sc.xMin + sc.xMax));
+    });
+    document.getElementById('btn-elev-wall-b').addEventListener('click', () => {
+        const sc = getActiveScope();
+        const isFront = (state.view2DMode === 'front_xz');
+        // Front: South Wall (yMax - 240mm); Side: East Wall (xMin + 240mm)
+        setElevDepthCoord(isFront ? (sc.yMax - 240) : (sc.xMin + 240));
+    });
+    document.getElementById('btn-elev-selected').addEventListener('click', () => {
+        setElevDepthCoord(getPreferredDepthForScope(state.view2DMode));
+        showToast(`Cut plane jumped to ${state.view2DMode === 'front_xz' ? 'Y' : 'X'} = ${getElevDepthCoord()} mm`);
+    });
+    document.getElementById('btn-elev-all-depth').addEventListener('click', () => {
+        state.elevShowAllDepth = !state.elevShowAllDepth;
+        syncView2DSubbarUI();
+        render2DPlan();
+    });
+    document.getElementById('btn-elev-flip').addEventListener('click', () => {
+        state.elevFlip = !state.elevFlip;
+        fit2DToScope();
+        syncView2DSubbarUI();
+        render2DPlan();
+    });
+
+    document.getElementById('toggle-floor-below').addEventListener('change', e => {
+        state.showFloorBelow = e.target.checked;
+        render2DPlan();
+        render3D();
+    });
+    document.getElementById('toggle-cut-walls').addEventListener('change', e => {
+        state.cutWallsLow = e.target.checked;
+        render3D();
+    });
+    document.getElementById('toggle-ghost-walls').addEventListener('change', e => {
+        state.ghostWalls = e.target.checked;
+        render3D();
+    });
+    document.getElementById('toggle-ceiling-grid').addEventListener('change', e => {
+        state.showCeilingGrid = e.target.checked;
+        render3D();
+    });
+
+    function setShowDrawingLabels(enabled) {
+        state.showDrawingLabels = !!enabled;
+        const chk = document.getElementById('toggle-drawing-labels');
+        if (chk) chk.checked = state.showDrawingLabels;
+        const btn = document.getElementById('plan-labels-btn');
+        if (btn) btn.textContent = state.showDrawingLabels ? '🏷️ Labels: ON' : '🏷️ Labels: OFF';
+        render2DPlan();
+        render3D();
+    }
+    document.getElementById('toggle-drawing-labels').addEventListener('change', e => {
+        setShowDrawingLabels(e.target.checked);
+    });
+    document.getElementById('plan-labels-btn').addEventListener('click', () => {
+        setShowDrawingLabels(!state.showDrawingLabels);
+    });
+
+    // Floor layers checkboxes
+    document.getElementById('layer-concrete-solid').addEventListener('change', e => {
+        state.showConcreteSolid = e.target.checked;
+        render3D();
+    });
+    document.getElementById('layer-wall-guides').addEventListener('change', e => {
+        state.showWallLayerGuides = e.target.checked;
+        render3D();
+    });
+    document.getElementById('layer-insulation-solid').addEventListener('change', e => {
+        state.showInsulationSolid = e.target.checked;
+        render3D();
+    });
+    document.getElementById('layer-screed-solid').addEventListener('change', e => {
+        state.showScreedSolid = e.target.checked;
+        render3D();
+    });
+    document.getElementById('layer-flooring-solid').addEventListener('change', e => {
+        state.showFlooringSolid = e.target.checked;
+        render3D();
+    });
+
+    // System, Air Stream, Duct Profile, Wall Riser, 3-Pipe Drop & Measure controls
+    document.querySelectorAll('#water-system-btn-group .ctrl-btn, #recup-system-btn-group .ctrl-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const sysId = btn.getAttribute('data-sys') || 'sewage';
+            setActiveSystem(sysId);
+        });
+    });
+    document.querySelectorAll('#duct-group-tabs .filter-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.activeDuctGroup = btn.getAttribute('data-dgrp') || 'peflex';
+            const first = DUCT_PRESETS.find(p => p.group === state.activeDuctGroup);
+            if (first) {
+                state.activeDuctPresetId = first.id;
+                state.activeProfile = first.profile;
+                state.activeDiameterMm = first.diameterMm;
+                state.activeWidthMm = first.widthMm;
+                state.activeHeightMm = first.heightMm;
+                state.activeDuctType = first.ductType;
+                if (!state.customZOverride) syncDefaultRouteZForUnattached();
+            }
+            renderDuctPresetButtons();
+            render2DPlan();
+        });
+    });
+    document.getElementById('toggle-duct-insulated').addEventListener('change', e => {
+        state.activeInsulated = e.target.checked;
+        render2DPlan();
+    });
+
+    document.getElementById('tool-route-btn').addEventListener('click', () => setToolMode('route'));
+    document.getElementById('tool-elbow-btn').addEventListener('click', () => setToolMode('elbow'));
+    document.getElementById('tool-wall-riser-btn').addEventListener('click', () => setToolMode('wall_riser'));
+    document.getElementById('tool-penetrate-btn').addEventListener('click', () => setToolMode('penetrate'));
+    document.getElementById('tool-triple-drop-btn').addEventListener('click', () => setToolMode('triple_drop'));
+    document.getElementById('tool-select-btn').addEventListener('click', () => setToolMode('select'));
+    document.getElementById('tool-measure-btn').addEventListener('click', () => setToolMode('measure'));
+    document.getElementById('btn-clear-measure').addEventListener('click', clearMeasurement);
+    document.getElementById('btn-rotate-slot').addEventListener('click', toggleTripleSlotAxis);
+    document.getElementById('triple-cold-dn').addEventListener('change', e => { state.tripleColdDn = Number(e.target.value) || 20; render2DPlan(); });
+    document.getElementById('triple-hot-dn').addEventListener('change', e => { state.tripleHotDn = Number(e.target.value) || 20; render2DPlan(); });
+    document.getElementById('triple-recirc-dn').addEventListener('change', e => { state.tripleRecircDn = Number(e.target.value) || 16; render2DPlan(); });
+
+    // Wall Riser configuration listeners
+    document.getElementById('wall-riser-z1').addEventListener('change', e => { state.wallRiserZ1 = Math.round(Number(e.target.value) || 0); render2DPlan(); render3D(); });
+    document.getElementById('wall-riser-z2').addEventListener('change', e => { state.wallRiserZ2 = Math.round(Number(e.target.value) || 0); render2DPlan(); render3D(); });
+    document.getElementById('btn-wall-riser-flip').addEventListener('click', () => {
+        const tmp = state.wallRiserZ1; state.wallRiserZ1 = state.wallRiserZ2; state.wallRiserZ2 = tmp;
+        document.getElementById('wall-riser-z1').value = String(state.wallRiserZ1);
+        document.getElementById('wall-riser-z2').value = String(state.wallRiserZ2);
+        render2DPlan(); render3D();
+    });
+    document.getElementById('wr-preset-floor-ceil').addEventListener('click', () => {
+        syncWallRiserPresetsForFloor();
+        showToast(`Wall Riser: Floor (${state.wallRiserZ1}) → Ceiling (${state.wallRiserZ2})`);
+    });
+    document.getElementById('wr-preset-floor-mid').addEventListener('click', () => {
+        const isG = getActiveScope().floor === 'ground';
+        state.wallRiserZ1 = isG ? 150 : 3200;
+        state.wallRiserZ2 = isG ? 1550 : 4500;
+        document.getElementById('wall-riser-z1').value = String(state.wallRiserZ1);
+        document.getElementById('wall-riser-z2').value = String(state.wallRiserZ2);
+        showToast(`Wall Riser: Floor (${state.wallRiserZ1}) → Mid-Wall (${state.wallRiserZ2})`);
+    });
+    document.getElementById('wr-preset-slab').addEventListener('click', () => {
+        state.wallRiserZ1 = 2820;
+        state.wallRiserZ2 = 6080;
+        document.getElementById('wall-riser-z1').value = '2820';
+        document.getElementById('wall-riser-z2').value = '6080';
+        showToast('Wall Riser: Ground Ceiling (+2.82m) → First Ceiling (+6.08m) through slab');
+    });
+
+    // Recuperation Manifold, HRV Unit & Silencer Live Config listeners
+    function refreshEquipPreviewIfActive() {
+        if (state.hoverWorld2D && state.toolMode === 'elbow') {
+            state.elbowPreview = computeElbowPreviewAt(state.hoverWorld2D[0], state.hoverWorld2D[1]);
+            render2DPlan();
+            render3D();
+        }
+    }
+    document.getElementById('manifold-branches-select').addEventListener('change', e => {
+        state.manifoldBranchCount = Number(e.target.value) || 8;
+        refreshEquipPreviewIfActive();
+    });
+    document.getElementById('manifold-trunk-select').addEventListener('change', e => {
+        state.manifoldTrunkDn = Number(e.target.value) || 200;
+        refreshEquipPreviewIfActive();
+    });
+    document.getElementById('manifold-branch-dn-select').addEventListener('change', e => {
+        state.manifoldBranchDn = Number(e.target.value) || 75;
+        refreshEquipPreviewIfActive();
+    });
+    document.getElementById('manifold-inlet-select').addEventListener('change', e => {
+        state.manifoldInletStyle = e.target.value || 'end';
+        refreshEquipPreviewIfActive();
+    });
+    document.getElementById('manifold-rows-select').addEventListener('change', e => {
+        state.manifoldBoxRows = Number(e.target.value) || 1;
+        refreshEquipPreviewIfActive();
+    });
+    document.getElementById('hrv-model-select').addEventListener('change', e => {
+        selectRecuperatorModel(e.target.value);
+    });
+    document.getElementById('btn-open-recup-tab').addEventListener('click', () => {
+        openRecuperatorsTab();
+    });
+    document.getElementById('btn-recup-back-planner').addEventListener('click', () => {
+        closeRecuperatorsTab();
+        render2DPlan();
+        render3D();
+    });
+    document.getElementById('btn-hp-back-planner').addEventListener('click', () => {
+        closeHeatPumpTab();
+        render2DPlan();
+        render3D();
+    });
+    document.getElementById('hrv-size-preset').addEventListener('change', e => {
+        state.hrvDeviceModelId = 'custom';
+        const parts = String(e.target.value || '720x560x840').split('x').map(Number);
+        if (parts.length === 3 && parts.every(Number.isFinite)) {
+            state.hrvUnitWidthMm = parts[0];
+            state.hrvUnitDepthMm = parts[1];
+            state.hrvUnitHeightMm = parts[2];
+        }
+        syncHrvModelSelectorUI();
+        refreshEquipPreviewIfActive();
+    });
+    document.getElementById('hrv-spigot-dn').addEventListener('change', e => {
+        state.hrvDeviceModelId = 'custom';
+        state.hrvSpigotDn = Number(e.target.value) || 200;
+        syncHrvModelSelectorUI();
+        refreshEquipPreviewIfActive();
+    });
+    document.getElementById('hrv-port-layout').addEventListener('change', e => {
+        state.hrvDeviceModelId = 'custom';
+        state.hrvPortLayout = e.target.value === 'top_bottom' ? 'top_bottom' : 'top';
+        syncHrvModelSelectorUI();
+        refreshEquipPreviewIfActive();
+    });
+    document.getElementById('silencer-length-select').addEventListener('change', e => {
+        state.silencerLengthMm = Number(e.target.value) || 600;
+        refreshEquipPreviewIfActive();
+    });
+
+    // Slope direction & grid snap controls
+    document.getElementById('slope-dir-down-btn').addEventListener('click', () => {
+        setSlopeDirection('down');
+        showToast('Slope direction: ↘ 1st point higher → 2nd point lower');
+    });
+    document.getElementById('slope-dir-up-btn').addEventListener('click', () => {
+        setSlopeDirection('up');
+        showToast('Slope direction: ↗ 1st point lower → 2nd point higher');
+    });
+    document.querySelectorAll('#grid-snap-group .grid-snap-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const g = Number(btn.getAttribute('data-grid')) || 1;
+            setGridSnapMm(g);
+            showToast(g <= 1 ? 'Placement grid: Free (1 mm precision)' : `Placement grid: ${g} mm`);
+        });
+    });
+
+    // Elbow Catalog filters, orientation, and secondary diameter
+    document.querySelectorAll('#elbow-filter-bar .filter-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+            state.fittingCategoryFilter = btn.getAttribute('data-cat') || 'all';
+            document.querySelectorAll('#elbow-filter-bar .filter-pill').forEach(b => {
+                b.classList.toggle('active', b === btn);
+            });
+            renderElbowCatalogMenu();
+        });
+    });
+    document.getElementById('btn-elbow-rot45').addEventListener('click', () => rotateActiveElbow(45));
+    document.getElementById('btn-elbow-rot15').addEventListener('click', () => rotateActiveElbow(15));
+    document.getElementById('btn-elbow-flip').addEventListener('click', flipActiveElbow);
+    document.getElementById('btn-elbow-port').addEventListener('click', cycleElbowAttachPort);
+    document.getElementById('elbow-secondary-dn-select').addEventListener('change', e => {
+        state.fittingSecondaryDn = Number(e.target.value) || null;
+        if (state.hoverWorld2D && state.toolMode === 'elbow') {
+            state.elbowPreview = computeElbowPreviewAt(state.hoverWorld2D[0], state.hoverWorld2D[1]);
+        }
+        render2DPlan();
+    });
+
+    document.getElementById('route-z-input').addEventListener('change', e => {
+        state.routeZMm = Math.round(Number(e.target.value) || PipeStore.SCREED_Z_TOP);
+        state.customZOverride = true;
+        const jBtn = document.getElementById('z-preset-jastrych');
+        if (jBtn) jBtn.classList.toggle('active', state.routeZMm === PipeStore.SCREED_Z_TOP);
+        syncView2DSubbarUI();
+        if (state.hoverWorld2D && state.toolMode === 'elbow') {
+            state.elbowPreview = computeElbowPreviewAt(state.hoverWorld2D[0], state.hoverWorld2D[1]);
+            render2DPlan();
+        }
+    });
+    document.getElementById('route-slope-select').addEventListener('change', e => {
+        state.routeSlopePct = Number(e.target.value) || 0;
+        if (state.hoverWorld2D && state.toolMode === 'route') {
+            state.snappedPreview2D = computeSnappedTarget2D(state.hoverWorld2D[0], state.hoverWorld2D[1]);
+            render2DPlan();
+        }
+    });
+    document.getElementById('drop-target-z-select').addEventListener('change', e => {
+        state.dropTargetZMm = Number(e.target.value);
+    });
+
+    document.getElementById('z-preset-jastrych').addEventListener('click', () => {
+        setWorkingPlaneZ(PipeStore.SCREED_Z_TOP, 'Jastrych (+3.31 m)');
+    });
+    document.getElementById('z-preset-insulation').addEventListener('click', () => {
+        const halfH = (state.activeTrade === 'recuperation' && state.activeProfile !== 'round')
+            ? (state.activeHeightMm * 0.5)
+            : (state.activeDiameterMm * 0.5);
+        const zVal = Math.round(Math.min(3210, Math.max(3190, PipeStore.CONCRETE_Z_TOP + halfH + 6)));
+        setWorkingPlaneZ(zVal, 'Thermal Insulation (+3.16..+3.24 m)');
+    });
+    document.getElementById('z-preset-concrete').addEventListener('click', () => {
+        const halfH = (state.activeTrade === 'recuperation' && state.activeProfile !== 'round')
+            ? (state.activeHeightMm * 0.5)
+            : (state.activeDiameterMm * 0.5);
+        setWorkingPlaneZ(Math.round(PipeStore.CONCRETE_Z_TOP + halfH), 'On Concrete (+3.16 m)');
+    });
+    document.getElementById('z-preset-under-slab').addEventListener('click', () => {
+        const halfH = (state.activeTrade === 'recuperation' && state.activeProfile !== 'round')
+            ? (state.activeHeightMm * 0.5)
+            : (state.activeDiameterMm * 0.5);
+        setWorkingPlaneZ(Math.round(PipeStore.CONCRETE_Z_BOT - halfH - 20), 'Under Concrete Slab');
+    });
+    document.getElementById('z-preset-wall').addEventListener('click', () => {
+        const isG = getActiveScope().floor === 'ground';
+        setWorkingPlaneZ(isG ? 1550 : 4500, isG ? 'Ground Wall / HRV' : 'Upper Mid-Wall');
+    });
+    document.getElementById('z-preset-ceiling').addEventListener('click', () => {
+        const isG = getActiveScope().floor === 'ground';
+        const zVal = getCeilingPlaneZ(isG ? 'ground' : 'first');
+        state.showCeilingGrid = true;
+        const cg = document.getElementById('toggle-ceiling-grid');
+        if (cg) cg.checked = true;
+        setWorkingPlaneZ(zVal, `Under Ceiling (${isG ? '+2.96 m' : '+6.30 m'})`);
+    });
+    document.getElementById('z-preset-ground').addEventListener('click', () => {
+        setWorkingPlaneZ(150, 'Ground Floor (+0.15 m)');
+    });
+
+    document.getElementById('btn-drop-through-floor').addEventListener('click', handleDropActiveNodeThroughFloor);
+    document.getElementById('toggle-angle-snap').addEventListener('change', e => { state.angleSnap = e.target.checked; });
+    document.getElementById('toggle-pipe-snap').addEventListener('change', e => { state.pipeSnap = e.target.checked; });
+    document.getElementById('toggle-wall-snap').addEventListener('change', e => { state.wallSnap = e.target.checked; });
+
+    document.getElementById('plan-undo-btn').addEventListener('click', handleUndo);
+    document.getElementById('plan-redo-btn').addEventListener('click', handleRedo);
+    document.getElementById('plan-fit-btn').addEventListener('click', () => {
+        fit2DToScope();
+        render2DPlan();
+    });
+    document.getElementById('plan-finish-chain-btn').addEventListener('click', () => {
+        state.activeChain = null;
+        state.lastPlacedFitting = null;
+        syncDefaultRouteZForUnattached();
+        render2DPlan();
+        render3D();
+        showToast('Finished active chain');
+    });
+
+    document.getElementById('cam-iso-btn').addEventListener('click', () => fit3DToScope('iso'));
+    document.getElementById('cam-layers-btn').addEventListener('click', () => fit3DToScope('layers'));
+    document.getElementById('cam-ceiling-btn').addEventListener('click', () => fit3DToScope('ceiling'));
+    document.getElementById('cam-under-btn').addEventListener('click', () => fit3DToScope('under'));
+    document.getElementById('cam-top-btn').addEventListener('click', () => fit3DToScope('top'));
+
+    document.getElementById('btn-new-run').addEventListener('click', () => {
+        state.activeChain = null;
+        state.lastPlacedFitting = null;
+        state.selectedPipeId = null;
+        state.selectedSegId = null;
+        state.selectedFittingId = null;
+        syncDefaultRouteZForUnattached();
+        setToolMode('route');
+        showToast('Ready for new pipe run — unattached sewage starts at Jastrych (+3.31 m)');
+    });
+    document.getElementById('btn-reset-sample').addEventListener('click', () => {
+        state.activeChain = null;
+        PipeStore.resetDefaults();
+        showToast('Loaded starter 1.02 Łazienka sewage layout');
+    });
+    document.getElementById('btn-clear-all').addEventListener('click', () => {
+        state.activeChain = null;
+        PipeStore.clearAll();
+        showToast('Cleared all sewage pipes');
+    });
+
+    // 2D SVG Interactions (Pan, Zoom, Route, Drop Penetration, Drag Node)
+    const planSvg = document.getElementById('plan-svg');
+    planSvg.addEventListener('contextmenu', e => {
+        e.preventDefault();
+        if (state.activeChain) {
+            state.activeChain = null;
+            syncDefaultRouteZForUnattached();
+            render2DPlan();
+            render3D();
+            showToast('Finished active pipe chain');
+        }
+    });
+
+    planSvg.addEventListener('wheel', e => {
+        e.preventDefault();
+        const [sx, sy] = screenToSvg2D(e.clientX, e.clientY);
+        const factor = e.deltaY > 0 ? 1.14 : 0.87;
+        const newW = Math.max(800, Math.min(28000, state.vb.w * factor));
+        const newH = Math.max(800, Math.min(28000, state.vb.h * factor));
+        const rx = (sx - state.vb.x) / state.vb.w;
+        const ry = (sy - state.vb.y) / state.vb.h;
+        state.vb.x = sx - rx * newW;
+        state.vb.y = sy - ry * newH;
+        state.vb.w = newW;
+        state.vb.h = newH;
+        render2DPlan();
+    }, { passive: false });
+
+    function adoptSnapPipeSettings(snapped) {
+        if (!snapped) return;
+        const hitSys = snapped.system;
+        if (hitSys && hitSys !== state.activeSystem && PipeStore.getTradeForSystem(hitSys) === state.activeTrade) {
+            setActiveSystem(hitSys, snapped.diameterMm);
+        } else if (snapped.diameterMm) {
+            const sysSpec = PipeStore.getSystemSpec(state.activeSystem);
+            if ((sysSpec.diameters || []).includes(snapped.diameterMm)) {
+                state.activeDiameterMm = snapped.diameterMm;
+                if (state.activeTrade === 'recuperation') {
+                    if (snapped.profile && snapped.profile !== 'round') {
+                        state.activeProfile = snapped.profile;
+                        state.activeWidthMm = snapped.widthMm || 117;
+                        state.activeHeightMm = snapped.heightMm || 52;
+                        state.activeDuctGroup = snapped.profile;
+                    } else {
+                        state.activeProfile = 'round';
+                        state.activeDuctType = snapped.diameterMm <= 90 ? 'peflex' : 'spiro';
+                        state.activeDuctGroup = state.activeDuctType;
+                        state.activeDuctPresetId = `${state.activeDuctGroup}_${snapped.diameterMm}`;
+                    }
+                    renderDuctPresetButtons();
+                } else {
+                    syncDiameterButtons();
+                }
+            }
+        }
+    }
+
+    planSvg.addEventListener('mousedown', e => {
+        if (e.button === 1 || e.button === 2 || e.shiftKey) {
+            state.pan2D = { startX: e.clientX, startY: e.clientY, vbX: state.vb.x, vbY: state.vb.y };
+            return;
+        }
+        if (e.button !== 0) return;
+
+        state.altFreeKey = !!e.altKey;
+
+        // ---- ELEVATION VIEW (Front W<->E x Z & Side N<->S x Z) INTERACTIONS ----
+        if (isElevationView()) {
+            const [su, sv] = screenToSvg2D(e.clientX, e.clientY);
+            if (state.toolMode === 'measure') {
+                if (!state.measure.pt1 || state.measure.pt2) {
+                    state.measure.pt1 = resolveMeasureSnapElev2D(su, sv);
+                    state.measure.pt2 = null;
+                } else {
+                    state.measure.pt2 = resolveMeasureSnapElev2D(su, sv);
+                }
+                render2DPlan();
+                return;
+            }
+            if (state.toolMode === 'elbow') {
+                const ep = computeElbowPreviewElevAt(su, sv, e.altKey);
+                if (ep && ep.fitting) {
+                    const sc = getActiveScope();
+                    const targetPipeId = (ep.snappedToPipe && ep.snappedToPipe.pipeId)
+                        ? ep.snappedToPipe.pipeId
+                        : getOrCreateTargetPipeId();
+                    const spec = PipeStore.getFittingSpec(ep.fitting.type);
+                    const elevDevModel = ep.fitting.type === 'recup_unit' && ep.fitting.deviceModelId && PipeStore.getRecuperatorModel
+                        ? PipeStore.getRecuperatorModel(ep.fitting.deviceModelId)
+                        : null;
+                    const elevHpModel = (ep.fitting.type === 'hp_nibe_s1157' || ep.fitting.type === 'hp_tank_bast9030' || ep.fitting.type === 'hp_buffer_ukv100') && PipeStore.getHeatPumpModel
+                        ? PipeStore.getHeatPumpModel(ep.fitting.deviceModelId || (ep.fitting.type === 'hp_nibe_s1157' ? 'nibe_s1157_13' : (ep.fitting.type === 'hp_buffer_ukv100' ? 'nibe_ukv_100' : 'biawar_bast_9030_1fedc')))
+                        : null;
+                    const payload = Object.assign({}, ep.fitting, {
+                        id: nextUid('FIT'),
+                        label: ep.fitting.type === 'recup_manifold'
+                            ? `Manifold Ø${ep.fitting.diameterMm}→${ep.fitting.branchCount || 8}×Ø${ep.fitting.branchDn || 75}`
+                            : (ep.fitting.type === 'recup_unit'
+                                ? (elevDevModel
+                                    ? `${elevDevModel.name} (${elevDevModel.widthMm}×${elevDevModel.depthMm}×${elevDevModel.heightMm})`
+                                    : `HRV Unit (${ep.fitting.unitWidthMm || 720}×${ep.fitting.unitDepthMm || 560}, 4×Ø${ep.fitting.diameterMm})`)
+                                : (elevHpModel
+                                    ? ((elevHpModel.kind === 'storage_tank' || elevHpModel.kind === 'buffer_tank')
+                                        ? `${elevHpModel.name} (Ø${elevHpModel.diameterMm}×${elevHpModel.heightMm})`
+                                        : `${elevHpModel.name} (${elevHpModel.widthMm}×${elevHpModel.depthMm}×${elevHpModel.heightMm})`)
+                                    : `${spec.name} Ø${ep.fitting.diameterMm}`))
+                    });
+                    const res = PipeStore.addFitting(targetPipeId, payload, {
+                        roomId: sc.id,
+                        roomName: sc.code,
+                        floor: sc.floor === 'all' ? 'first' : sc.floor
+                    });
+                    if (res && res.fitting) {
+                        ensureWallsVisibleForZ(res.fitting.pos[2] + (elevHpModel ? (elevHpModel.wallMounted ? Math.round(elevHpModel.heightMm * 0.5 + 80) : elevHpModel.heightMm + 80) : 300));
+                        state.lastPlacedFitting = { pipeId: res.pipeId, fittingId: res.fitting.id };
+                        selectFitting(res.pipeId, res.fitting.id);
+                        showToast(`Placed ${payload.label} @ Z=${res.fitting.pos[2]} mm!`);
+                    }
+                }
+                return;
+            }
+            if (state.toolMode === 'route' || state.toolMode === 'wall_riser') {
+                const snap = computeSnappedTargetElev2D(su, sv, e.altKey);
+                if (!state.activeChain) {
+                    state.lastPlacedFitting = null;
+                    if (snap.snappedToPipe) {
+                        adoptSnapPipeSettings(snap.snappedToPipe);
+                        // Auto-lock cut plane to snapped port/endpoint depth for exact 3D alignment!
+                        setElevDepthCoord(worldToElevDepth(snap.x, snap.y), true);
+                    }
+                    const startPipeId = snap.snappedToPipe ? snap.snappedToPipe.pipeId : getOrCreateTargetPipeId();
+                    state.activeChain = { pipeId: startPipeId, pt: [snap.x, snap.y, snap.z] };
+                    state.routeZMm = snap.z;
+                    state.customZOverride = true;
+                    document.getElementById('route-z-input').value = String(snap.z);
+                    render2DPlan();
+                    render3D();
+                    return;
+                }
+                const a = state.activeChain.pt;
+                const segLen = Math.hypot(snap.x - a[0], snap.y - a[1], snap.z - a[2]);
+                if (segLen < 10) return;
+                const isVert = Math.hypot(snap.x - a[0], snap.y - a[1]) < 15 && Math.abs(snap.z - a[2]) >= 15;
+                const passesConcrete = isVert && Math.min(a[2], snap.z) < PipeStore.CONCRETE_Z_TOP && Math.max(a[2], snap.z) > PipeStore.CONCRETE_Z_BOT;
+                const segKind = isVert
+                    ? (passesConcrete ? 'floor_penetration' : 'wall_riser')
+                    : ((Math.min(a[2], snap.z) >= 5650 || (getActiveScope().floor === 'ground' && Math.min(a[2], snap.z) >= 2450)) ? 'ceiling_run' : 'branch');
+                const sp = PipeStore.getSystemSpec(state.activeSystem);
+                const ductProps = buildActiveDuctProps();
+                appendSegmentToPipe(state.activeChain.pipeId, Object.assign({
+                    id: nextUid('SEG'),
+                    system: state.activeSystem,
+                    p1: a.slice(),
+                    p2: [snap.x, snap.y, snap.z],
+                    diameterMm: state.activeDiameterMm,
+                    kind: segKind,
+                    label: `${sp.shortName} Ø${state.activeDiameterMm} (${Math.round(segLen / 10)} cm)`
+                }, ductProps));
+                ensureWallsVisibleForZ(Math.max(a[2], snap.z));
+                state.activeChain = { pipeId: state.activeChain.pipeId, pt: [snap.x, snap.y, snap.z] };
+                state.routeZMm = snap.z;
+                state.customZOverride = true;
+                document.getElementById('route-z-input').value = String(snap.z);
+                render2DPlan();
+                render3D();
+                return;
+            }
+            if (state.toolMode === 'select') {
+                state.pan2D = { startX: e.clientX, startY: e.clientY, vbX: state.vb.x, vbY: state.vb.y };
+            }
+            return;
+        }
+
+        // ---- TOP-DOWN PLAN VIEW (X-Y) INTERACTIONS ----
+        const [wx, wy] = screenToWorld2D(e.clientX, e.clientY);
+        if (state.toolMode === 'measure') {
+            const sc = getActiveScope();
+            const planFloor = sc.floor === 'ground' ? 'ground' : (sc.floor === 'basement' ? 'basement' : 'first');
+            const slice = getActivePlanSlice(planFloor);
+            if (!state.measure.pt1 || state.measure.pt2) {
+                state.measure.pt1 = resolveMeasureSnap2D(wx, wy, slice, null);
+                state.measure.pt2 = null;
+            } else {
+                state.measure.pt2 = resolveMeasureSnap2D(wx, wy, slice, state.measure.pt1);
+            }
+            render2DPlan();
+            return;
+        }
+
+        if (state.toolMode === 'wall_riser') {
+            placeWallRiserAt(wx, wy, e.altKey);
+            return;
+        }
+
+        if (state.toolMode === 'elbow') {
+            placeElbowAt(wx, wy, e.altKey);
+            return;
+        }
+
+        if (state.toolMode === 'triple_drop') {
+            const snap = computeSnappedTarget2D(wx, wy, e.altKey);
+            dropTripleWaterSlotAt(snap.x, snap.y);
+            return;
+        }
+
+        if (state.toolMode === 'penetrate') {
+            const snap = computeSnappedTarget2D(wx, wy, e.altKey);
+            const startZ = snap.snappedToPipe ? snap.z : state.routeZMm;
+            const pipeId = snap.snappedToPipe ? snap.snappedToPipe.pipeId : getOrCreateTargetPipeId();
+            dropVerticalThroughFloorAt(snap.x, snap.y, startZ, pipeId, state.activeSystem, state.activeDiameterMm);
+            return;
+        }
+
+        if (state.toolMode === 'route') {
+            const snap = computeSnappedTarget2D(wx, wy, e.altKey);
+            if (!state.activeChain) {
+                state.lastPlacedFitting = null;
+                if (snap.snappedToPipe) {
+                    adoptSnapPipeSettings(snap.snappedToPipe);
+                }
+                const startPipeId = snap.snappedToPipe ? snap.snappedToPipe.pipeId : getOrCreateTargetPipeId();
+                const startZ = snap.snappedToPipe ? snap.z : getUnattachedStartZMm();
+                state.activeChain = { pipeId: startPipeId, pt: [snap.x, snap.y, startZ] };
+                state.routeZMm = startZ;
+                document.getElementById('route-z-input').value = String(startZ);
+                render2DPlan();
+                render3D();
+                return;
+            }
+
+            const a = state.activeChain.pt;
+            const segLen = Math.hypot(snap.x - a[0], snap.y - a[1], snap.z - a[2]);
+            if (segLen < 10) return;
+
+            const endZ = snap.z;
+            const segId = nextUid('SEG');
+            const sp = PipeStore.getSystemSpec(state.activeSystem);
+            const ductProps = buildActiveDuctProps();
+            const segKind = (Math.min(a[2], endZ) >= 5650 || (getActiveScope().floor === 'ground' && Math.min(a[2], endZ) >= 2450))
+                ? 'ceiling_run'
+                : (snap.snappedToWall ? 'wall_run' : 'branch');
+            appendSegmentToPipe(state.activeChain.pipeId, Object.assign({
+                id: segId,
+                system: state.activeSystem,
+                p1: a.slice(),
+                p2: [snap.x, snap.y, endZ],
+                diameterMm: state.activeDiameterMm,
+                kind: segKind,
+                label: `${sp.shortName} ${ductProps.profile && ductProps.profile !== 'round' ? `${ductProps.heightMm}×${ductProps.widthMm}` : `Ø${state.activeDiameterMm}`} (${Math.round(segLen / 10)} cm)`
+            }, ductProps));
+            ensureWallsVisibleForZ(Math.max(a[2], endZ));
+            state.activeChain = { pipeId: state.activeChain.pipeId, pt: [snap.x, snap.y, endZ] };
+            state.routeZMm = endZ;
+            document.getElementById('route-z-input').value = String(endZ);
+        } else if (state.toolMode === 'select') {
+            // Pan on empty canvas drag in select mode
+            state.pan2D = { startX: e.clientX, startY: e.clientY, vbX: state.vb.x, vbY: state.vb.y };
+        }
+    });
+
+    window.addEventListener('mousemove', e => {
+        state.altFreeKey = !!e.altKey;
+        if (state.pan2D) {
+            const rect = planSvg.getBoundingClientRect();
+            const scale = Math.max(state.vb.w / rect.width, state.vb.h / rect.height);
+            state.vb.x = state.pan2D.vbX - (e.clientX - state.pan2D.startX) * scale;
+            state.vb.y = state.pan2D.vbY - (e.clientY - state.pan2D.startY) * scale;
+            render2DPlan();
+            return;
+        }
+
+        if (state.draggingFitting) {
+            const pipe = PipeStore.getById(state.draggingFitting.pipeId);
+            const fit = pipe && (pipe.fittings || []).find(f => f.id === state.draggingFitting.fittingId);
+            if (!fit) return;
+            if (state.draggingFitting.inElev && isElevationView()) {
+                const [su, sv] = screenToSvg2D(e.clientX, e.clientY);
+                const origDepth = worldToElevDepth(fit.pos[0], fit.pos[1]);
+                const w = elevUVToWorld(su + state.draggingFitting.offsetU, sv + state.draggingFitting.offsetV, origDepth);
+                const nx = e.altKey ? Math.round(w[0]) : snapCoordToGrid(w[0]);
+                const ny = e.altKey ? Math.round(w[1]) : snapCoordToGrid(w[1]);
+                const nz = e.altKey ? Math.round(w[2]) : snapCoordToGrid(w[2]);
+                if (fit.pos[0] !== nx || fit.pos[1] !== ny || fit.pos[2] !== nz) {
+                    PipeStore.updateFitting(pipe.id, fit.id, { pos: [nx, ny, nz] });
+                }
+                return;
+            }
+            const [wx, wy] = screenToWorld2D(e.clientX, e.clientY);
+            const rawX = wx + state.draggingFitting.offsetX;
+            const rawY = wy + state.draggingFitting.offsetY;
+            const nx = e.altKey ? Math.round(rawX) : snapCoordToGrid(rawX);
+            const ny = e.altKey ? Math.round(rawY) : snapCoordToGrid(rawY);
+            if (fit.pos[0] !== nx || fit.pos[1] !== ny) {
+                PipeStore.updateFitting(pipe.id, fit.id, { pos: [nx, ny, fit.pos[2]] });
+            }
+            return;
+        }
+
+        if (state.draggingNode) {
+            const pipe = PipeStore.getById(state.draggingNode.pipeId);
+            if (!pipe) return;
+            const o = state.draggingNode.origPt;
+            let nx = o[0], ny = o[1], nz = o[2];
+            if (state.draggingNode.inElev && isElevationView()) {
+                const [su, sv] = screenToSvg2D(e.clientX, e.clientY);
+                const origDepth = worldToElevDepth(o[0], o[1]);
+                const w = elevUVToWorld(su, sv, origDepth);
+                nx = e.altKey ? Math.round(w[0]) : snapCoordToGrid(w[0]);
+                ny = e.altKey ? Math.round(w[1]) : snapCoordToGrid(w[1]);
+                nz = e.altKey ? Math.round(w[2]) : snapCoordToGrid(w[2]);
+            } else {
+                const [wx, wy] = screenToWorld2D(e.clientX, e.clientY);
+                nx = e.altKey ? Math.round(wx) : snapCoordToGrid(wx);
+                ny = e.altKey ? Math.round(wy) : snapCoordToGrid(wy);
+            }
+            let changed = false;
+            const nextSegs = pipe.segments.map(s => {
+                const copy = { ...s, p1: s.p1.slice(), p2: s.p2.slice() };
+                if (Math.hypot(s.p1[0] - o[0], s.p1[1] - o[1], s.p1[2] - o[2]) < 5) {
+                    copy.p1[0] = nx; copy.p1[1] = ny; copy.p1[2] = nz; changed = true;
+                }
+                if (Math.hypot(s.p2[0] - o[0], s.p2[1] - o[1], s.p2[2] - o[2]) < 5) {
+                    copy.p2[0] = nx; copy.p2[1] = ny; copy.p2[2] = nz; changed = true;
+                }
+                return copy;
+            });
+            if (changed) {
+                state.draggingNode.origPt = [nx, ny, nz];
+                PipeStore.updatePipe(pipe.id, { segments: nextSegs });
+            }
+            return;
+        }
+
+        // Hover preview on 2D SVG
+        const rect = planSvg.getBoundingClientRect();
+        if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+            // ---- ELEVATION VIEW HOVER ----
+            if (isElevationView()) {
+                const [su, sv] = screenToSvg2D(e.clientX, e.clientY);
+                if (state.toolMode === 'measure') {
+                    state.measure.hoverPt = resolveMeasureSnapElev2D(su, sv);
+                    document.getElementById('plan-cursor-hud').textContent =
+                        `📏 ${state.measure.hoverPt.label} • X:${state.measure.hoverPt.x} Y:${state.measure.hoverPt.y} Z:${state.measure.hoverPt.z} mm`;
+                    render2DPlan();
+                    return;
+                }
+                if (state.toolMode === 'elbow') {
+                    state.elbowPreview = computeElbowPreviewElevAt(su, sv, e.altKey);
+                    const fp = state.elbowPreview.fitting.pos;
+                    let hudTxt = `↪️ ${state.elbowPreview.geom.spec.name} Ø${state.elbowPreview.fitting.diameterMm} • X:${fp[0]} Y:${fp[1]} Z:${fp[2]} mm`;
+                    if (state.elbowPreview.snappedToPipe) hudTxt += ' [SNAP PORT]';
+                    document.getElementById('plan-cursor-hud').textContent = hudTxt;
+                    render2DPlan();
+                    render3D();
+                    return;
+                }
+                state.snappedPreview2D = computeSnappedTargetElev2D(su, sv, e.altKey);
+                const pv = state.snappedPreview2D;
+                let hudTxt = `X: ${pv.x} mm | Y: ${pv.y} mm | Z: ${pv.z} mm`;
+                if (pv.snappedToPipe) {
+                    hudTxt += pv.snappedToPipe.kind === 'fitting_port' ? ` [SNAP ${pv.snappedToPipe.portId}]` : ' [SNAP PIPE]';
+                } else if (pv.datumLabel) {
+                    hudTxt += ` [${pv.datumLabel}]`;
+                }
+                document.getElementById('plan-cursor-hud').textContent = hudTxt;
+                if (state.toolMode === 'route' || state.toolMode === 'wall_riser') {
+                    render2DPlan();
+                    if (state.activeChain) render3D();
+                }
+                return;
+            }
+
+            // ---- TOP-DOWN PLAN VIEW HOVER ----
+            const [wx, wy] = screenToWorld2D(e.clientX, e.clientY);
+            state.hoverWorld2D = [wx, wy];
+            const sc = getActiveScope();
+            const planFloor = sc.floor === 'ground' ? 'ground' : (sc.floor === 'basement' ? 'basement' : 'first');
+            const slice = getActivePlanSlice(planFloor);
+
+            if (state.toolMode === 'measure') {
+                const ref1 = (state.measure.pt1 && !state.measure.pt2) ? state.measure.pt1 : null;
+                state.measure.hoverPt = resolveMeasureSnap2D(wx, wy, slice, ref1);
+                document.getElementById('plan-cursor-hud').textContent =
+                    `📏 ${state.measure.hoverPt.label} • X: ${state.measure.hoverPt.x} mm | Y: ${state.measure.hoverPt.y} mm`;
+                render2DPlan();
+                return;
+            }
+
+            if (state.toolMode === 'wall_riser') {
+                state.wallRiserPreview = computeWallRiserPreviewAt(wx, wy, e.altKey);
+                const wr = state.wallRiserPreview;
+                let hudTxt = `⬆️ Wall Riser X:${wr.x} Y:${wr.y} Z:${wr.z1}→${wr.z2} mm`;
+                if (wr.pipeHit) hudTxt += ' [SNAP PORT]';
+                else if (wr.wallHit) hudTxt += ` [WALL ${wr.wallHit.wallId}]`;
+                else if (e.altKey) hudTxt += ' [FREE ALT]';
+                document.getElementById('plan-cursor-hud').textContent = hudTxt;
+                render2DPlan();
+                render3D();
+                return;
+            }
+
+            if (state.toolMode === 'elbow') {
+                state.elbowPreview = computeElbowPreviewAt(wx, wy, e.altKey);
+                const fp = state.elbowPreview.fitting.pos;
+                let hudTxt = `↪️ ${state.elbowPreview.geom.spec.name} Ø${state.elbowPreview.fitting.diameterMm} • X:${fp[0]} Y:${fp[1]} Z:${fp[2]} • ${Math.round(state.elbowPreview.fitting.yawDeg)}°`;
+                if (state.elbowPreview.snappedToWall) hudTxt += ` [WALL ${state.elbowPreview.snappedToWall.wallId}]`;
+                else if (state.elbowPreview.snappedToPipe) hudTxt += ' [SNAP ALIGNED]';
+                else if (e.altKey) hudTxt += ' [FREE ALT]';
+                document.getElementById('plan-cursor-hud').textContent = hudTxt;
+                render2DPlan();
+                render3D();
+                return;
+            }
+
+            state.snappedPreview2D = computeSnappedTarget2D(wx, wy, e.altKey);
+            let hudTxt = `X: ${state.snappedPreview2D.x} mm | Y: ${state.snappedPreview2D.y} mm | Z: ${state.snappedPreview2D.z} mm`;
+            if (state.toolMode === 'penetrate' || state.toolMode === 'triple_drop') {
+                const wd = computeNearbyWallDistances(state.snappedPreview2D.x, state.snappedPreview2D.y, slice, 5500);
+                const parts = [];
+                if (wd.west) parts.push(`W:${formatCmMm(wd.west.dist)}`);
+                if (wd.east) parts.push(`E:${formatCmMm(wd.east.dist)}`);
+                if (wd.north) parts.push(`N:${formatCmMm(wd.north.dist)}`);
+                if (wd.south) parts.push(`S:${formatCmMm(wd.south.dist)}`);
+                if (parts.length > 0) hudTxt += ` | Center→Wall ${parts.join(' ')}`;
+            } else if (state.snappedPreview2D.snappedToPipe) {
+                const sp = state.snappedPreview2D.snappedToPipe;
+                hudTxt += sp.kind === 'fitting_port'
+                    ? ` [SNAP ${sp.portId}]`
+                    : (sp.vertEndTag ? ` [SNAP ${sp.vertEndTag} Z=${Math.round(sp.pt[2])}]` : ' [SNAP PIPE]');
+            } else if (state.snappedPreview2D.snappedToWall) {
+                hudTxt += ` [WALL ${state.snappedPreview2D.snappedToWall.wallId}]`;
+            } else if (e.altKey) {
+                hudTxt += ' [FREE ALT]';
+            }
+            document.getElementById('plan-cursor-hud').textContent = hudTxt;
+            if (state.toolMode === 'route' || state.toolMode === 'penetrate' || state.toolMode === 'triple_drop') {
+                render2DPlan();
+                if (state.activeChain) render3D();
+            }
+        }
+    });
+
+    window.addEventListener('mouseup', () => {
+        if (state.draggingNode || state.draggingFitting) {
+            PipeStore.endBatch();
+            syncUndoButtons();
+        }
+        state.pan2D = null;
+        state.draggingNode = null;
+        state.draggingFitting = null;
+    });
+
+    // 3D WebGL Orbit / Pan / Zoom
+    let glDrag = null;
+    glCanvas.addEventListener('contextmenu', e => e.preventDefault());
+    glCanvas.addEventListener('mousedown', e => {
+        glDrag = {
+            mode: (e.button === 2 || e.shiftKey) ? 'pan' : 'orbit',
+            x: e.clientX, y: e.clientY,
+            yaw: state.yaw, pitch: state.pitch,
+            tx: state.target.x, ty: state.target.y, tz: state.target.z
+        };
+    });
+    window.addEventListener('mousemove', e => {
+        if (!glDrag) return;
+        const dx = e.clientX - glDrag.x;
+        const dy = e.clientY - glDrag.y;
+        if (glDrag.mode === 'orbit') {
+            state.yaw = glDrag.yaw - dx * 0.007;
+            state.pitch = Math.max(-1.45, Math.min(1.48, glDrag.pitch + dy * 0.007));
+        } else {
+            const panScale = state.distance * 0.0014;
+            const rx = -Math.sin(state.yaw), ry = Math.cos(state.yaw);
+            state.target.x = glDrag.tx - dx * panScale * rx;
+            state.target.y = glDrag.ty - dx * panScale * ry;
+            state.target.z = glDrag.tz + dy * panScale;
+        }
+        render3D();
+    });
+    window.addEventListener('mouseup', () => { glDrag = null; });
+    glCanvas.addEventListener('wheel', e => {
+        e.preventDefault();
+        state.distance = Math.max(1.2, Math.min(34, state.distance * (e.deltaY > 0 ? 1.1 : 0.9)));
+        render3D();
+    }, { passive: false });
+
+    // Keyboard shortcuts (Delete/Backspace delete selected, Cmd/Ctrl+Z undo, Cmd+Shift+Z/Ctrl+Y redo, Esc, D, M, I, R, F)
+    window.addEventListener('keydown', e => {
+        const tgt = e.target;
+        const isEditable = !!(tgt && (
+            tgt.tagName === 'INPUT' ||
+            tgt.tagName === 'TEXTAREA' ||
+            tgt.tagName === 'SELECT' ||
+            tgt.isContentEditable
+        ));
+        const keyLow = (e.key || '').toLowerCase();
+
+        // Undo / Redo (Cmd+Z / Ctrl+Z, Cmd+Shift+Z / Ctrl+Y)
+        if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+            if (keyLow === 'z') {
+                if (isEditable) return;
+                e.preventDefault();
+                if (e.shiftKey) handleRedo();
+                else handleUndo();
+                return;
+            }
+            if (keyLow === 'y') {
+                if (isEditable) return;
+                e.preventDefault();
+                handleRedo();
+                return;
+            }
+            // Allow native browser shortcuts like Cmd+R, Cmd+F, Cmd+C, etc.
+            return;
+        }
+
+        if (e.key === 'Escape') {
+            if (isEditable && tgt && typeof tgt.blur === 'function') {
+                tgt.blur();
+            }
+            if (state.recuperatorsTabOpen) {
+                closeRecuperatorsTab();
+                render2DPlan();
+                render3D();
+                return;
+            }
+            if (state.heatPumpTabOpen) {
+                closeHeatPumpTab();
+                render2DPlan();
+                render3D();
+                return;
+            }
+            const hadChain = !!state.activeChain;
+            const hadMeasure = !!(state.measure.pt1 || state.measure.pt2 || state.toolMode === 'measure');
+            const hadLastFit = !!state.lastPlacedFitting;
+            const wasSelect = (state.toolMode === 'select');
+
+            if (hadChain) {
+                state.activeChain = null;
+                syncDefaultRouteZForUnattached();
+            }
+            if (hadLastFit) {
+                state.lastPlacedFitting = null;
+            }
+            if (hadMeasure) {
+                state.measure.pt1 = null;
+                state.measure.pt2 = null;
+                state.measure.hoverPt = null;
+            }
+            if (!wasSelect) {
+                setToolMode('select');
+                showToast('Mode: Select (Esc)');
+            } else if (hadChain || hadMeasure || hadLastFit) {
+                render2DPlan();
+                render3D();
+            }
+            return;
+        }
+
+        if (isEditable) return;
+
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+            if (handleDeleteSelected()) {
+                e.preventDefault();
+            }
+            return;
+        }
+
+        if (e.shiftKey && (e.code === 'Digit1' || e.key === '!')) {
+            e.preventDefault();
+            set2DViewMode('plan');
+            return;
+        }
+        if (e.shiftKey && (e.code === 'Digit2' || e.key === '@')) {
+            e.preventDefault();
+            set2DViewMode('front_xz');
+            return;
+        }
+        if (e.shiftKey && (e.code === 'Digit3' || e.key === '#')) {
+            e.preventDefault();
+            set2DViewMode('side_yz');
+            return;
+        }
+
+        if (keyLow === '1' && !e.shiftKey) {
+            setActiveTrade('sewage');
+        } else if (keyLow === '2' && !e.shiftKey) {
+            setActiveTrade('water');
+        } else if (keyLow === '3' && !e.shiftKey) {
+            setActiveTrade('recuperation');
+        } else if (keyLow === '4' && !e.shiftKey) {
+            openRecuperatorsTab();
+        } else if (keyLow === '5' && !e.shiftKey) {
+            openHeatPumpTab();
+        } else if (keyLow === 'v') {
+            setToolMode('wall_riser');
+            showToast('Mode: Vertical Wall Riser (V)');
+        } else if (keyLow === 'r') {
+            setToolMode('route');
+            showToast('Mode: Route (R)');
+        } else if (keyLow === 's') {
+            setToolMode('select');
+            showToast('Mode: Select (S)');
+        } else if (keyLow === 'd') {
+            handleDropActiveNodeThroughFloor();
+        } else if (keyLow === 'm') {
+            setToolMode('measure');
+        } else if (keyLow === 'q') {
+            if (state.toolMode === 'elbow') {
+                cycleElbowAttachPort();
+            }
+        } else if (keyLow === 'i') {
+            const nextDir = state.routeSlopeDir === 'down' ? 'up' : 'down';
+            setSlopeDirection(nextDir);
+            showToast(nextDir === 'up' ? 'Slope inverted: ↗ 1st Low → 2nd High' : 'Slope inverted: ↘ 1st High → 2nd Low');
+        } else if (keyLow === 't') {
+            if (state.toolMode === 'triple_drop') {
+                toggleTripleSlotAxis();
+            } else if (state.toolMode === 'elbow') {
+                rotateActiveElbow(e.shiftKey ? 15 : 45);
+            } else if (state.selectedPipeId && state.selectedFittingId) {
+                const pipe = PipeStore.getById(state.selectedPipeId);
+                const fit = pipe && (pipe.fittings || []).find(f => f.id === state.selectedFittingId);
+                if (fit) {
+                    PipeStore.updateFitting(pipe.id, fit.id, { yawDeg: (fit.yawDeg + (e.shiftKey ? 15 : 45)) % 360 });
+                }
+            } else {
+                toggleTripleSlotAxis();
+            }
+        } else if (keyLow === 'f') {
+            if (state.toolMode === 'elbow') {
+                flipActiveElbow();
+            } else if (state.selectedPipeId && state.selectedFittingId) {
+                const pipe = PipeStore.getById(state.selectedPipeId);
+                const fit = pipe && (pipe.fittings || []).find(f => f.id === state.selectedFittingId);
+                if (fit) {
+                    PipeStore.updateFitting(pipe.id, fit.id, { flip: !fit.flip });
+                }
+            }
+        }
+    });
+
+    window.addEventListener('resize', () => {
+        render3D();
+    });
+
+    // Initialize
+    populateRoomDropdown();
+    syncHrvModelSelectorUI();
+    syncWallRiserPresetsForFloor();
+    syncTradeUI();
+    initWebGL();
+    fit2DToScope();
+    fit3DToScope('iso');
+    PipeStore.subscribe(() => {
+        refreshPipesFromStore();
+        if (state.recuperatorsTabOpen) renderRecuperatorsCatalogView();
+        if (state.heatPumpTabOpen) renderHeatPumpCatalogView();
+    });
+    refreshPipesFromStore();
+})();

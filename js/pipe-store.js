@@ -25,11 +25,48 @@
     const ENTITY_TYPE = 'pipes';
     const ALLOWED_SEWAGE_DIAMETERS = [50, 75, 110, 160];
     const ALLOWED_WATER_DIAMETERS = [16, 20, 25, 32];
-    const ALLOWED_DIAMETERS = [16, 20, 25, 32, 50, 75, 110, 160];
-    const ALLOWED_SEGMENT_SYSTEMS = ['sewage', 'cold_water', 'hot_water', 'recirculation'];
-    const ALLOWED_PIPE_SYSTEMS = ['sewage', 'cold_water', 'hot_water', 'recirculation', 'water_bundle'];
-    const ALLOWED_KINDS = ['branch', 'riser', 'floor_penetration', 'collector'];
+    const ALLOWED_RECUP_DIAMETERS = [75, 90, 100, 125, 160, 200, 250];
+    const ALLOWED_DIAMETERS = [16, 20, 25, 32, 50, 75, 90, 100, 110, 125, 160, 200, 250];
+    const ALLOWED_SEGMENT_SYSTEMS = [
+        'sewage',
+        'cold_water', 'hot_water', 'recirculation',
+        'recup_supply', 'recup_extract', 'recup_intake', 'recup_exhaust'
+    ];
+    const ALLOWED_PIPE_SYSTEMS = [
+        'sewage',
+        'cold_water', 'hot_water', 'recirculation', 'water_bundle',
+        'recup_supply', 'recup_extract', 'recup_intake', 'recup_exhaust', 'recuperation'
+    ];
+    const ALLOWED_KINDS = ['branch', 'riser', 'wall_riser', 'wall_run', 'ceiling_run', 'floor_penetration', 'collector'];
+    const ALLOWED_PROFILES = ['round', 'oval', 'rect'];
+    const ALLOWED_DUCT_TYPES = ['peflex', 'spiro', 'oval', 'rect', 'flex_iso'];
     const ALLOWED_FLOORS = ['basement', 'ground', 'first', 'all'];
+    const UPPER_CEILING_Z = 6300;
+
+    const FALLBACK_FITTINGS_CATALOG = [
+        { id: 'elbow_88_floor', name: '88° Floor ↓→↘', shortName: '88° Floor', category: 'vertical', angleDeg: 88, isVertical: true, hasSecondaryDn: false, description: 'Vertical from floor (jastrych) bending 88° into 2% decline' },
+        { id: 'elbow_88_drop', name: '88° Drop ↘→↓', shortName: '88° ↓', category: 'vertical', angleDeg: 88, isVertical: true, hasSecondaryDn: false, description: 'Incoming 2% decline bending 88° vertical down' },
+        { id: 'elbow_90_down', name: '90° Down ↓', shortName: '90° ↓', category: 'vertical', angleDeg: 90, isVertical: true, hasSecondaryDn: false, description: 'Horizontal-to-vertical 90° down' },
+        { id: 'elbow_90_up', name: '90° Up ↑', shortName: '90° ↑', category: 'vertical', angleDeg: 90, isVertical: true, hasSecondaryDn: false, description: 'Horizontal-to-vertical 90° up' },
+        { id: 'elbow_45_down', name: '45° Down ↓', shortName: '45° ↓', category: 'vertical', angleDeg: 45, isVertical: true, hasSecondaryDn: false, description: '45° vertical drop elbow' },
+        { id: 'elbow_45_up', name: '45° Up ↑', shortName: '45° ↑', category: 'vertical', angleDeg: 45, isVertical: true, hasSecondaryDn: false, description: '45° vertical rise elbow' },
+        { id: 'elbow_15', name: '15° Elbow', shortName: '15°', category: 'horizontal', angleDeg: 15, isVertical: false, hasSecondaryDn: false, description: 'Gentle 15° horizontal bend' },
+        { id: 'elbow_30', name: '30° Elbow', shortName: '30°', category: 'horizontal', angleDeg: 30, isVertical: false, hasSecondaryDn: false, description: '30° horizontal bend' },
+        { id: 'elbow_45', name: '45° Elbow', shortName: '45°', category: 'horizontal', angleDeg: 45, isVertical: false, hasSecondaryDn: false, description: 'Standard 45° elbow' },
+        { id: 'elbow_67', name: '67.5° Elbow', shortName: '67.5°', category: 'horizontal', angleDeg: 67.5, isVertical: false, hasSecondaryDn: false, description: '67.5° sanitary bend' },
+        { id: 'elbow_88_horiz', name: '88° Elbow', shortName: '88°', category: 'horizontal', angleDeg: 88, isVertical: false, hasSecondaryDn: false, description: '87.5° / 88° sanitary horizontal elbow' },
+        { id: 'elbow_90', name: '90° Elbow', shortName: '90°', category: 'horizontal', angleDeg: 90, isVertical: false, hasSecondaryDn: false, description: '90° tight horizontal elbow' },
+        { id: 'sweep_90', name: '90° Sweep', shortName: '90° Sweep', category: 'horizontal', angleDeg: 90, isVertical: false, hasSecondaryDn: false, description: 'Long-radius 90° hydraulic sweep' },
+        { id: 'offset_2x45', name: '2×45° S-Offset', shortName: '2×45°', category: 'horizontal', angleDeg: 45, isVertical: false, hasSecondaryDn: false, description: 'Double 45° parallel S-offset' },
+        { id: 'u_bend_180', name: '180° U-Bend', shortName: '180° U', category: 'horizontal', angleDeg: 180, isVertical: false, hasSecondaryDn: false, description: '180° U-return bend' },
+        { id: 'wye_45', name: '45° Wye (Y)', shortName: '45° Wye', category: 'branch', angleDeg: 45, isVertical: false, hasSecondaryDn: true, description: '45° lateral Y-branch' },
+        { id: 'tee_90', name: '90° Tee', shortName: '90° Tee', category: 'branch', angleDeg: 90, isVertical: false, hasSecondaryDn: true, description: '90° perpendicular tee' },
+        { id: 'cross_45', name: 'Double 45° Y', shortName: '2×45° Y', category: 'branch', angleDeg: 45, isVertical: false, hasSecondaryDn: true, description: 'Symmetrical double 45° Y-cross' },
+        { id: 'cross_90', name: '90° Cross', shortName: '90° Cross', category: 'branch', angleDeg: 90, isVertical: false, hasSecondaryDn: true, description: '4-way 90° cross fitting' },
+        { id: 'p_trap', name: 'P-Trap Siphon', shortName: 'P-Trap', category: 'special', angleDeg: 180, isVertical: true, hasSecondaryDn: false, description: 'U-trap + 90° outlet siphon' },
+        { id: 'cleanout', name: 'Cleanout Tee', shortName: 'Cleanout', category: 'special', angleDeg: 45, isVertical: false, hasSecondaryDn: false, description: 'Inspection access tee with cap' },
+        { id: 'reducer', name: 'Reducer', shortName: 'Reducer', category: 'special', angleDeg: 0, isVertical: false, hasSecondaryDn: true, description: 'Eccentric diameter reducer' }
+    ];
 
     // Canonical FLOOR_UPPER 12-vertex footprint (matches data/walls.js)
     const UPPER_SLAB_FOOTPRINT = [
@@ -55,30 +92,62 @@
 
     const FALLBACK_SYSTEMS = {
         sewage: {
-            id: 'sewage', name: 'Sewage (PVC-U / KG Orange)', shortName: 'Sewage (PVC-U)', code: 'KAN', icon: '🟠', isWater: false,
+            id: 'sewage', trade: 'sewage', name: 'Sewage (PVC-U / KG Orange)', shortName: 'Sewage (PVC-U)', code: 'KAN', icon: '🟠', isWater: false, isRecuperation: false,
             materialId: 'pvc_u_kg_orange', colorHex: '#ea580c', colorRgb: [0.92, 0.35, 0.05], highlightHex: '#fed7aa', borderHex: '#7c2d12',
             socketColorHex: '#c2410c', socketColorRgb: [0.78, 0.27, 0.04], gasketColorHex: '#1e293b', gasketColorRgb: [0.12, 0.16, 0.22],
             sleeveColorHex: '#e11d48', sleeveColorRgb: [0.88, 0.15, 0.28], diameters: ALLOWED_SEWAGE_DIAMETERS, defaultDiameterMm: 110, defaultSlopePct: 2
         },
         cold_water: {
-            id: 'cold_water', name: 'Cold Water (ZW — PEX/PP-R Blue)', shortName: 'Cold Water', code: 'ZW', icon: '🔵', isWater: true,
+            id: 'cold_water', trade: 'water', name: 'Cold Water (ZW — PEX/PP-R Blue)', shortName: 'Cold Water', code: 'ZW', icon: '🔵', isWater: true, isRecuperation: false,
             materialId: 'pex_ppr_cold_blue', colorHex: '#2563eb', colorRgb: [0.15, 0.44, 0.95], highlightHex: '#bfdbfe', borderHex: '#1e3a8a',
             socketColorHex: '#1d4ed8', socketColorRgb: [0.11, 0.32, 0.84], gasketColorHex: '#cbd5e1', gasketColorRgb: [0.76, 0.80, 0.86],
             sleeveColorHex: '#0284c7', sleeveColorRgb: [0.06, 0.56, 0.86], diameters: ALLOWED_WATER_DIAMETERS, defaultDiameterMm: 20, defaultSlopePct: 0
         },
         hot_water: {
-            id: 'hot_water', name: 'Hot Water (CWU — PEX/PP-R Red)', shortName: 'Hot Water', code: 'CWU', icon: '🔴', isWater: true,
+            id: 'hot_water', trade: 'water', name: 'Hot Water (CWU — PEX/PP-R Red)', shortName: 'Hot Water', code: 'CWU', icon: '🔴', isWater: true, isRecuperation: false,
             materialId: 'pex_ppr_hot_red', colorHex: '#dc2626', colorRgb: [0.89, 0.17, 0.19], highlightHex: '#fecaca', borderHex: '#7f1d1d',
             socketColorHex: '#b91c1c', socketColorRgb: [0.73, 0.11, 0.13], gasketColorHex: '#cbd5e1', gasketColorRgb: [0.76, 0.80, 0.86],
             sleeveColorHex: '#e11d48', sleeveColorRgb: [0.88, 0.15, 0.28], diameters: ALLOWED_WATER_DIAMETERS, defaultDiameterMm: 20, defaultSlopePct: 0
         },
         recirculation: {
-            id: 'recirculation', name: 'Recirculation / Warm Return (CWU-C Violet)', shortName: 'Recirculation', code: 'CYRK', icon: '🟣', isWater: true,
+            id: 'recirculation', trade: 'water', name: 'Recirculation / Warm Return (CWU-C Violet)', shortName: 'Recirculation', code: 'CYRK', icon: '🟣', isWater: true, isRecuperation: false,
             materialId: 'pex_ppr_recirc_violet', colorHex: '#9333ea', colorRgb: [0.60, 0.23, 0.94], highlightHex: '#e9d5ff', borderHex: '#4c1d95',
             socketColorHex: '#7e22ce', socketColorRgb: [0.49, 0.14, 0.82], gasketColorHex: '#cbd5e1', gasketColorRgb: [0.76, 0.80, 0.86],
             sleeveColorHex: '#a855f7', sleeveColorRgb: [0.66, 0.33, 0.96], diameters: ALLOWED_WATER_DIAMETERS, defaultDiameterMm: 16, defaultSlopePct: 0
+        },
+        recup_supply: {
+            id: 'recup_supply', trade: 'recuperation', name: 'Supply Air (Nawiew — SUP Cyan)', shortName: 'Supply (SUP)', code: 'SUP', icon: '🩵', isWater: false, isRecuperation: true,
+            materialId: 'hvac_duct_supply', colorHex: '#06b6d4', colorRgb: [0.06, 0.72, 0.85], highlightHex: '#a5f3fc', borderHex: '#155e75',
+            socketColorHex: '#0891b2', socketColorRgb: [0.08, 0.56, 0.70], gasketColorHex: '#94a3b8', gasketColorRgb: [0.62, 0.67, 0.74],
+            sleeveColorHex: '#06b6d4', sleeveColorRgb: [0.06, 0.72, 0.85], diameters: ALLOWED_RECUP_DIAMETERS, defaultDiameterMm: 75, defaultSlopePct: 0
+        },
+        recup_extract: {
+            id: 'recup_extract', trade: 'recuperation', name: 'Extract Air (Wywiew — ETA Gold)', shortName: 'Extract (ETA)', code: 'ETA', icon: '🟡', isWater: false, isRecuperation: true,
+            materialId: 'hvac_duct_extract', colorHex: '#eab308', colorRgb: [0.92, 0.72, 0.08], highlightHex: '#fef08a', borderHex: '#854d0e',
+            socketColorHex: '#ca8a04', socketColorRgb: [0.78, 0.56, 0.06], gasketColorHex: '#94a3b8', gasketColorRgb: [0.62, 0.67, 0.74],
+            sleeveColorHex: '#eab308', sleeveColorRgb: [0.92, 0.72, 0.08], diameters: ALLOWED_RECUP_DIAMETERS, defaultDiameterMm: 75, defaultSlopePct: 0
+        },
+        recup_intake: {
+            id: 'recup_intake', trade: 'recuperation', name: 'Outdoor Fresh Intake (Czerpnia — ODA Emerald)', shortName: 'Intake (ODA)', code: 'ODA', icon: '🟢', isWater: false, isRecuperation: true,
+            materialId: 'hvac_duct_intake', colorHex: '#10b981', colorRgb: [0.08, 0.73, 0.51], highlightHex: '#a7f3d0', borderHex: '#065f46',
+            socketColorHex: '#059669', socketColorRgb: [0.05, 0.58, 0.40], gasketColorHex: '#cbd5e1', gasketColorRgb: [0.74, 0.78, 0.84],
+            sleeveColorHex: '#10b981', sleeveColorRgb: [0.08, 0.73, 0.51], diameters: [125, 160, 200, 250], defaultDiameterMm: 200, defaultSlopePct: 0
+        },
+        recup_exhaust: {
+            id: 'recup_exhaust', trade: 'recuperation', name: 'Exhaust Air (Wyrzut — EHA Bronze)', shortName: 'Exhaust (EHA)', code: 'EHA', icon: '🟤', isWater: false, isRecuperation: true,
+            materialId: 'hvac_duct_exhaust', colorHex: '#b45309', colorRgb: [0.72, 0.36, 0.09], highlightHex: '#fde68a', borderHex: '#78350f',
+            socketColorHex: '#92400e', socketColorRgb: [0.58, 0.27, 0.06], gasketColorHex: '#cbd5e1', gasketColorRgb: [0.74, 0.78, 0.84],
+            sleeveColorHex: '#b45309', sleeveColorRgb: [0.72, 0.36, 0.09], diameters: [125, 160, 200, 250], defaultDiameterMm: 200, defaultSlopePct: 0
         }
     };
+
+    const TRADES_CATALOG = (initialPipesData && Array.isArray(initialPipesData.trades)) ? initialPipesData.trades : [
+        { id: 'sewage', name: 'Sewage (Kanalizacja)', shortName: 'Sewage', icon: '🟠', colorHex: '#ea580c', systems: ['sewage'], defaultSystem: 'sewage' },
+        { id: 'water', name: 'Water (Woda ZW/CWU)', shortName: 'Water', icon: '💧', colorHex: '#2563eb', systems: ['cold_water', 'hot_water', 'recirculation'], defaultSystem: 'cold_water' },
+        { id: 'recuperation', name: 'Recuperation (Rekuperacja MVHR)', shortName: 'Recuperation', icon: '🌀', colorHex: '#06b6d4', systems: ['recup_supply', 'recup_extract', 'recup_intake', 'recup_exhaust'], defaultSystem: 'recup_supply' }
+    ];
+
+    const DUCT_PRESETS = (initialPipesData && Array.isArray(initialPipesData.ductPresets)) ? initialPipesData.ductPresets : [];
 
     const SYSTEM_CATALOG = (initialPipesData && initialPipesData.systems) ? initialPipesData.systems : FALLBACK_SYSTEMS;
     const TRIPLE_SLOT_SPEC = (initialPipesData && initialPipesData.tripleSlotSpec) ? initialPipesData.tripleSlotSpec : {
@@ -88,6 +157,16 @@
 
     function getSystemSpec(sysId) {
         return SYSTEM_CATALOG[sysId] || FALLBACK_SYSTEMS[sysId] || SYSTEM_CATALOG.sewage || FALLBACK_SYSTEMS.sewage;
+    }
+
+    function getTradeForSystem(sysId) {
+        if (sysId === 'water_bundle') return 'water';
+        if (sysId === 'recuperation') return 'recuperation';
+        const sp = getSystemSpec(sysId);
+        if (sp && sp.trade) return sp.trade;
+        if (sp && sp.isRecuperation) return 'recuperation';
+        if (sp && sp.isWater) return 'water';
+        return 'sewage';
     }
 
     const MATERIAL_SPEC = (initialPipesData && initialPipesData.material) ? initialPipesData.material : FALLBACK_SYSTEMS.sewage;
@@ -107,9 +186,57 @@
         ? initialPipesData.upperFloorLayers
         : [];
 
+    const FITTINGS_CATALOG = (initialPipesData && Array.isArray(initialPipesData.fittingsCatalog) && initialPipesData.fittingsCatalog.length > 0)
+        ? initialPipesData.fittingsCatalog
+        : FALLBACK_FITTINGS_CATALOG;
+
+    const FITTING_BY_ID = Object.create(null);
+    FITTINGS_CATALOG.forEach(f => { FITTING_BY_ID[f.id] = f; });
+    const ALLOWED_FITTING_TYPES = FITTINGS_CATALOG.map(f => f.id);
+
+    function getFittingSpec(type) {
+        return FITTING_BY_ID[type] || FITTINGS_CATALOG[2] || FALLBACK_FITTINGS_CATALOG[2];
+    }
+
+    function getDefaultSecondaryDn(primaryDn, sysId, type) {
+        const spec = getSystemSpec(sysId);
+        const dns = Array.isArray(spec.diameters) && spec.diameters.length > 0 ? spec.diameters : ALLOWED_SEWAGE_DIAMETERS;
+        if (type === 'reducer') {
+            const idx = dns.indexOf(primaryDn);
+            return idx > 0 ? dns[idx - 1] : dns[0];
+        }
+        return primaryDn;
+    }
+
     const ROOM_SCOPES = (initialPipesData && Array.isArray(initialPipesData.roomScopes))
         ? initialPipesData.roomScopes
         : [];
+
+    const RECUPERATOR_MODELS = (initialPipesData && Array.isArray(initialPipesData.recuperatorModels))
+        ? initialPipesData.recuperatorModels
+        : [];
+
+    const RECUPERATOR_MODEL_BY_ID = Object.create(null);
+    RECUPERATOR_MODELS.forEach(m => { RECUPERATOR_MODEL_BY_ID[m.id] = m; });
+
+    function getRecuperatorModel(modelId) {
+        if (!modelId || typeof modelId !== 'string') return null;
+        return RECUPERATOR_MODEL_BY_ID[modelId] || null;
+    }
+
+    const HEATPUMP_MODELS = (initialPipesData && Array.isArray(initialPipesData.heatPumpModels))
+        ? initialPipesData.heatPumpModels
+        : [];
+
+    const HEATPUMP_MODEL_BY_ID = Object.create(null);
+    HEATPUMP_MODELS.forEach(m => { HEATPUMP_MODEL_BY_ID[m.id] = m; });
+
+    function getHeatPumpModel(modelId) {
+        if (!modelId || typeof modelId !== 'string') return null;
+        if (modelId === 'biawar_bast_9030_2fe') return HEATPUMP_MODEL_BY_ID['biawar_bast_9030_1fedc'] || null;
+        if (modelId === 'nibe_s1257') return HEATPUMP_MODEL_BY_ID['nibe_s1157_13'] || null;
+        return HEATPUMP_MODEL_BY_ID[modelId] || null;
+    }
 
     const DEFAULT_PIPES = Array.isArray(initialPipesData && (initialPipesData.defaultPipes || initialPipesData.pipes))
         ? (initialPipesData.defaultPipes || initialPipesData.pipes)
@@ -167,16 +294,117 @@
         if (len < 5) return null;
 
         const system = sanitizeSegmentSystem(seg.system, parentSystem);
+        const sysSpec = getSystemSpec(system);
         const diameterMm = sanitizeDiameter(seg.diameterMm, system);
         const kind = ALLOWED_KINDS.includes(seg.kind) ? seg.kind : 'branch';
         const id = sanitizeText(seg.id, 48) || `SEG_${idx + 1}`;
         const label = sanitizeText(seg.label, 140);
+        const profile = ALLOWED_PROFILES.includes(seg.profile) ? seg.profile : 'round';
         const out = { id, system, p1, p2, diameterMm, kind, label };
 
+        if (profile !== 'round') {
+            out.profile = profile;
+            out.widthMm = clampNum(seg.widthMm, 40, 600, Math.max(diameterMm, 120));
+            out.heightMm = clampNum(seg.heightMm, 30, 400, Math.min(diameterMm, 60));
+            if (seg.profileAngleDeg !== undefined && seg.profileAngleDeg !== null) {
+                const rawA = Number(seg.profileAngleDeg);
+                if (Number.isFinite(rawA)) out.profileAngleDeg = Math.round(((rawA % 360) + 360) % 360);
+            }
+        }
+        if (sysSpec.isRecuperation) {
+            if (ALLOWED_DUCT_TYPES.includes(seg.ductType)) {
+                out.ductType = seg.ductType;
+            } else {
+                out.ductType = profile !== 'round' ? profile : (diameterMm <= 90 ? 'peflex' : 'spiro');
+            }
+            if (seg.insulated) {
+                out.insulated = true;
+            }
+        }
         if (seg.slotGroupId) {
             out.slotGroupId = sanitizeText(String(seg.slotGroupId), 48);
             out.slotAxis = (seg.slotAxis === 'x' || seg.slotAxis === 'y') ? seg.slotAxis : 'y';
             out.slotPitchMm = clampNum(seg.slotPitchMm, 35, 120, TRIPLE_SLOT_SPEC.pitchMm);
+        }
+        return out;
+    }
+
+    function normalizeFitting(fit, idx, parentSystem) {
+        if (!fit || typeof fit !== 'object') return null;
+        const pos = sanitizePoint3D(fit.pos);
+        if (!pos) return null;
+        const rawType = fit.type === 'hp_nibe_s1257' ? 'hp_nibe_s1157' : fit.type;
+        const type = ALLOWED_FITTING_TYPES.includes(rawType) ? rawType : 'elbow_45';
+        const system = sanitizeSegmentSystem(fit.system, parentSystem);
+        const diameterMm = sanitizeDiameter(fit.diameterMm, system);
+        const fitSpec = getFittingSpec(type);
+        const rawSec = (fit.secondaryDiameterMm !== undefined && fit.secondaryDiameterMm !== null)
+            ? sanitizeDiameter(fit.secondaryDiameterMm, system)
+            : getDefaultSecondaryDn(diameterMm, system, type);
+        const secondaryDiameterMm = fitSpec.hasSecondaryDn ? rawSec : diameterMm;
+        const rawYaw = Number(fit.yawDeg);
+        const yawDeg = Number.isFinite(rawYaw) ? Math.round((((rawYaw % 360) + 360) % 360) * 10) / 10 : 0;
+        const id = sanitizeText(fit.id, 48) || `FIT_${idx + 1}`;
+        const label = sanitizeText(fit.label, 140) || `${fitSpec.name} Ø${diameterMm}`;
+        const out = {
+            id,
+            type,
+            system,
+            diameterMm,
+            secondaryDiameterMm,
+            pos,
+            yawDeg,
+            flip: Boolean(fit.flip),
+            label
+        };
+
+        // Recuperation Equipment & Duct Fitting Parametric Config
+        if (type === 'recup_manifold') {
+            out.branchCount = clampNum(fit.branchCount, 2, 16, 8);
+            out.branchDn = (Number(fit.branchDn) === 90) ? 90 : 75;
+            out.inletStyle = ['end', 'side', 'top'].includes(fit.inletStyle) ? fit.inletStyle : 'end';
+            out.boxRows = (Number(fit.boxRows) === 2) ? 2 : 1;
+        } else if (type === 'recup_unit') {
+            const devModel = getRecuperatorModel(fit.deviceModelId);
+            if (devModel) {
+                out.deviceModelId = devModel.id;
+                out.unitWidthMm = devModel.widthMm;
+                out.unitDepthMm = devModel.depthMm;
+                out.unitHeightMm = devModel.heightMm;
+                out.diameterMm = devModel.primarySpigotDn;
+                out.unitPortLayout = devModel.unitPortLayout || 'top';
+            } else {
+                out.unitWidthMm = clampNum(fit.unitWidthMm, 500, 1250, 720);
+                out.unitDepthMm = clampNum(fit.unitDepthMm, 320, 850, 560);
+                out.unitHeightMm = clampNum(fit.unitHeightMm, 550, 1300, 840);
+                out.unitPortLayout = (fit.unitPortLayout === 'top_bottom') ? 'top_bottom' : 'top';
+            }
+        } else if (type === 'hp_nibe_s1157') {
+            out.diameterMm = 28;
+            out.unitWidthMm = 600;
+            out.unitDepthMm = 620;
+            out.unitHeightMm = 1500;
+            out.deviceModelId = 'nibe_s1157_13';
+        } else if (type === 'hp_tank_bast9030') {
+            out.diameterMm = 25;
+            out.unitWidthMm = 673;
+            out.unitDepthMm = 780;
+            out.unitHeightMm = 1655;
+            out.deviceModelId = 'biawar_bast_9030_1fedc';
+        } else if (type === 'hp_buffer_ukv100') {
+            out.diameterMm = 25;
+            out.unitWidthMm = 450;
+            out.unitDepthMm = 475;
+            out.unitHeightMm = 1012;
+            out.deviceModelId = 'nibe_ukv_100';
+        } else if (type === 'recup_silencer_h' || type === 'recup_silencer_v') {
+            out.silencerLengthMm = clampNum(fit.silencerLengthMm, 400, 1200, 600);
+        } else if (type === 'recup_anemostat_1' || type === 'recup_anemostat_2' || type === 'recup_wall_diffuser') {
+            out.branchDn = (Number(fit.branchDn) === 90) ? 90 : 75;
+        } else if (type === 'recup_oval_round' || type === 'recup_flat_elbow_90' || type === 'recup_flat_elbow_v') {
+            out.profile = (fit.profile === 'rect') ? 'rect' : 'oval';
+            out.widthMm = clampNum(fit.widthMm, 60, 400, 117);
+            out.heightMm = clampNum(fit.heightMm, 40, 220, 52);
         }
         return out;
     }
@@ -186,23 +414,34 @@
         const id = sanitizeText(item.id, 64);
         if (!id) return null;
         const pipeSystem = ALLOWED_PIPE_SYSTEMS.includes(item.system) ? item.system : 'sewage';
-        const fallbackSegSys = pipeSystem === 'water_bundle' ? 'cold_water' : pipeSystem;
+        const fallbackSegSys = pipeSystem === 'water_bundle'
+            ? 'cold_water'
+            : (pipeSystem === 'recuperation' ? 'recup_supply' : pipeSystem);
         const rawSegs = Array.isArray(item.segments) ? item.segments : [];
         const segments = rawSegs.map((s, i) => normalizeSegment(s, i, fallbackSegSys)).filter(Boolean);
-        if (segments.length === 0) return null;
+        const rawFits = Array.isArray(item.fittings) ? item.fittings : [];
+        const fittings = rawFits.map((f, i) => normalizeFitting(f, i, fallbackSegSys)).filter(Boolean);
+        if (segments.length === 0 && fittings.length === 0) return null;
 
         const floor = ALLOWED_FLOORS.includes(item.floor) ? item.floor : 'first';
-        const primarySpec = getSystemSpec(segments[0].system);
-        return {
+        const firstSys = (segments[0] && segments[0].system) || (fittings[0] && fittings[0].system) || fallbackSegSys;
+        const primarySpec = getSystemSpec(firstSys);
+        const out = {
             id,
             name: sanitizeText(item.name, 120) || id,
             system: pipeSystem,
             roomId: sanitizeText(item.roomId, 32) || '1.02',
             floor,
-            material: pipeSystem === 'water_bundle' ? 'pex_ppr_water' : primarySpec.materialId,
+            material: pipeSystem === 'water_bundle'
+                ? 'pex_ppr_water'
+                : (pipeSystem === 'recuperation' ? 'hvac_recuperation' : primarySpec.materialId),
             colorHex: primarySpec.colorHex,
             segments
         };
+        if (fittings.length > 0) {
+            out.fittings = fittings;
+        }
+        return out;
     }
 
     if (!PersistenceService) {
@@ -241,12 +480,16 @@
         const dz = seg.p2[2] - seg.p1[2];
         const horizLenMm = Math.hypot(dx, dy);
         const totalLenMm = Math.hypot(dx, dy, dz);
-        const radius = seg.diameterMm * 0.5;
+        const isVertical = horizLenMm < 15 && Math.abs(dz) >= 15;
+        const isNonCircular = (seg.profile === 'oval' || seg.profile === 'rect');
+        const isoPad = seg.insulated ? 22 : 0;
+        const vertHalfMm = (isNonCircular && !isVertical)
+            ? ((seg.heightMm || seg.diameterMm) * 0.5 + isoPad)
+            : (seg.diameterMm * 0.5 + isoPad);
         const zCenterMin = Math.min(seg.p1[2], seg.p2[2]);
         const zCenterMax = Math.max(seg.p1[2], seg.p2[2]);
-        const zOuterMin = zCenterMin - radius;
-        const zOuterMax = zCenterMax + radius;
-        const isVertical = horizLenMm < 15 && Math.abs(dz) >= 15;
+        const zOuterMin = zCenterMin - vertHalfMm;
+        const zOuterMax = zCenterMax + vertHalfMm;
         const slopePct = horizLenMm >= 10
             ? Math.round((Math.abs(dz) / horizLenMm) * 1000) / 10
             : 0;
@@ -273,7 +516,7 @@
             }
         }
 
-        // Layer occupancy status for first-floor horizontal/sloped runs
+        // Layer occupancy status for first-floor, ceiling, wall, and ground runs
         let layerStatus = 'ground_zone';
         let layerBadge = 'Ground / Sub-slab Zone';
         let layerSeverity = 'info'; // 'ok' | 'warn' | 'danger' | 'penetration' | 'info'
@@ -295,14 +538,25 @@
             layerStatus = 'breaches_flooring';
             layerBadge = `Enters 2 cm Flooring Layer (+3.31..+3.33 m)`;
             layerSeverity = 'danger';
-        } else if (zOuterMin >= FLOORING_Z_TOP - 1) {
-            layerStatus = 'above_first_floor';
-            layerBadge = isVertical ? 'First Floor Vertical Riser / Wall Stub' : 'Wall-Chased / Above First Floor (+3.33 m)';
-            layerSeverity = 'info';
-        } else if (zCenterMin < CONCRETE_Z_BOT && zOuterMax <= CONCRETE_Z_BOT + 1 && zCenterMax >= 2780) {
-            layerStatus = 'below_concrete_soffit';
-            layerBadge = 'Below 20 cm Concrete Soffit (Ceiling Void +2.80..+2.96 m)';
+        } else if (zCenterMin >= 5700 && zOuterMax <= UPPER_CEILING_Z + 15) {
+            const ceilGap = Math.max(0, Math.round(UPPER_CEILING_Z - zOuterMax));
+            layerStatus = 'upper_ceiling_void';
+            layerBadge = `Upper Ceiling Zone (+5.85..+6.30 m, ${ceilGap} mm below roof slab)`;
             layerSeverity = 'ok';
+        } else if (zOuterMin >= FLOORING_Z_TOP - 1) {
+            layerStatus = isVertical ? 'wall_riser_upper' : 'above_first_floor';
+            layerBadge = isVertical
+                ? `First Floor Vertical Wall Riser (+${(zCenterMin / 1000).toFixed(2)}..+${(zCenterMax / 1000).toFixed(2)} m)`
+                : `Wall-Mounted / Chased Run (+${(zCenterMin / 1000).toFixed(2)} m)`;
+            layerSeverity = 'info';
+        } else if (zCenterMin < CONCRETE_Z_BOT && zOuterMax <= CONCRETE_Z_BOT + 5 && zCenterMax >= 2450) {
+            layerStatus = 'below_concrete_soffit';
+            layerBadge = `Ground Ceiling Void (+2.50..+2.96 m under concrete soffit)`;
+            layerSeverity = 'ok';
+        } else if (isVertical && zCenterMin >= -50 && zCenterMax <= CONCRETE_Z_BOT + 10) {
+            layerStatus = 'wall_riser_ground';
+            layerBadge = `Ground Floor Vertical Wall Riser (+${(zCenterMin / 1000).toFixed(2)}..+${(zCenterMax / 1000).toFixed(2)} m)`;
+            layerSeverity = 'info';
         } else if (zCenterMax < 0) {
             layerStatus = 'sub_slab_or_basement';
             layerBadge = 'Sub-Slab / Basement (-1 Piwnica)';
@@ -524,6 +778,294 @@
     }
 
     /**
+     * Build a yaw-rotated 3D rectangular prism from a local box { x0, x1, y0, y1, z0, z1 }.
+     * Used for HRV central units, distribution manifold boxes, plenum boxes, wall diffusers, and grilles.
+     */
+    function buildOrientedBoxPart(id, name, role, localBox, pos, yawDeg, colorRgb, wireColorRgba) {
+        const rad = ((Number(yawDeg) || 0) * Math.PI) / 180;
+        const c = Math.cos(rad);
+        const s = Math.sin(rad);
+        const px = pos[0], py = pos[1], pz = pos[2];
+
+        function xf(lx, ly, lz) {
+            return [
+                Math.round((px + lx * c - ly * s) * 10) / 10,
+                Math.round((py + lx * s + ly * c) * 10) / 10,
+                Math.round((pz + lz) * 10) / 10
+            ];
+        }
+        function xfN(nx, ny, nz) {
+            return normalizeVec3([nx * c - ny * s, nx * s + ny * c, nz]);
+        }
+
+        const { x0, x1, y0, y1, z0, z1 } = localBox;
+        const b0 = xf(x0, y0, z0), b1 = xf(x1, y0, z0), b2 = xf(x1, y1, z0), b3 = xf(x0, y1, z0);
+        const t0 = xf(x0, y0, z1), t1 = xf(x1, y0, z1), t2 = xf(x1, y1, z1), t3 = xf(x0, y1, z1);
+        const allPts = [b0, b1, b2, b3, t0, t1, t2, t3];
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+        allPts.forEach(p => {
+            if (p[0] < minX) minX = p[0];
+            if (p[0] > maxX) maxX = p[0];
+            if (p[1] < minY) minY = p[1];
+            if (p[1] > maxY) maxY = p[1];
+            if (p[2] < minZ) minZ = p[2];
+            if (p[2] > maxZ) maxZ = p[2];
+        });
+
+        const faces3D = [
+            { normal: [0, 0, 1], loop3D: [t0, t1, t2, t3], noWireframe: true },
+            { normal: [0, 0, -1], loop3D: [b3, b2, b1, b0], noWireframe: true },
+            { normal: xfN(0, -1, 0), loop3D: [b0, b1, t1, t0], noWireframe: true },
+            { normal: xfN(0, 1, 0), loop3D: [b2, b3, t3, t2], noWireframe: true },
+            { normal: xfN(-1, 0, 0), loop3D: [b3, b0, t0, t3], noWireframe: true },
+            { normal: xfN(1, 0, 0), loop3D: [b1, b2, t2, t1], noWireframe: true }
+        ];
+
+        return {
+            id, name, role,
+            colorRgb: colorRgb || [0.76, 0.80, 0.86],
+            wireColorRgba: wireColorRgba || [0.45, 0.82, 0.96, 0.85],
+            x0: Math.round(minX), x1: Math.round(maxX),
+            y0: Math.round(minY), y1: Math.round(maxY),
+            z0: Math.round(minZ), z1: Math.round(maxZ),
+            faces3D,
+            wireframeLines3D: [
+                [t0, t1, t2, t3, t0],
+                [b0, b1, b2, b3, b0],
+                [b0, t0], [b1, t1], [b2, t2], [b3, t3]
+            ]
+        };
+    }
+
+    /**
+     * Generate 2D cross-section loop points & outward normals for 'oval' (flat stadium) or 'rect' ducts.
+     * Local U = horizontal width (widthMm), Local V = vertical height/thickness (heightMm).
+     */
+    function buildDuctProfileLoop(profile, widthMm, heightMm) {
+        const hw = Math.max(12, widthMm * 0.5);
+        const hh = Math.max(10, heightMm * 0.5);
+        const pts = [];
+        if (profile === 'rect') {
+            return [
+                { u: -hw, v: -hh, nu: 0, nv: -1 },
+                { u: hw, v: -hh, nu: 0, nv: -1 },
+                { u: hw, v: hh, nu: 0, nv: 1 },
+                { u: -hw, v: hh, nu: 0, nv: 1 }
+            ];
+        }
+        // Stadium / Flat Oval: flat top & bottom with semicircular left & right caps
+        const rCap = Math.min(hh, hw);
+        const straightHalf = Math.max(0, hw - rCap);
+        const capSegs = 6;
+        // Right semicircle (-PI/2 .. +PI/2)
+        for (let i = 0; i <= capSegs; i++) {
+            const ang = -Math.PI * 0.5 + (i / capSegs) * Math.PI;
+            const ca = Math.cos(ang), sa = Math.sin(ang);
+            pts.push({ u: straightHalf + rCap * ca, v: rCap * sa, nu: ca, nv: sa });
+        }
+        // Left semicircle (+PI/2 .. +3*PI/2)
+        for (let i = 0; i <= capSegs; i++) {
+            const ang = Math.PI * 0.5 + (i / capSegs) * Math.PI;
+            const ca = Math.cos(ang), sa = Math.sin(ang);
+            pts.push({ u: -straightHalf + rCap * ca, v: rCap * sa, nu: ca, nv: sa });
+        }
+        return pts;
+    }
+
+    /**
+     * Build a straight 3D Oval or Rectangular ventilation duct segment between p1 and p2.
+     * Horizontal runs keep widthMm horizontal and heightMm vertical (flat profile).
+     * Vertical runs orient widthMm along profileAngleDeg so ducts hug flat against walls.
+     */
+    function buildProfileSegmentPart(id, name, role, p1, p2, profile, widthMm, heightMm, colorRgb, profileAngleDeg, includeCaps) {
+        const dx = p2[0] - p1[0], dy = p2[1] - p1[1], dz = p2[2] - p1[2];
+        const len = Math.hypot(dx, dy, dz);
+        if (len < 1) return null;
+        const axis = [dx / len, dy / len, dz / len];
+
+        let uVec, vVec;
+        if (Math.abs(axis[2]) > 0.92) {
+            const rad = ((Number(profileAngleDeg) || 0) * Math.PI) / 180;
+            uVec = [Math.cos(rad), Math.sin(rad), 0];
+            vVec = normalizeVec3(cross3(axis, uVec));
+        } else {
+            uVec = normalizeVec3(cross3([0, 0, 1], axis));
+            vVec = normalizeVec3(cross3(axis, uVec));
+        }
+
+        const loop = buildDuctProfileLoop(profile, widthMm, heightMm);
+        const n = loop.length;
+        const ring1 = [], ring2 = [], norms = [];
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+
+        for (let i = 0; i < n; i++) {
+            const lp = loop[i];
+            const ox = uVec[0] * lp.u + vVec[0] * lp.v;
+            const oy = uVec[1] * lp.u + vVec[1] * lp.v;
+            const oz = uVec[2] * lp.u + vVec[2] * lp.v;
+            const a = [Math.round((p1[0] + ox) * 10) / 10, Math.round((p1[1] + oy) * 10) / 10, Math.round((p1[2] + oz) * 10) / 10];
+            const b = [Math.round((p2[0] + ox) * 10) / 10, Math.round((p2[1] + oy) * 10) / 10, Math.round((p2[2] + oz) * 10) / 10];
+            ring1.push(a);
+            ring2.push(b);
+            norms.push(normalizeVec3([
+                uVec[0] * lp.nu + vVec[0] * lp.nv,
+                uVec[1] * lp.nu + vVec[1] * lp.nv,
+                uVec[2] * lp.nu + vVec[2] * lp.nv
+            ]));
+            [a, b].forEach(pt => {
+                if (pt[0] < x0) x0 = pt[0]; if (pt[0] > x1) x1 = pt[0];
+                if (pt[1] < y0) y0 = pt[1]; if (pt[1] > y1) y1 = pt[1];
+                if (pt[2] < z0) z0 = pt[2]; if (pt[2] > z1) z1 = pt[2];
+            });
+        }
+
+        const faces3D = [];
+        const isRect = (profile === 'rect');
+        for (let i = 0; i < n; i++) {
+            const next = (i + 1) % n;
+            const edge = [ring1[next][0] - ring1[i][0], ring1[next][1] - ring1[i][1], ring1[next][2] - ring1[i][2]];
+            const fn = isRect
+                ? normalizeVec3(cross3(edge, axis))
+                : normalizeVec3([norms[i][0] + norms[next][0], norms[i][1] + norms[next][1], norms[i][2] + norms[next][2]]);
+            const face = {
+                normal: fn,
+                loop3D: [ring1[i], ring1[next], ring2[next], ring2[i]],
+                noWireframe: true
+            };
+            if (!isRect) {
+                face.vertexNormals3D = [norms[i], norms[next], norms[next], norms[i]];
+            }
+            faces3D.push(face);
+        }
+
+        if (includeCaps !== false) {
+            faces3D.push({ normal: [-axis[0], -axis[1], -axis[2]], loop3D: ring1.slice().reverse(), noWireframe: true });
+            faces3D.push({ normal: axis, loop3D: ring2.slice(), noWireframe: true });
+        }
+
+        return {
+            id, name, role, colorRgb,
+            wireColorRgba: [0.40, 0.85, 0.96, 0.85],
+            x0: Math.round(x0), x1: Math.round(x1),
+            y0: Math.round(y0), y1: Math.round(y1),
+            z0: Math.round(z0), z1: Math.round(z1),
+            faces3D,
+            wireframeLines3D: []
+        };
+    }
+
+    /**
+     * Sweep an Oval or Rectangular cross-section along a 3D curve (for flat/oval 90° horizontal & vertical bends).
+     */
+    function buildProfileSweptPart(id, name, role, points3D, profile, widthMm, heightMm, colorRgb, includeCaps) {
+        if (!Array.isArray(points3D) || points3D.length < 2) return null;
+        const pts = [];
+        for (let i = 0; i < points3D.length; i++) {
+            const p = points3D[i];
+            if (pts.length > 0) {
+                const prev = pts[pts.length - 1];
+                if (Math.hypot(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]) < 0.8) continue;
+            }
+            pts.push(p);
+        }
+        const nPts = pts.length;
+        if (nPts < 2) return null;
+
+        const loop = buildDuctProfileLoop(profile || 'oval', widthMm, heightMm);
+        const nSides = loop.length;
+        const tangents = [];
+        for (let k = 0; k < nPts; k++) {
+            if (k === 0) tangents.push(normalizeVec3([pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]]));
+            else if (k === nPts - 1) tangents.push(normalizeVec3([pts[nPts - 1][0] - pts[nPts - 2][0], pts[nPts - 1][1] - pts[nPts - 2][1], pts[nPts - 1][2] - pts[nPts - 2][2]]));
+            else {
+                const tIn = normalizeVec3([pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1], pts[k][2] - pts[k - 1][2]]);
+                const tOut = normalizeVec3([pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1], pts[k + 1][2] - pts[k][2]]);
+                const sum = [tIn[0] + tOut[0], tIn[1] + tOut[1], tIn[2] + tOut[2]];
+                tangents.push(Math.hypot(sum[0], sum[1], sum[2]) > 1e-4 ? normalizeVec3(sum) : tOut);
+            }
+        }
+
+        const t0 = tangents[0];
+        const ref0 = Math.abs(t0[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+        let curU = normalizeVec3(cross3(ref0, t0));
+        let curV = normalizeVec3(cross3(t0, curU));
+
+        const rings = [];
+        const ringNorms = [];
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+
+        for (let k = 0; k < nPts; k++) {
+            const tk = tangents[k];
+            if (k > 0) {
+                const dotUT = curU[0] * tk[0] + curU[1] * tk[1] + curU[2] * tk[2];
+                const projU = [curU[0] - dotUT * tk[0], curU[1] - dotUT * tk[1], curU[2] - dotUT * tk[2]];
+                if (Math.hypot(projU[0], projU[1], projU[2]) > 1e-4) {
+                    curU = normalizeVec3(projU);
+                    curV = normalizeVec3(cross3(tk, curU));
+                } else {
+                    curU = normalizeVec3(cross3(curV, tk));
+                    curV = normalizeVec3(cross3(tk, curU));
+                }
+            }
+            const center = pts[k];
+            const ring = [], rNorms = [];
+            for (let i = 0; i < nSides; i++) {
+                const lp = loop[i];
+                const pt = [
+                    Math.round((center[0] + curU[0] * lp.u + curV[0] * lp.v) * 10) / 10,
+                    Math.round((center[1] + curU[1] * lp.u + curV[1] * lp.v) * 10) / 10,
+                    Math.round((center[2] + curU[2] * lp.u + curV[2] * lp.v) * 10) / 10
+                ];
+                ring.push(pt);
+                rNorms.push(normalizeVec3([
+                    curU[0] * lp.nu + curV[0] * lp.nv,
+                    curU[1] * lp.nu + curV[1] * lp.nv,
+                    curU[2] * lp.nu + curV[2] * lp.nv
+                ]));
+                if (pt[0] < x0) x0 = pt[0]; if (pt[0] > x1) x1 = pt[0];
+                if (pt[1] < y0) y0 = pt[1]; if (pt[1] > y1) y1 = pt[1];
+                if (pt[2] < z0) z0 = pt[2]; if (pt[2] > z1) z1 = pt[2];
+            }
+            rings.push(ring);
+            ringNorms.push(rNorms);
+        }
+
+        const faces3D = [];
+        for (let k = 0; k < nPts - 1; k++) {
+            const rA = rings[k], rB = rings[k + 1];
+            const nA = ringNorms[k], nB = ringNorms[k + 1];
+            for (let i = 0; i < nSides; i++) {
+                const next = (i + 1) % nSides;
+                const fn = normalizeVec3([
+                    nA[i][0] + nA[next][0] + nB[next][0] + nB[i][0],
+                    nA[i][1] + nA[next][1] + nB[next][1] + nB[i][1],
+                    nA[i][2] + nA[next][2] + nB[next][2] + nB[i][2]
+                ]);
+                faces3D.push({
+                    normal: fn,
+                    vertexNormals3D: [nA[i], nA[next], nB[next], nB[i]],
+                    loop3D: [rA[i], rA[next], rB[next], rB[i]],
+                    noWireframe: true
+                });
+            }
+        }
+        if (includeCaps !== false) {
+            faces3D.push({ normal: [-tangents[0][0], -tangents[0][1], -tangents[0][2]], loop3D: rings[0].slice().reverse(), noWireframe: true });
+            faces3D.push({ normal: tangents[nPts - 1], loop3D: rings[nPts - 1].slice(), noWireframe: true });
+        }
+
+        return {
+            id, name, role, colorRgb,
+            wireColorRgba: [0.40, 0.85, 0.96, 0.85],
+            x0: Math.round(x0), x1: Math.round(x1),
+            y0: Math.round(y0), y1: Math.round(y1),
+            z0: Math.round(z0), z1: Math.round(z1),
+            faces3D,
+            wireframeLines3D: []
+        };
+    }
+
+    /**
      * Build a 4-walled hollow rectangular sleeve framing a 3-pipe concrete slab slot opening.
      * Leaves the interior clear so Cold (Blue), Hot (Red), and Recirculation (Violet) pipes
      * visibly pass side-by-side through the single 3-pipe floor opening.
@@ -563,6 +1105,1387 @@
             buildBoxPart(`${idPrefix}_E`, `${label} (East Rim)`, 'pipe_floor_penetration', ox0, ix0, iy0, iy1, z0, z1, col, wire),
             buildBoxPart(`${idPrefix}_W`, `${label} (West Rim)`, 'pipe_floor_penetration', ix1, ox1, iy0, iy1, z0, z1, col, wire)
         ];
+    }
+
+    /**
+     * Generalized twist-free parallel-transport 3D swept tube generator.
+     * Supports any 3D curve orientation (horizontal XY elbows, vertical XZ/YZ elbows, P-traps, U-bends)
+     * as well as varying per-point radii (for smooth tapered eccentric reducers).
+     */
+    function buildSweptTubePart(id, name, role, points3D, radiiOrRadius, colorRgb, sides, includeCaps) {
+        if (!Array.isArray(points3D) || points3D.length < 2) return null;
+        const isArrR = Array.isArray(radiiOrRadius);
+        const baseR = isArrR ? Number(radiiOrRadius[0]) : Number(radiiOrRadius);
+        if (!Number.isFinite(baseR) || baseR < 1) return null;
+
+        // Deduplicate near-identical consecutive points so tangents stay clean
+        const pts = [];
+        const radii = [];
+        for (let i = 0; i < points3D.length; i++) {
+            const p = points3D[i];
+            const r = isArrR ? Math.max(1, Number(radiiOrRadius[i]) || baseR) : baseR;
+            if (pts.length > 0) {
+                const prev = pts[pts.length - 1];
+                if (Math.hypot(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]) < 0.8) continue;
+            }
+            pts.push(p);
+            radii.push(r);
+        }
+        const nPts = pts.length;
+        if (nPts < 2) return null;
+
+        const nSides = sides || 14;
+        const tangents = [];
+        for (let k = 0; k < nPts; k++) {
+            if (k === 0) {
+                tangents.push(normalizeVec3([pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]]));
+            } else if (k === nPts - 1) {
+                tangents.push(normalizeVec3([pts[nPts - 1][0] - pts[nPts - 2][0], pts[nPts - 1][1] - pts[nPts - 2][1], pts[nPts - 1][2] - pts[nPts - 2][2]]));
+            } else {
+                const tIn = normalizeVec3([pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1], pts[k][2] - pts[k - 1][2]]);
+                const tOut = normalizeVec3([pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1], pts[k + 1][2] - pts[k][2]]);
+                const sum = [tIn[0] + tOut[0], tIn[1] + tOut[1], tIn[2] + tOut[2]];
+                tangents.push(Math.hypot(sum[0], sum[1], sum[2]) > 1e-4 ? normalizeVec3(sum) : tOut);
+            }
+        }
+
+        // Initial orthonormal frame (T0, N0, B0) with B0 = T0 x N0
+        const t0 = tangents[0];
+        const ref0 = Math.abs(t0[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+        let curB = normalizeVec3(cross3(t0, ref0));
+        let curN = normalizeVec3(cross3(curB, t0));
+
+        const rings = [];
+        const ringNormals = [];
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+
+        for (let k = 0; k < nPts; k++) {
+            const tk = tangents[k];
+            if (k > 0) {
+                const dotNT = curN[0] * tk[0] + curN[1] * tk[1] + curN[2] * tk[2];
+                const projN = [curN[0] - dotNT * tk[0], curN[1] - dotNT * tk[1], curN[2] - dotNT * tk[2]];
+                if (Math.hypot(projN[0], projN[1], projN[2]) > 1e-4) {
+                    curN = normalizeVec3(projN);
+                    curB = normalizeVec3(cross3(tk, curN));
+                } else {
+                    curN = normalizeVec3(cross3(curB, tk));
+                    curB = normalizeVec3(cross3(tk, curN));
+                }
+            }
+
+            const center = pts[k];
+            const rk = radii[k];
+            const ring = [];
+            const rNorms = [];
+            for (let i = 0; i < nSides; i++) {
+                const ang = (i / nSides) * Math.PI * 2;
+                const ca = Math.cos(ang);
+                const sa = Math.sin(ang);
+                const nx = curN[0] * ca + curB[0] * sa;
+                const ny = curN[1] * ca + curB[1] * sa;
+                const nz = curN[2] * ca + curB[2] * sa;
+                const pt = [
+                    Math.round((center[0] + nx * rk) * 10) / 10,
+                    Math.round((center[1] + ny * rk) * 10) / 10,
+                    Math.round((center[2] + nz * rk) * 10) / 10
+                ];
+                ring.push(pt);
+                rNorms.push([nx, ny, nz]);
+                if (pt[0] < x0) x0 = pt[0];
+                if (pt[0] > x1) x1 = pt[0];
+                if (pt[1] < y0) y0 = pt[1];
+                if (pt[1] > y1) y1 = pt[1];
+                if (pt[2] < z0) z0 = pt[2];
+                if (pt[2] > z1) z1 = pt[2];
+            }
+            rings.push(ring);
+            ringNormals.push(rNorms);
+        }
+
+        const faces3D = [];
+        for (let k = 0; k < nPts - 1; k++) {
+            const rA = rings[k], rB = rings[k + 1];
+            const nA = ringNormals[k], nB = ringNormals[k + 1];
+            for (let i = 0; i < nSides; i++) {
+                const next = (i + 1) % nSides;
+                const fn = normalizeVec3([
+                    nA[i][0] + nA[next][0] + nB[next][0] + nB[i][0],
+                    nA[i][1] + nA[next][1] + nB[next][1] + nB[i][1],
+                    nA[i][2] + nA[next][2] + nB[next][2] + nB[i][2]
+                ]);
+                faces3D.push({
+                    normal: fn,
+                    vertexNormals3D: [nA[i], nA[next], nB[next], nB[i]],
+                    loop3D: [rA[i], rA[next], rB[next], rB[i]],
+                    noWireframe: true
+                });
+            }
+        }
+
+        if (includeCaps !== false) {
+            const startAxis = tangents[0];
+            const endAxis = tangents[nPts - 1];
+            faces3D.push({ normal: [-startAxis[0], -startAxis[1], -startAxis[2]], loop3D: rings[0].slice().reverse(), noWireframe: true });
+            faces3D.push({ normal: endAxis, loop3D: rings[nPts - 1].slice(), noWireframe: true });
+        }
+
+        return {
+            id, name, role, colorRgb,
+            wireColorRgba: [0.76, 0.25, 0.05, 0.85],
+            x0: Math.round(x0), x1: Math.round(x1),
+            y0: Math.round(y0), y1: Math.round(y1),
+            z0: Math.round(z0), z1: Math.round(z1),
+            faces3D,
+            wireframeLines3D: []
+        };
+    }
+
+    /**
+     * Parametric local 3D geometry & exact connection ports for all hydraulic elbows, fittings,
+     * and Recuperation MVHR equipment (HRV wall unit, 1→N manifold box, silencers, diffusers, flat bends).
+     * Local convention:
+     * - Standard inline/elbow fittings: inlet arrives from -X moving along +X; anchor vertex at [0,0,0].
+     * - Wall-mounted equipment (HRV unit, wall diffuser, exterior grille): back sits at -Y against wall,
+     *   front faces +Y into room/outside (so yawDeg = atan2(ny, nx)*180/PI - 90 aligns +Y with wall normal!).
+     */
+    function computeFittingLocalGeom(type, diameterMm, secondaryDnMm, flip, fitOpts) {
+        const D = Math.max(12, Number(diameterMm) || 110);
+        const D2 = Math.max(12, Number(secondaryDnMm) || D);
+        const opts = fitOpts || {};
+        const s = flip ? -1 : 1;
+        const stub = Math.round(Math.max(D * 0.44, 16));
+        const branches = [];
+        const boxes = [];
+        const ports = [];
+        const sockets = [];
+        const caps = [];
+        let isVertical = false;
+        let mountDepthHalfMm = Math.round(D * 0.5);
+
+        function pushHorizElbow(angleDeg, radiusMult) {
+            const theta = angleDeg * Math.PI / 180;
+            const Rb = Math.max(D * radiusMult, angleDeg >= 90 ? 24 : 26);
+            const T = Rb * Math.tan(theta * 0.5);
+            const steps = Math.max(6, Math.round(angleDeg / 7.5));
+            const pts = [[-(T + stub), 0, 0]];
+            for (let k = 0; k <= steps; k++) {
+                const phi = (k / steps) * theta;
+                pts.push([-T + Rb * Math.sin(phi), s * Rb * (1 - Math.cos(phi)), 0]);
+            }
+            const outDir = [Math.cos(theta), s * Math.sin(theta), 0];
+            const endArc = pts[pts.length - 1];
+            const outPt = [endArc[0] + outDir[0] * stub, endArc[1] + outDir[1] * stub, 0];
+            pts.push(outPt);
+            branches.push({ pts, dn: D });
+            ports.push(
+                { id: 'inlet', pt: [-(T + stub), 0, 0], dir: [-1, 0, 0], dn: D },
+                { id: 'outlet', pt: outPt, dir: outDir, dn: D }
+            );
+            sockets.push(
+                { pt: [-(T + stub), 0, 0], dir: [1, 0, 0], dn: D },
+                { pt: outPt, dir: [-outDir[0], -outDir[1], 0], dn: D }
+            );
+        }
+
+        function pushVertElbow(angleDeg, dirZ) {
+            isVertical = true;
+            const theta = angleDeg * Math.PI / 180;
+            const Rb = Math.max(D * 0.96, 25);
+            const T = Rb * Math.tan(theta * 0.5);
+            const steps = Math.max(6, Math.round(angleDeg / 7.5));
+            const pts = [[-(T + stub), 0, 0]];
+            for (let k = 0; k <= steps; k++) {
+                const phi = (k / steps) * theta;
+                pts.push([-T + Rb * Math.sin(phi), 0, dirZ * Rb * (1 - Math.cos(phi))]);
+            }
+            const outDir = [Math.cos(theta), 0, dirZ * Math.sin(theta)];
+            const endArc = pts[pts.length - 1];
+            const outPt = [endArc[0] + outDir[0] * stub, 0, endArc[2] + outDir[2] * stub];
+            pts.push(outPt);
+            branches.push({ pts, dn: D });
+            ports.push(
+                { id: 'inlet', pt: [-(T + stub), 0, 0], dir: [-1, 0, 0], dn: D },
+                { id: 'outlet', pt: outPt, dir: outDir, dn: D }
+            );
+            sockets.push(
+                { pt: [-(T + stub), 0, 0], dir: [1, 0, 0], dn: D },
+                { pt: outPt, dir: [-outDir[0], 0, -outDir[2]], dn: D }
+            );
+        }
+
+        if (type === 'hp_nibe_s1157' || type === 'hp_nibe_s1257') {
+            // NIBE S1157-13 (13 kW) Ground-Source R290 Inverter Heat Pump (W=600, D=620, H=1500 mm, floor-anchored z=0..1500)
+            isVertical = true;
+            const hpModel = getHeatPumpModel('nibe_s1157_13');
+            const W = hpModel ? hpModel.widthMm : 600;
+            const Du = hpModel ? hpModel.depthMm : 620;
+            const H = hpModel ? hpModel.heightMm : 1500;
+            mountDepthHalfMm = Math.round(Du * 0.5 + 16);
+
+            // 1. Four adjustable dark-charcoal leveling feet (z = 0..26 mm)
+            [
+                [-W * 0.5 + 55, -Du * 0.5 + 55],
+                [W * 0.5 - 55, -Du * 0.5 + 55],
+                [-W * 0.5 + 55, Du * 0.5 - 65],
+                [W * 0.5 - 55, Du * 0.5 - 65]
+            ].forEach(([fx, fy]) => {
+                branches.push({
+                    pts: [[fx, fy, 0], [fx, fy, 26]],
+                    dn: 44,
+                    sides: 12,
+                    colorRgb: [0.16, 0.19, 0.24],
+                    colorHex: '#334155',
+                    isEquipDetail: true
+                });
+            });
+
+            // 2. Recessed matte-graphite lower plinth skirt (z = 26..96 mm)
+            boxes.push({
+                x0: -W * 0.5 + 10, x1: W * 0.5 - 10, y0: -Du * 0.5 + 12, y1: Du * 0.5 - 18, z0: 26, z1: 96,
+                colorRgb: [0.16, 0.19, 0.24], wireColorRgba: [0.35, 0.42, 0.50, 0.75],
+                fillHex: '#1e293b', strokeHex: '#475569', label: 'NIBE Plinth'
+            });
+
+            // 3. Main Scandinavian satin pearl-white insulated steel cabinet (z = 96..1490 mm)
+            boxes.push({
+                x0: -W * 0.5, x1: W * 0.5, y0: -Du * 0.5, y1: Du * 0.5 - 16, z0: 96, z1: H - 10,
+                colorRgb: [0.92, 0.94, 0.96], wireColorRgba: [0.58, 0.68, 0.78, 0.85],
+                fillHex: '#e2e8f0', strokeHex: '#f97316', label: 'NIBE S1157-13 Cabinet', isMainBody: true
+            });
+
+            // 4. Sculpted NIBE S-Series two-tone front facia (Lower brushed silver-grey + reveal + Upper pearl white)
+            boxes.push({
+                x0: -W * 0.5 + 6, x1: W * 0.5 - 6, y0: Du * 0.5 - 16, y1: Du * 0.5, z0: 104, z1: 825,
+                colorRgb: [0.74, 0.78, 0.83], wireColorRgba: [0.46, 0.54, 0.64, 0.65],
+                fillHex: '#cbd5e1', strokeHex: '#64748b', label: 'Lower Service Door'
+            });
+            boxes.push({
+                x0: -W * 0.5 + 4, x1: W * 0.5 - 4, y0: Du * 0.5 - 18, y1: Du * 0.5 - 4, z0: 825, z1: 840,
+                colorRgb: [0.14, 0.17, 0.22], wireColorRgba: [0.25, 0.30, 0.36, 0.7],
+                fillHex: '#0f172a', strokeHex: '#334155', label: 'Reveal Groove'
+            });
+            boxes.push({
+                x0: -W * 0.5 + 6, x1: W * 0.5 - 6, y0: Du * 0.5 - 16, y1: Du * 0.5, z0: 840, z1: H - 14,
+                colorRgb: [0.96, 0.97, 0.99], wireColorRgba: [0.68, 0.76, 0.86, 0.70],
+                fillHex: '#f8fafc', strokeHex: '#94a3b8', label: 'Upper Front Facia'
+            });
+
+            // 5. Recessed black-glass display bezel + glowing S-Series touchscreen + status LED bar + NIBE accent badge
+            boxes.push({
+                x0: -120, x1: 120, y0: Du * 0.5, y1: Du * 0.5 + 6, z0: 1120, z1: 1285,
+                colorRgb: [0.08, 0.10, 0.14], wireColorRgba: [0.30, 0.38, 0.48, 0.85],
+                fillHex: '#0f172a', strokeHex: '#475569', label: 'Display Bezel'
+            });
+            boxes.push({
+                x0: -98, x1: 98, y0: Du * 0.5 + 6, y1: Du * 0.5 + 10, z0: 1152, z1: 1260,
+                colorRgb: [0.08, 0.66, 0.94], wireColorRgba: [0.45, 0.88, 1.0, 0.95],
+                fillHex: '#0ea5e9', strokeHex: '#7dd3fc', label: 'S-Series Touchscreen'
+            });
+            boxes.push({
+                x0: -70, x1: 70, y0: Du * 0.5 + 6, y1: Du * 0.5 + 11, z0: 1130, z1: 1140,
+                colorRgb: [0.14, 0.88, 0.64], wireColorRgba: [0.45, 0.96, 0.80, 0.95],
+                fillHex: '#10b981', strokeHex: '#6ee7b7', label: 'Status LED Bar'
+            });
+            boxes.push({
+                x0: -38, x1: 38, y0: Du * 0.5, y1: Du * 0.5 + 5, z0: 1365, z1: 1392,
+                colorRgb: [0.92, 0.28, 0.10], wireColorRgba: [0.98, 0.55, 0.32, 0.90],
+                fillHex: '#ea580c', strokeHex: '#fdba74', label: 'NIBE Emblem'
+            });
+
+            // 6. Matte-anthracite top connection deck trim (z = 1490..1502 mm)
+            boxes.push({
+                x0: -W * 0.5 + 8, x1: W * 0.5 - 8, y0: -Du * 0.5 + 8, y1: Du * 0.5 - 24, z0: H - 10, z1: H + 2,
+                colorRgb: [0.22, 0.26, 0.32], wireColorRgba: [0.48, 0.56, 0.66, 0.80],
+                fillHex: '#334155', strokeHex: '#64748b', label: 'Top Pipe Deck'
+            });
+
+            // 7. All 5 Official NIBE S1157-13 Top Pipe Connections (XL1, XL6, XL9, XL7, XL2 — all Ø28 mm, live snap ports!)
+            const nibePorts = (hpModel && Array.isArray(hpModel.ports)) ? hpModel.ports : [];
+            const stubH = 83;
+            nibePorts.forEach(sp => {
+                const spSpec = getSystemSpec(sp.system);
+                const xLocal = s * (W * 0.5 - sp.xFromLeftMm);
+                const yLocal = -Du * 0.5 + sp.yFromBackMm;
+                const pStart = [Math.round(xLocal), Math.round(yLocal), H - 4];
+                const pEnd = [Math.round(xLocal), Math.round(yLocal), H + stubH];
+                branches.push({
+                    pts: [pStart, pEnd],
+                    dn: sp.dn,
+                    sides: 14,
+                    system: sp.system,
+                    colorRgb: sp.colorRgb || spSpec.colorRgb,
+                    colorHex: sp.colorHex || spSpec.colorHex
+                });
+                ports.push({
+                    id: sp.id,
+                    pt: pEnd,
+                    dir: [0, 0, 1],
+                    dn: sp.dn,
+                    system: sp.system,
+                    colorHex: sp.colorHex || spSpec.colorHex
+                });
+                sockets.push({
+                    pt: pEnd,
+                    dir: [0, 0, -1],
+                    dn: sp.dn,
+                    system: sp.system
+                });
+            });
+        } else if (type === 'hp_tank_bast9030') {
+            // NIBE-BIAWAR BA-ST 9030-1FEDC — 300 L Heat-Pump Tank (Ø673 × H1655 mm, depth A=780 mm, 3.85 m² coil, floor-anchored z=0..1655)
+            isVertical = true;
+            const tkModel = getHeatPumpModel('biawar_bast_9030_1fedc');
+            const outerD = tkModel ? tkModel.diameterMm : 673;
+            const R = outerD * 0.5;
+            const feetH = (tkModel && tkModel.feetHeightMm) ? tkModel.feetHeightMm : 21;
+            const H = tkModel ? tkModel.heightMm : 1655;
+            const stubLen = 63; // Rear stub (+63) + cylinder (673) + front flange (+44) = 780 mm official overall depth A!
+            mountDepthHalfMm = Math.round(R + stubLen + 8);
+
+            // 1. Three adjustable dark-charcoal leveling feet (z = 0..21 mm, +15/-0 mm range)
+            [0, 120, 240].forEach(deg => {
+                const radF = (deg + 30) * Math.PI / 180;
+                const fx = Math.round(Math.cos(radF) * (R - 95));
+                const fy = Math.round(Math.sin(radF) * (R - 95));
+                branches.push({
+                    pts: [[fx, fy, 0], [fx, fy, feetH]],
+                    dn: 48,
+                    sides: 12,
+                    colorRgb: [0.16, 0.19, 0.24],
+                    colorHex: '#334155',
+                    isEquipDetail: true
+                });
+            });
+
+            // 2. Molded dark-anthracite lower trim ring (z = 21..82 mm, Ø681 mm)
+            branches.push({
+                pts: [[0, 0, feetH], [0, 0, 82]],
+                dn: outerD + 8,
+                sides: 28,
+                colorRgb: [0.20, 0.24, 0.30],
+                colorHex: '#334155',
+                isTankBody: true
+            });
+
+            // 3. Main insulated brushed silver-grey removable polystyrene tank jacket (z = 82..1585 mm, exact Ø673 mm!)
+            branches.push({
+                pts: [[0, 0, 82], [0, 0, H - 70]],
+                dn: outerD,
+                sides: 28,
+                colorRgb: [0.80, 0.84, 0.89],
+                colorHex: '#94a3b8',
+                isTankBody: true,
+                isMainTank: true
+            });
+
+            // 4. Signature NIBE-BIAWAR slate-blue upper trim collar (z = 1435..1495 mm)
+            branches.push({
+                pts: [[0, 0, 1435], [0, 0, 1495]],
+                dn: outerD + 6,
+                sides: 28,
+                colorRgb: [0.14, 0.36, 0.58],
+                colorHex: '#0284c7',
+                isTankBody: true
+            });
+
+            // 5. Molded dark-anthracite beveled top dome cover (z = 1585..1655 mm)
+            branches.push({
+                pts: [
+                    [0, 0, H - 70],
+                    [0, 0, H - 35],
+                    [0, 0, H - 14],
+                    [0, 0, H]
+                ],
+                radii: [R + 4, R + 2, R - 18, R - 110],
+                dn: outerD + 8,
+                sides: 28,
+                colorRgb: [0.22, 0.26, 0.32],
+                colorHex: '#334155',
+                isTankBody: true
+            });
+
+            // 6. Centered top insulated magnesium anode port cap (G 1", z = 1652..1686 mm)
+            branches.push({
+                pts: [[0, 0, H - 3], [0, 0, H + 31]],
+                dn: 42,
+                sides: 14,
+                colorRgb: [0.82, 0.64, 0.24],
+                colorHex: '#d97706',
+                isEquipDetail: true
+            });
+
+            // 7. Authentic Front-Face Features (+Y room-facing side, Table 5 & 6)
+            // 7a. B: Inspection Opening (Ø120 mm / Ø192 mm bolted flange) + integrated G 1½" electric heater sleeve @ C = 315 mm
+            branches.push({
+                pts: [[0, R - 10, 315], [0, R + 32, 315]],
+                dn: 192,
+                sides: 18,
+                colorRgb: [0.22, 0.27, 0.34],
+                colorHex: '#1e293b',
+                isEquipDetail: true
+            });
+            branches.push({
+                pts: [[0, R + 32, 315], [0, R + 44, 315]],
+                dn: 54,
+                sides: 14,
+                colorRgb: [0.78, 0.60, 0.22],
+                colorHex: '#d97706',
+                isEquipDetail: true
+            });
+
+            // 7b. A: Analog Dial Thermometer Gauge (Ø10 pocket / Ø74 mm bezel + white dial @ D = 1,325 mm)
+            branches.push({
+                pts: [[0, R - 4, 1325], [0, R + 22, 1325]],
+                dn: 74,
+                sides: 16,
+                colorRgb: [0.14, 0.18, 0.24],
+                colorHex: '#0f172a',
+                isEquipDetail: true
+            });
+            branches.push({
+                pts: [[0, R + 22, 1325], [0, R + 27, 1325]],
+                dn: 56,
+                sides: 16,
+                colorRgb: [0.95, 0.97, 0.99],
+                colorHex: '#f8fafc',
+                isEquipDetail: true
+            });
+
+            // 8. Rear Temperature Sensor Pockets (G @ 507 mm, F @ 905 mm — Ø16 GW sleeves for NIBE BT6/BT7 probes)
+            const portDirY = -1; // Back spine (-Y), rotatable freely with T (45°/15°)
+            const sensorPockets = (tkModel && Array.isArray(tkModel.sensorPockets)) ? tkModel.sensorPockets : [];
+            sensorPockets.forEach(sp => {
+                branches.push({
+                    pts: [[0, Math.round(portDirY * (R - 6)), sp.zMm], [0, Math.round(portDirY * (R + 36)), sp.zMm]],
+                    dn: 28,
+                    sides: 12,
+                    colorRgb: [0.76, 0.60, 0.24],
+                    colorHex: '#eab308',
+                    isEquipDetail: true
+                });
+            });
+
+            // 9. All 5 Official DTR Rear Hydraulic Pipe Connections (I, H, E, D, C — heights 167, 255, 1025, 1205, 1398 mm!)
+            const tkPorts = (tkModel && Array.isArray(tkModel.ports)) ? tkModel.ports : [];
+            tkPorts.forEach(sp => {
+                const spSpec = getSystemSpec(sp.system);
+                const pStart = [0, Math.round(portDirY * (R - 10)), sp.zMm];
+                const pEnd = [0, Math.round(portDirY * (R + stubLen)), sp.zMm];
+                branches.push({
+                    pts: [pStart, pEnd],
+                    dn: sp.dn,
+                    sides: 14,
+                    system: sp.system,
+                    colorRgb: sp.colorRgb || spSpec.colorRgb,
+                    colorHex: sp.colorHex || spSpec.colorHex
+                });
+                ports.push({
+                    id: sp.id,
+                    pt: pEnd,
+                    dir: [0, portDirY, 0],
+                    dn: sp.dn,
+                    system: sp.system,
+                    colorHex: sp.colorHex || spSpec.colorHex
+                });
+                sockets.push({
+                    pt: pEnd,
+                    dir: [0, -portDirY, 0],
+                    dn: sp.dn,
+                    system: sp.system
+                });
+            });
+        } else if (type === 'hp_buffer_ukv100') {
+            // NIBE UKV 100 (088207) — 100 L Wall-Mounted Insulated Buffer Tank (Ø450 × H1012 mm, centered vertically on wall height z=-506..+506)
+            isVertical = true;
+            const ukvModel = getHeatPumpModel('nibe_ukv_100');
+            const outerD = ukvModel ? ukvModel.diameterMm : 450;
+            const R = outerD * 0.5;
+            const wallGap = (ukvModel && ukvModel.wallOffsetMm) ? ukvModel.wallOffsetMm : 25;
+            const bodyH = (ukvModel && ukvModel.bodyHeightMm) ? ukvModel.bodyHeightMm : 962;
+            const totalH = ukvModel ? ukvModel.heightMm : 1012;
+            const halfBody = bodyH * 0.5; // 481 mm
+            const halfTot = totalH * 0.5; // 506 mm
+            mountDepthHalfMm = Math.round(R + wallGap); // 250 mm -> cylinder back sits 25 mm off wall on brackets!
+
+            // 1. Dual heavy-duty rear steel wall-mounting brackets (-Y face hugging the wall cleanly!)
+            [-130, 130].forEach(bz => {
+                boxes.push({
+                    x0: -145, x1: 145, y0: -R - wallGap, y1: -R + 14, z0: bz - 22, z1: bz + 22,
+                    colorRgb: [0.22, 0.26, 0.32], wireColorRgba: [0.48, 0.56, 0.66, 0.80],
+                    fillHex: '#334155', strokeHex: '#64748b', label: 'Wall Mounting Bracket'
+                });
+            });
+
+            // 2. Molded matte-anthracite lower end cap (z = -481..-445 mm)
+            branches.push({
+                pts: [[0, 0, -halfBody], [0, 0, -halfBody + 36]],
+                dn: outerD + 6,
+                sides: 28,
+                colorRgb: [0.20, 0.24, 0.30],
+                colorHex: '#334155',
+                isTankBody: true
+            });
+
+            // 3. Main satin pearl-white insulated metal cylindrical body (z = -445..+445 mm, exact Ø450 mm!)
+            branches.push({
+                pts: [[0, 0, -halfBody + 36], [0, 0, halfBody - 36]],
+                dn: outerD,
+                sides: 28,
+                colorRgb: [0.93, 0.95, 0.97],
+                colorHex: '#e2e8f0',
+                isTankBody: true,
+                isMainTank: true
+            });
+
+            // 4. Signature NIBE emerald/teal upper accent collar band (z = +340..+378 mm)
+            branches.push({
+                pts: [[0, 0, 340], [0, 0, 378]],
+                dn: outerD + 5,
+                sides: 28,
+                colorRgb: [0.06, 0.62, 0.46],
+                colorHex: '#10b981',
+                isTankBody: true
+            });
+
+            // 5. Molded matte-anthracite upper end cap (z = +445..+481 mm)
+            branches.push({
+                pts: [[0, 0, halfBody - 36], [0, 0, halfBody]],
+                dn: outerD + 6,
+                sides: 28,
+                colorRgb: [0.20, 0.24, 0.30],
+                colorHex: '#334155',
+                isTankBody: true
+            });
+
+            // 6. Front NIBE orange emblem badge (+Y room-facing side) + submersible Ø9.5 sensor pocket
+            boxes.push({
+                x0: -34, x1: 34, y0: R - 3, y1: R + 5, z0: 255, z1: 280,
+                colorRgb: [0.92, 0.28, 0.10], wireColorRgba: [0.98, 0.55, 0.32, 0.90],
+                fillHex: '#ea580c', strokeHex: '#fdba74', label: 'NIBE Emblem'
+            });
+            branches.push({
+                pts: [[0, R - 4, -180], [0, R + 24, -180]],
+                dn: 22,
+                sides: 12,
+                colorRgb: [0.78, 0.62, 0.22],
+                colorHex: '#eab308',
+                isEquipDetail: true
+            });
+
+            // 7. All 4 Official G 1" Hydraulic Connections (XL8 & XL1 Top +Z; XL9 & XL2 Bottom -Z)
+            const ukvPorts = (ukvModel && Array.isArray(ukvModel.ports)) ? ukvModel.ports : [];
+            ukvPorts.forEach(sp => {
+                const spSpec = getSystemSpec(sp.system);
+                const isTop = sp.position === 'top';
+                const xLocal = Math.round(s * (sp.xOffsetMm || 0));
+                const zBase = isTop ? (halfBody - 6) : (-halfBody + 6);
+                const zTip = isTop ? halfTot : -halfTot;
+                const pStart = [xLocal, 0, zBase];
+                const pEnd = [xLocal, 0, zTip];
+                const dirZ = isTop ? 1 : -1;
+                branches.push({
+                    pts: [pStart, pEnd],
+                    dn: sp.dn,
+                    sides: 14,
+                    system: sp.system,
+                    colorRgb: sp.colorRgb || spSpec.colorRgb,
+                    colorHex: sp.colorHex || spSpec.colorHex
+                });
+                ports.push({
+                    id: sp.id,
+                    pt: pEnd,
+                    dir: [0, 0, dirZ],
+                    dn: sp.dn,
+                    system: sp.system,
+                    colorHex: sp.colorHex || spSpec.colorHex
+                });
+                sockets.push({
+                    pt: pEnd,
+                    dir: [0, 0, -dirZ],
+                    dn: sp.dn,
+                    system: sp.system
+                });
+            });
+        } else if (type === 'recup_unit') {
+            // Wall-mounted / Floor Recuperator (MVHR/ERV) Central Unit — supports exact manufacturer models & custom sizing
+            isVertical = true;
+            const devModel = getRecuperatorModel(opts.deviceModelId);
+            const W = devModel ? devModel.widthMm : Math.max(500, Math.min(1250, Number(opts.unitWidthMm) || 720));
+            const Du = devModel ? devModel.depthMm : Math.max(320, Math.min(850, Number(opts.unitDepthMm) || 560));
+            const H = devModel ? devModel.heightMm : Math.max(550, Math.min(1300, Number(opts.unitHeightMm) || 840));
+            const spigotDn = devModel ? devModel.primarySpigotDn : Math.max(125, D);
+            const portLayout = devModel ? (devModel.unitPortLayout || 'top') : (opts.unitPortLayout === 'top_bottom' ? 'top_bottom' : 'top');
+            const spigotH = devModel ? Math.max(22, Number(devModel.spigotHeightMm) || 40) : 90;
+            mountDepthHalfMm = Math.round(Du * 0.5 + 14);
+
+            // Insulated cabinet body
+            boxes.push({
+                x0: -W * 0.5, x1: W * 0.5, y0: -Du * 0.5, y1: Du * 0.5, z0: -H * 0.5, z1: H * 0.5,
+                colorRgb: devModel && devModel.id === 'zehnder_comfoair_q600_erv' ? [0.88, 0.90, 0.93] : [0.83, 0.87, 0.91],
+                wireColorRgba: [0.08, 0.76, 0.92, 0.95],
+                fillHex: '#cbd5e1',
+                strokeHex: devModel ? devModel.accentHex : '#0284c7',
+                label: devModel ? devModel.name : 'HRV Cabinet',
+                isMainBody: true
+            });
+            // Heavy-duty rear steel wall-mounting cleat bracket
+            boxes.push({
+                x0: -W * 0.5 - 16, x1: W * 0.5 + 16, y0: -Du * 0.5 - 14, y1: -Du * 0.5, z0: H * 0.16, z1: H * 0.36,
+                colorRgb: [0.24, 0.30, 0.38], wireColorRgba: [0.55, 0.64, 0.74, 0.85],
+                fillHex: '#334155', strokeHex: '#64748b', label: 'Wall Cleat'
+            });
+            // Front service access panel + control screen strip
+            boxes.push({
+                x0: -W * 0.38, x1: W * 0.38, y0: Du * 0.5, y1: Du * 0.5 + 14, z0: -H * 0.34, z1: H * 0.34,
+                colorRgb: [0.16, 0.22, 0.31], wireColorRgba: [0.38, 0.50, 0.66, 0.85],
+                fillHex: '#1e293b', strokeHex: '#475569', label: 'Front Panel'
+            });
+            boxes.push({
+                x0: -W * 0.18, x1: W * 0.18, y0: Du * 0.5 + 14, y1: Du * 0.5 + 22, z0: H * 0.14, z1: H * 0.24,
+                colorRgb: devModel && devModel.id === 'zehnder_comfoair_q600_erv' ? [0.06, 0.76, 0.52] : [0.06, 0.78, 0.92],
+                wireColorRgba: [0.40, 0.92, 1.0, 0.95],
+                fillHex: devModel ? devModel.accentHex : '#06b6d4', strokeHex: '#a5f3fc',
+                label: devModel ? devModel.shortName : 'HRV Display'
+            });
+
+            if (devModel && Array.isArray(devModel.spigots) && devModel.spigots.length > 0) {
+                // Exact manufacturer millimeter spigot coordinates (left edge -> X, back wall -> Y)
+                devModel.spigots.forEach(sp => {
+                    const spSpec = getSystemSpec(sp.system);
+                    const xLocal = s * (W * 0.5 - sp.xFromLeftMm);
+                    const yLocal = -Du * 0.5 + sp.yFromBackMm;
+                    const zBase = H * 0.5;
+                    const pStart = [Math.round(xLocal), Math.round(yLocal), Math.round(zBase)];
+                    const pEnd = [Math.round(xLocal), Math.round(yLocal), Math.round(zBase + spigotH)];
+                    const colRgb = sp.colorRgb || spSpec.colorRgb;
+                    const colHex = sp.colorHex || spSpec.colorHex;
+                    branches.push({
+                        pts: [pStart, pEnd],
+                        dn: sp.dn,
+                        system: sp.system,
+                        colorRgb: colRgb,
+                        colorHex: colHex
+                    });
+                    ports.push({
+                        id: sp.id,
+                        pt: pEnd,
+                        dir: [0, 0, 1],
+                        dn: sp.dn,
+                        system: sp.system,
+                        colorHex: colHex
+                    });
+                    sockets.push({
+                        pt: pEnd,
+                        dir: [0, 0, -1],
+                        dn: sp.dn,
+                        system: sp.system
+                    });
+                });
+                // Condensate drain only on counter-flow/enthalpy units that require a DN32 drain (not rotary wheel!)
+                if (devModel.id !== 'komfovent_domekt_r900v') {
+                    branches.push({
+                        pts: [[0, 0, -H * 0.5], [0, 0, -H * 0.5 - 55]],
+                        dn: 32,
+                        colorRgb: [0.32, 0.38, 0.46]
+                    });
+                }
+            } else {
+                // Generic / Custom HRV Unit: 4 Color-Coded Duct Spigots (mirrored Left/Right via flip!)
+                const spigotDefs = [
+                    { id: 'ODA', sys: 'recup_intake', x: -s * W * 0.33, y: -Du * 0.14, onBottom: false },
+                    { id: 'EHA', sys: 'recup_exhaust', x: -s * W * 0.11, y: Du * 0.14, onBottom: false },
+                    { id: 'SUP', sys: 'recup_supply', x: s * W * 0.11, y: -Du * 0.14, onBottom: portLayout === 'top_bottom' },
+                    { id: 'ETA', sys: 'recup_extract', x: s * W * 0.33, y: Du * 0.14, onBottom: portLayout === 'top_bottom' }
+                ];
+                spigotDefs.forEach(sp => {
+                    const spSpec = getSystemSpec(sp.sys);
+                    const zBase = sp.onBottom ? (-H * 0.5) : (H * 0.5);
+                    const zDir = sp.onBottom ? -1 : 1;
+                    const pStart = [Math.round(sp.x), Math.round(sp.y), Math.round(zBase)];
+                    const pEnd = [Math.round(sp.x), Math.round(sp.y), Math.round(zBase + zDir * spigotH)];
+                    branches.push({
+                        pts: [pStart, pEnd],
+                        dn: spigotDn,
+                        system: sp.sys,
+                        colorRgb: spSpec.colorRgb,
+                        colorHex: spSpec.colorHex
+                    });
+                    ports.push({
+                        id: sp.id,
+                        pt: pEnd,
+                        dir: [0, 0, zDir],
+                        dn: spigotDn,
+                        system: sp.sys,
+                        colorHex: spSpec.colorHex
+                    });
+                    sockets.push({
+                        pt: pEnd,
+                        dir: [0, 0, -zDir],
+                        dn: spigotDn,
+                        system: sp.sys
+                    });
+                });
+                // Condensate drain stub at bottom center (Ø32)
+                branches.push({
+                    pts: [[0, 0, -H * 0.5], [0, 0, -H * 0.5 - 55]],
+                    dn: 32,
+                    colorRgb: [0.32, 0.38, 0.46]
+                });
+            }
+        } else if (type === 'recup_manifold') {
+            // Distribution Manifold Box ("1 pipe in -> many pipes out" / Skrzynka rozdzielcza)
+            const branchCount = Math.max(2, Math.min(16, Number(opts.branchCount) || 8));
+            const branchDn = (Number(opts.branchDn) === 90) ? 90 : 75;
+            const trunkDn = Math.max(125, D);
+            const inletStyle = ['end', 'side', 'top'].includes(opts.inletStyle) ? opts.inletStyle : 'end';
+            const boxRows = (Number(opts.boxRows) === 2 && branchCount >= 4) ? 2 : 1;
+            const perRow = boxRows === 2 ? Math.ceil(branchCount / 2) : branchCount;
+            const pitch = branchDn >= 90 ? 116 : 98;
+            const boxX = Math.max(230, trunkDn + 70);
+            const boxY = Math.max(240, perRow * pitch + 56);
+            const boxZ = boxRows === 2
+                ? Math.max(trunkDn + 36, branchDn * 2 + 64)
+                : Math.max(trunkDn + 24, branchDn + 44);
+            const trunkStub = 76;
+            const brStub = 68;
+            mountDepthHalfMm = Math.round(boxX * 0.5);
+
+            // Galvanized steel insulated plenum housing
+            boxes.push({
+                x0: -boxX * 0.5, x1: boxX * 0.5, y0: -boxY * 0.5, y1: boxY * 0.5, z0: -boxZ * 0.5, z1: boxZ * 0.5,
+                colorRgb: [0.64, 0.70, 0.76], wireColorRgba: [0.38, 0.78, 0.96, 0.90],
+                fillHex: '#475569', strokeHex: '#94a3b8', label: `Manifold 1×Ø${trunkDn}→${branchCount}×Ø${branchDn}`, isMainBody: true
+            });
+            // Color-coded air-stream identification top band (Cyan=SUP / Gold=ETA)
+            boxes.push({
+                x0: -boxX * 0.44, x1: boxX * 0.44, y0: -boxY * 0.48, y1: boxY * 0.48, z0: boxZ * 0.5, z1: boxZ * 0.5 + 10,
+                useSystemColor: true, wireColorRgba: [1, 1, 1, 0.4],
+                label: 'Air Stream Band'
+            });
+
+            // 1 Main Trunk Inlet Spigot (end / side / top)
+            let inStart, inEnd, inDir;
+            if (inletStyle === 'side') {
+                inStart = [0, -s * boxY * 0.5, 0];
+                inEnd = [0, -s * (boxY * 0.5 + trunkStub), 0];
+                inDir = [0, -s, 0];
+            } else if (inletStyle === 'top') {
+                isVertical = true;
+                inStart = [0, 0, s * boxZ * 0.5];
+                inEnd = [0, 0, s * (boxZ * 0.5 + trunkStub)];
+                inDir = [0, 0, s];
+            } else {
+                inStart = [-boxX * 0.5, 0, 0];
+                inEnd = [-boxX * 0.5 - trunkStub, 0, 0];
+                inDir = [-1, 0, 0];
+            }
+            branches.push({ pts: [inStart, inEnd], dn: trunkDn });
+            ports.push({ id: 'trunk_in', pt: inEnd, dir: inDir, dn: trunkDn });
+            sockets.push({ pt: inEnd, dir: [-inDir[0], -inDir[1], -inDir[2]], dn: trunkDn });
+
+            // N Branch Spigots OUT along +X
+            const zRows = boxRows === 2 ? [-(branchDn * 0.5 + 14), (branchDn * 0.5 + 14)] : [0];
+            let portIdx = 1;
+            for (let row = 0; row < zRows.length; row++) {
+                const countInRow = (row === 0) ? perRow : (branchCount - perRow);
+                if (countInRow <= 0) continue;
+                const ySpan = (countInRow - 1) * pitch;
+                for (let i = 0; i < countInRow; i++) {
+                    const py = Math.round(-ySpan * 0.5 + i * pitch);
+                    const pz = Math.round(zRows[row]);
+                    const pA = [boxX * 0.5, py, pz];
+                    const pB = [boxX * 0.5 + brStub, py, pz];
+                    branches.push({ pts: [pA, pB], dn: branchDn });
+                    ports.push({ id: `out_${portIdx}`, pt: pB, dir: [1, 0, 0], dn: branchDn });
+                    sockets.push({ pt: pB, dir: [-1, 0, 0], dn: branchDn });
+                    portIdx += 1;
+                }
+            }
+        } else if (type === 'recup_silencer_h' || type === 'recup_silencer_v') {
+            const isVertSil = (type === 'recup_silencer_v');
+            if (isVertSil) isVertical = true;
+            const bodyLen = Math.max(400, Math.min(1200, Number(opts.silencerLengthMm) || 600));
+            const outerDn = D + 90;
+            const endStub = 65;
+            const halfB = bodyLen * 0.5;
+            if (isVertSil) {
+                branches.push(
+                    { pts: [[0, 0, -halfB], [0, 0, halfB]], dn: outerDn, colorRgb: [0.68, 0.73, 0.79] },
+                    { pts: [[0, 0, -halfB - endStub], [0, 0, -halfB]], dn: D },
+                    { pts: [[0, 0, halfB], [0, 0, halfB + endStub]], dn: D }
+                );
+                ports.push(
+                    { id: 'bottom', pt: [0, 0, -halfB - endStub], dir: [0, 0, -1], dn: D },
+                    { id: 'top', pt: [0, 0, halfB + endStub], dir: [0, 0, 1], dn: D }
+                );
+                sockets.push(
+                    { pt: [0, 0, -halfB - endStub], dir: [0, 0, 1], dn: D },
+                    { pt: [0, 0, halfB + endStub], dir: [0, 0, -1], dn: D }
+                );
+            } else {
+                branches.push(
+                    { pts: [[-halfB, 0, 0], [halfB, 0, 0]], dn: outerDn, colorRgb: [0.68, 0.73, 0.79] },
+                    { pts: [[-halfB - endStub, 0, 0], [-halfB, 0, 0]], dn: D },
+                    { pts: [[halfB, 0, 0], [halfB + endStub, 0, 0]], dn: D }
+                );
+                ports.push(
+                    { id: 'inlet', pt: [-halfB - endStub, 0, 0], dir: [-1, 0, 0], dn: D },
+                    { id: 'outlet', pt: [halfB + endStub, 0, 0], dir: [1, 0, 0], dn: D }
+                );
+                sockets.push(
+                    { pt: [-halfB - endStub, 0, 0], dir: [1, 0, 0], dn: D },
+                    { pt: [halfB + endStub, 0, 0], dir: [-1, 0, 0], dn: D }
+                );
+            }
+        } else if (type === 'recup_anemostat_1' || type === 'recup_anemostat_2') {
+            isVertical = true;
+            const nPorts = (type === 'recup_anemostat_2') ? 2 : 1;
+            const brDn = (Number(opts.branchDn) === 90) ? 90 : 75;
+            const boxX = 200;
+            const boxY = nPorts === 2 ? Math.max(220, brDn * 2 + 65) : 165;
+            const boxZ0 = 60, boxZ1 = 170;
+            const zSpigot = Math.round(0.5 * (boxZ0 + boxZ1));
+            // White ceiling anemostat cone + flange at Z = 0
+            branches.push(
+                { pts: [[0, 0, 0], [0, 0, 24]], dn: 168, colorRgb: [0.95, 0.96, 0.98] },
+                { pts: [[0, 0, 24], [0, 0, boxZ0 + 8]], dn: 125, colorRgb: [0.74, 0.78, 0.84] }
+            );
+            // Concealed steel plenum box above ceiling plane
+            boxes.push({
+                x0: -boxX * 0.5, x1: boxX * 0.5, y0: -boxY * 0.5, y1: boxY * 0.5, z0: boxZ0, z1: boxZ1,
+                colorRgb: [0.60, 0.66, 0.73], wireColorRgba: [0.38, 0.80, 0.96, 0.85],
+                fillHex: '#475569', strokeHex: '#94a3b8', label: `Plenum ${nPorts}×Ø${brDn}`, isMainBody: true
+            });
+            const yOffs = nPorts === 2 ? [-(brDn * 0.5 + 16), (brDn * 0.5 + 16)] : [0];
+            yOffs.forEach((yo, idx) => {
+                const pA = [-boxX * 0.5, Math.round(yo), zSpigot];
+                const pB = [-boxX * 0.5 - 65, Math.round(yo), zSpigot];
+                branches.push({ pts: [pA, pB], dn: brDn });
+                ports.push({ id: nPorts === 2 ? `in_${idx + 1}` : 'inlet', pt: pB, dir: [-1, 0, 0], dn: brDn });
+                sockets.push({ pt: pB, dir: [1, 0, 0], dn: brDn });
+            });
+        } else if (type === 'recup_wall_diffuser') {
+            isVertical = true;
+            const brDn = (Number(opts.branchDn) === 90) ? 90 : 75;
+            mountDepthHalfMm = 10;
+            // Front linear slot diffuser bezel (+Y into room)
+            boxes.push({
+                x0: -165, x1: 165, y0: 0, y1: 22, z0: -48, z1: 48,
+                colorRgb: [0.94, 0.96, 0.98], wireColorRgba: [0.08, 0.78, 0.92, 0.95],
+                fillHex: '#f1f5f9', strokeHex: '#06b6d4', label: 'Wall Slot Diffuser', isMainBody: true
+            });
+            // Rear concealed steel plenum box
+            boxes.push({
+                x0: -145, x1: 145, y0: -135, y1: 0, z0: -58, z1: 58,
+                colorRgb: [0.60, 0.66, 0.72], wireColorRgba: [0.50, 0.62, 0.74, 0.85],
+                fillHex: '#475569', strokeHex: '#94a3b8', label: 'Wall Plenum'
+            });
+            const pA = [0, -135, 0], pB = [0, -205, 0];
+            branches.push({ pts: [pA, pB], dn: brDn });
+            ports.push({ id: 'inlet', pt: pB, dir: [0, -1, 0], dn: brDn });
+            sockets.push({ pt: pB, dir: [0, 1, 0], dn: brDn });
+        } else if (type === 'recup_wall_grille') {
+            isVertical = true;
+            const gDn = Math.max(125, D);
+            const fw = gDn + 80;
+            mountDepthHalfMm = 12;
+            // Exterior stainless louver hood facing +Y
+            boxes.push({
+                x0: -fw * 0.5, x1: fw * 0.5, y0: 0, y1: 68, z0: -fw * 0.5, z1: fw * 0.5,
+                colorRgb: [0.74, 0.79, 0.84], wireColorRgba: [0.10, 0.80, 0.55, 0.92],
+                fillHex: '#94a3b8', strokeHex: '#10b981', label: 'Exterior Wall Grille', isMainBody: true
+            });
+            // Through-wall round duct sleeve exiting -Y
+            const pA = [0, 0, 0], pB = [0, -155, 0];
+            branches.push({ pts: [pA, pB], dn: gDn });
+            ports.push({ id: 'duct', pt: pB, dir: [0, -1, 0], dn: gDn });
+            sockets.push({ pt: pB, dir: [0, 1, 0], dn: gDn });
+        } else if (type === 'recup_wye_y') {
+            // Symmetrical aerodynamic Y-splitter ("Portki" 1 IN -> 2 x 45° OUT)
+            const inL = Math.max(D * 0.85, 65);
+            const armL = Math.max(D * 1.35, 95);
+            const c45 = Math.SQRT1_2;
+            const endL = [armL * c45, armL * c45, 0];
+            const endR = [armL * c45, -armL * c45, 0];
+            branches.push(
+                { pts: [[-inL, 0, 0], [0, 0, 0]], dn: D },
+                { pts: [[0, 0, 0], [armL * 0.35 * c45, armL * 0.35 * c45, 0], endL], dn: D2 },
+                { pts: [[0, 0, 0], [armL * 0.35 * c45, -armL * 0.35 * c45, 0], endR], dn: D2 }
+            );
+            ports.push(
+                { id: 'inlet', pt: [-inL, 0, 0], dir: [-1, 0, 0], dn: D },
+                { id: 'branch_L', pt: endL, dir: [c45, c45, 0], dn: D2 },
+                { id: 'branch_R', pt: endR, dir: [c45, -c45, 0], dn: D2 }
+            );
+            sockets.push(
+                { pt: [-inL, 0, 0], dir: [1, 0, 0], dn: D },
+                { pt: endL, dir: [-c45, -c45, 0], dn: D2 },
+                { pt: endR, dir: [-c45, c45, 0], dn: D2 }
+            );
+        } else if (type === 'recup_oval_round') {
+            // Flat/Oval-to-Round duct transition adapter
+            const wM = Math.max(60, Number(opts.widthMm) || 117);
+            const hM = Math.max(40, Number(opts.heightMm) || 52);
+            const prof = (opts.profile === 'rect') ? 'rect' : 'oval';
+            const halfL = Math.max(105, Math.round(Math.max(wM, D) * 0.65));
+            // Flat side (-X -> 0)
+            branches.push(
+                { pts: [[-halfL, 0, 0], [-10, 0, 0]], dn: D, profile: prof, widthMm: wM, heightMm: hM },
+                { pts: [[-10, 0, 0], [halfL, 0, 0]], dn: D }
+            );
+            // Mid transition housing block
+            boxes.push({
+                x0: -32, x1: 32, y0: -Math.max(wM, D) * 0.48, y1: Math.max(wM, D) * 0.48,
+                z0: -Math.max(hM, D) * 0.48, z1: Math.max(hM, D) * 0.48,
+                colorRgb: [0.68, 0.74, 0.80], wireColorRgba: [0.40, 0.85, 0.95, 0.85],
+                fillHex: '#64748b', strokeHex: '#94a3b8', label: 'Oval↔Round Body'
+            });
+            ports.push(
+                { id: 'flat_in', pt: [-halfL, 0, 0], dir: [-1, 0, 0], dn: D, profile: prof, widthMm: wM, heightMm: hM },
+                { id: 'round_out', pt: [halfL, 0, 0], dir: [1, 0, 0], dn: D }
+            );
+            sockets.push(
+                { pt: [halfL, 0, 0], dir: [-1, 0, 0], dn: D }
+            );
+        } else if (type === 'recup_flat_elbow_90') {
+            const wM = Math.max(60, Number(opts.widthMm) || 117);
+            const hM = Math.max(40, Number(opts.heightMm) || 52);
+            const prof = (opts.profile === 'rect') ? 'rect' : 'oval';
+            const Rb = Math.round(Math.max(wM * 0.85, 75));
+            const fStub = 45;
+            const steps = 10;
+            const pts = [[-(Rb + fStub), 0, 0]];
+            for (let k = 0; k <= steps; k++) {
+                const phi = (k / steps) * (Math.PI * 0.5);
+                pts.push([-Rb + Rb * Math.sin(phi), s * Rb * (1 - Math.cos(phi)), 0]);
+            }
+            const outPt = [0, s * (Rb + fStub), 0];
+            pts.push(outPt);
+            branches.push({ pts, dn: D, profile: prof, widthMm: wM, heightMm: hM });
+            ports.push(
+                { id: 'inlet', pt: [-(Rb + fStub), 0, 0], dir: [-1, 0, 0], dn: D, profile: prof, widthMm: wM, heightMm: hM },
+                { id: 'outlet', pt: outPt, dir: [0, s, 0], dn: D, profile: prof, widthMm: wM, heightMm: hM }
+            );
+        } else if (type === 'recup_flat_elbow_v') {
+            isVertical = true;
+            const wM = Math.max(60, Number(opts.widthMm) || 117);
+            const hM = Math.max(40, Number(opts.heightMm) || 52);
+            const prof = (opts.profile === 'rect') ? 'rect' : 'oval';
+            const Rb = Math.round(Math.max(hM * 1.15, 58));
+            const fStub = 45;
+            const steps = 10;
+            const pts = [[-(Rb + fStub), 0, 0]];
+            for (let k = 0; k <= steps; k++) {
+                const phi = (k / steps) * (Math.PI * 0.5);
+                pts.push([-Rb + Rb * Math.sin(phi), 0, s * Rb * (1 - Math.cos(phi))]);
+            }
+            const outPt = [0, 0, s * (Rb + fStub)];
+            pts.push(outPt);
+            branches.push({ pts, dn: D, profile: prof, widthMm: wM, heightMm: hM });
+            ports.push(
+                { id: 'inlet', pt: [-(Rb + fStub), 0, 0], dir: [-1, 0, 0], dn: D, profile: prof, widthMm: wM, heightMm: hM },
+                { id: 'outlet', pt: outPt, dir: [0, 0, s], dn: D, profile: prof, widthMm: wM, heightMm: hM }
+            );
+        } else if (type === 'recup_damper') {
+            const halfL = 85;
+            branches.push(
+                { pts: [[-halfL, 0, 0], [halfL, 0, 0]], dn: D + 8, colorRgb: [0.68, 0.73, 0.79] }
+            );
+            // Quadrant handle sticking out sideways so damper is instantly recognizable in 2D & 3D
+            boxes.push({
+                x0: -20, x1: 20, y0: D * 0.5, y1: D * 0.5 + 58, z0: -14, z1: 14,
+                colorRgb: [0.90, 0.22, 0.24], wireColorRgba: [1.0, 0.5, 0.5, 0.95],
+                fillHex: '#dc2626', strokeHex: '#fecaca', label: 'Damper Lever'
+            });
+            ports.push(
+                { id: 'inlet', pt: [-halfL, 0, 0], dir: [-1, 0, 0], dn: D },
+                { id: 'outlet', pt: [halfL, 0, 0], dir: [1, 0, 0], dn: D }
+            );
+            sockets.push(
+                { pt: [-halfL, 0, 0], dir: [1, 0, 0], dn: D },
+                { pt: [halfL, 0, 0], dir: [-1, 0, 0], dn: D }
+            );
+        } else if (type === 'elbow_88_floor') {
+            // Starts vertical from floor (jastrych at Z=0) going down, sweeps 88° into a 2% declining outlet!
+            isVertical = true;
+            const theta = 88 * Math.PI / 180;
+            const Rb = Math.round(Math.max(D * 0.68, 38));
+            const topStub = Math.round(Math.max(D * 0.16, 14));
+            const outStub = Math.round(Math.max(D * 0.42, 16));
+            const steps = 12;
+            const pts = [[0, 0, 0]];
+            for (let k = 0; k <= steps; k++) {
+                const phi = (k / steps) * theta;
+                pts.push([Rb * (1 - Math.cos(phi)), 0, -topStub - Rb * Math.sin(phi)]);
+            }
+            const outDir = [Math.sin(theta), 0, -Math.cos(theta)];
+            const arcEnd = pts[pts.length - 1];
+            const outPt = [arcEnd[0] + outDir[0] * outStub, 0, arcEnd[2] + outDir[2] * outStub];
+            pts.push(outPt);
+            branches.push({ pts, dn: D });
+            ports.push(
+                { id: 'inlet_top', pt: [0, 0, 0], dir: [0, 0, 1], dn: D },
+                { id: 'outlet', pt: outPt, dir: outDir, dn: D }
+            );
+            sockets.push(
+                { pt: [0, 0, 0], dir: [0, 0, -1], dn: D },
+                { pt: outPt, dir: [-outDir[0], 0, -outDir[2]], dn: D }
+            );
+        } else if (type === 'elbow_88_drop') {
+            // Receives a 2% declining branch along +X and bends 88° straight vertical down (-Z)
+            isVertical = true;
+            const alpha = 2 * Math.PI / 180; // 2° downward entry pitch -> 88° bend to vertical
+            const Rb = Math.round(Math.max(D * 0.92, 26));
+            const steps = 12;
+            const inDirFlow = [Math.cos(alpha), 0, -Math.sin(alpha)];
+            const arcStart = [-Rb + Rb * Math.sin(alpha), 0, -Rb + Rb * Math.cos(alpha)];
+            const inPtRaw = [arcStart[0] - inDirFlow[0] * stub, 0, arcStart[2] - inDirFlow[2] * stub];
+            const zShift = -inPtRaw[2]; // Align inlet centerline at Z = 0
+            const pts = [[inPtRaw[0], 0, 0]];
+            for (let k = 0; k <= steps; k++) {
+                const phi = alpha + (k / steps) * (Math.PI * 0.5 - alpha);
+                pts.push([-Rb + Rb * Math.sin(phi), 0, -Rb + Rb * Math.cos(phi) + zShift]);
+            }
+            const outPt = [0, 0, -Rb - stub + zShift];
+            pts.push(outPt);
+            branches.push({ pts, dn: D });
+            ports.push(
+                { id: 'inlet', pt: [inPtRaw[0], 0, 0], dir: [-inDirFlow[0], 0, -inDirFlow[2]], dn: D },
+                { id: 'outlet_down', pt: outPt, dir: [0, 0, -1], dn: D }
+            );
+            sockets.push(
+                { pt: [inPtRaw[0], 0, 0], dir: inDirFlow, dn: D },
+                { pt: outPt, dir: [0, 0, 1], dn: D }
+            );
+        } else if (type === 'elbow_15') {
+            pushHorizElbow(15, 1.15);
+        } else if (type === 'elbow_30') {
+            pushHorizElbow(30, 1.05);
+        } else if (type === 'elbow_45') {
+            pushHorizElbow(45, 0.95);
+        } else if (type === 'elbow_67') {
+            pushHorizElbow(67.5, 0.92);
+        } else if (type === 'elbow_88_horiz') {
+            pushHorizElbow(88, 0.90);
+        } else if (type === 'elbow_90') {
+            pushHorizElbow(90, 0.88);
+        } else if (type === 'sweep_90') {
+            pushHorizElbow(90, 1.78);
+        } else if (type === 'offset_2x45') {
+            const Rb = Math.max(D * 0.85, 22);
+            const diag = Math.max(D * 0.9, 24);
+            const ang = Math.PI / 4;
+            const c45 = Math.SQRT1_2;
+            const rawPts = [[-stub, 0, 0]];
+            for (let k = 0; k <= 6; k++) {
+                const phi = (k / 6) * ang;
+                rawPts.push([Rb * Math.sin(phi), s * Rb * (1 - Math.cos(phi)), 0]);
+            }
+            const aEnd = rawPts[rawPts.length - 1];
+            const bStart = [aEnd[0] + diag * c45, aEnd[1] + s * diag * c45, 0];
+            rawPts.push(bStart);
+            const c2x = bStart[0] + Rb * c45;
+            const c2y = bStart[1] - s * Rb * c45;
+            for (let k = 1; k <= 6; k++) {
+                const psi = ang * (1 - k / 6);
+                rawPts.push([c2x - Rb * Math.sin(psi), c2y + s * Rb * Math.cos(psi), 0]);
+            }
+            const endPtRaw = rawPts[rawPts.length - 1];
+            rawPts.push([endPtRaw[0] + stub, endPtRaw[1], 0]);
+            const mx = 0.5 * (rawPts[0][0] + rawPts[rawPts.length - 1][0]);
+            const my = 0.5 * (rawPts[0][1] + rawPts[rawPts.length - 1][1]);
+            const pts = rawPts.map(p => [p[0] - mx, p[1] - my, 0]);
+            const inPt = pts[0], outPt = pts[pts.length - 1];
+            branches.push({ pts, dn: D });
+            ports.push(
+                { id: 'inlet', pt: inPt, dir: [-1, 0, 0], dn: D },
+                { id: 'outlet', pt: outPt, dir: [1, 0, 0], dn: D }
+            );
+            sockets.push(
+                { pt: inPt, dir: [1, 0, 0], dn: D },
+                { pt: outPt, dir: [-1, 0, 0], dn: D }
+            );
+        } else if (type === 'u_bend_180') {
+            const Rb = Math.max(D * 1.15, 28);
+            const uStub = Math.max(D * 0.55, 18);
+            const shiftX = Rb * 0.35;
+            const pts = [[-uStub - shiftX, -s * Rb, 0]];
+            for (let k = 0; k <= 16; k++) {
+                const phi = (k / 16) * Math.PI;
+                pts.push([Rb * Math.sin(phi) - shiftX, -s * Rb * Math.cos(phi), 0]);
+            }
+            const outPt = [-uStub - shiftX, s * Rb, 0];
+            pts.push(outPt);
+            const inPt = pts[0];
+            branches.push({ pts, dn: D });
+            ports.push(
+                { id: 'inlet', pt: inPt, dir: [-1, 0, 0], dn: D },
+                { id: 'outlet', pt: outPt, dir: [-1, 0, 0], dn: D }
+            );
+            sockets.push(
+                { pt: inPt, dir: [1, 0, 0], dn: D },
+                { pt: outPt, dir: [1, 0, 0], dn: D }
+            );
+        } else if (type === 'elbow_90_down') {
+            pushVertElbow(90, -1);
+        } else if (type === 'elbow_90_up') {
+            pushVertElbow(90, 1);
+        } else if (type === 'elbow_45_down') {
+            pushVertElbow(45, -1);
+        } else if (type === 'elbow_45_up') {
+            pushVertElbow(45, 1);
+        } else if (type === 'wye_45') {
+            const halfL = Math.max(D * 1.35, 40);
+            const brL = Math.max(D * 1.55, 44);
+            const c45 = Math.SQRT1_2;
+            const brEnd = [brL * c45, s * brL * c45, 0];
+            branches.push(
+                { pts: [[-halfL, 0, 0], [halfL, 0, 0]], dn: D },
+                { pts: [[-D * 0.25, 0, 0], [0, 0, 0], brEnd], dn: D2 }
+            );
+            ports.push(
+                { id: 'inlet', pt: [-halfL, 0, 0], dir: [-1, 0, 0], dn: D },
+                { id: 'outlet', pt: [halfL, 0, 0], dir: [1, 0, 0], dn: D },
+                { id: 'branch', pt: brEnd, dir: [c45, s * c45, 0], dn: D2 }
+            );
+            sockets.push(
+                { pt: [-halfL, 0, 0], dir: [1, 0, 0], dn: D },
+                { pt: [halfL, 0, 0], dir: [-1, 0, 0], dn: D },
+                { pt: brEnd, dir: [-c45, -s * c45, 0], dn: D2 }
+            );
+        } else if (type === 'tee_90') {
+            const halfL = Math.max(D * 1.2, 36);
+            const brL = Math.max(D * 1.25, 38);
+            const brEnd = [0, s * brL, 0];
+            branches.push(
+                { pts: [[-halfL, 0, 0], [halfL, 0, 0]], dn: D },
+                { pts: [[0, 0, 0], brEnd], dn: D2 }
+            );
+            ports.push(
+                { id: 'inlet', pt: [-halfL, 0, 0], dir: [-1, 0, 0], dn: D },
+                { id: 'outlet', pt: [halfL, 0, 0], dir: [1, 0, 0], dn: D },
+                { id: 'branch', pt: brEnd, dir: [0, s, 0], dn: D2 }
+            );
+            sockets.push(
+                { pt: [-halfL, 0, 0], dir: [1, 0, 0], dn: D },
+                { pt: [halfL, 0, 0], dir: [-1, 0, 0], dn: D },
+                { pt: brEnd, dir: [0, -s, 0], dn: D2 }
+            );
+        } else if (type === 'cross_45') {
+            const halfL = Math.max(D * 1.38, 42);
+            const brL = Math.max(D * 1.5, 44);
+            const c45 = Math.SQRT1_2;
+            const brLft = [brL * c45, brL * c45, 0];
+            const brRgt = [brL * c45, -brL * c45, 0];
+            branches.push(
+                { pts: [[-halfL, 0, 0], [halfL, 0, 0]], dn: D },
+                { pts: [[0, 0, 0], brLft], dn: D2 },
+                { pts: [[0, 0, 0], brRgt], dn: D2 }
+            );
+            ports.push(
+                { id: 'inlet', pt: [-halfL, 0, 0], dir: [-1, 0, 0], dn: D },
+                { id: 'outlet', pt: [halfL, 0, 0], dir: [1, 0, 0], dn: D },
+                { id: 'branch_L', pt: brLft, dir: [c45, c45, 0], dn: D2 },
+                { id: 'branch_R', pt: brRgt, dir: [c45, -c45, 0], dn: D2 }
+            );
+            sockets.push(
+                { pt: [-halfL, 0, 0], dir: [1, 0, 0], dn: D },
+                { pt: [halfL, 0, 0], dir: [-1, 0, 0], dn: D },
+                { pt: brLft, dir: [-c45, -c45, 0], dn: D2 },
+                { pt: brRgt, dir: [-c45, c45, 0], dn: D2 }
+            );
+        } else if (type === 'cross_90') {
+            const halfL = Math.max(D * 1.22, 36);
+            branches.push(
+                { pts: [[-halfL, 0, 0], [halfL, 0, 0]], dn: D },
+                { pts: [[0, -halfL, 0], [0, halfL, 0]], dn: D2 }
+            );
+            ports.push(
+                { id: 'inlet', pt: [-halfL, 0, 0], dir: [-1, 0, 0], dn: D },
+                { id: 'outlet', pt: [halfL, 0, 0], dir: [1, 0, 0], dn: D },
+                { id: 'branch_L', pt: [0, halfL, 0], dir: [0, 1, 0], dn: D2 },
+                { id: 'branch_R', pt: [0, -halfL, 0], dir: [0, -1, 0], dn: D2 }
+            );
+            sockets.push(
+                { pt: [-halfL, 0, 0], dir: [1, 0, 0], dn: D },
+                { pt: [halfL, 0, 0], dir: [-1, 0, 0], dn: D },
+                { pt: [0, halfL, 0], dir: [0, -1, 0], dn: D2 },
+                { pt: [0, -halfL, 0], dir: [0, 1, 0], dn: D2 }
+            );
+        } else if (type === 'p_trap') {
+            isVertical = true;
+            const Rb = Math.max(D * 0.92, 26);
+            const pStub = Math.max(D * 0.55, 18);
+            const pts = [[-2 * Rb, 0, 0.75 * Rb]];
+            // Bottom 180° water-seal U-loop
+            for (let k = 0; k <= 12; k++) {
+                const phi = (k / 12) * Math.PI;
+                pts.push([-Rb - Rb * Math.cos(phi), 0, -Rb - Rb * Math.sin(phi)]);
+            }
+            // Top 90° sweep out to horizontal Z = 0
+            for (let k = 1; k <= 8; k++) {
+                const phi = (k / 8) * (Math.PI * 0.5);
+                pts.push([Rb - Rb * Math.cos(phi), 0, -Rb + Rb * Math.sin(phi)]);
+            }
+            const outPt = [Rb + pStub, 0, 0];
+            pts.push(outPt);
+            const inPt = pts[0];
+            branches.push({ pts, dn: D });
+            ports.push(
+                { id: 'inlet_top', pt: inPt, dir: [0, 0, 1], dn: D },
+                { id: 'outlet', pt: outPt, dir: [1, 0, 0], dn: D }
+            );
+            sockets.push(
+                { pt: inPt, dir: [0, 0, -1], dn: D },
+                { pt: outPt, dir: [-1, 0, 0], dn: D }
+            );
+        } else if (type === 'cleanout') {
+            const halfL = Math.max(D * 1.32, 40);
+            const neckL = Math.max(D * 1.15, 34);
+            const neckDir = normalizeVec3([0.45, s * 0.45, 0.77]);
+            const capPt = [neckDir[0] * neckL, neckDir[1] * neckL, neckDir[2] * neckL];
+            branches.push(
+                { pts: [[-halfL, 0, 0], [halfL, 0, 0]], dn: D },
+                { pts: [[0, 0, 0], capPt], dn: Math.max(16, Math.round(D * 0.86)) }
+            );
+            ports.push(
+                { id: 'inlet', pt: [-halfL, 0, 0], dir: [-1, 0, 0], dn: D },
+                { id: 'outlet', pt: [halfL, 0, 0], dir: [1, 0, 0], dn: D }
+            );
+            sockets.push(
+                { pt: [-halfL, 0, 0], dir: [1, 0, 0], dn: D },
+                { pt: [halfL, 0, 0], dir: [-1, 0, 0], dn: D }
+            );
+            caps.push({ pt: capPt, dir: neckDir, dn: Math.max(18, Math.round(D * 0.96)) });
+        } else if (type === 'reducer') {
+            const halfL = Math.max(D * 0.92, 34);
+            const rStub = Math.max(D * 0.28, 12);
+            const r1 = D * 0.5;
+            const r2 = D2 * 0.5;
+            const dzShift = r1 - r2; // Crown-aligned eccentric reducer (standard anti-airlock)
+            const pts = [[-halfL, 0, 0], [-halfL + rStub, 0, 0]];
+            const radii = [r1, r1];
+            const taperSteps = 6;
+            for (let k = 1; k <= taperSteps; k++) {
+                const t = k / taperSteps;
+                const x = (-halfL + rStub) + t * (2 * halfL - 2 * rStub);
+                pts.push([x, 0, dzShift * t]);
+                radii.push(r1 + (r2 - r1) * t);
+            }
+            pts.push([halfL, 0, dzShift]);
+            radii.push(r2);
+            branches.push({ pts, radii, dn: D, dnEnd: D2 });
+            ports.push(
+                { id: 'inlet', pt: [-halfL, 0, 0], dir: [-1, 0, 0], dn: D },
+                { id: 'outlet', pt: [halfL, 0, dzShift], dir: [1, 0, 0], dn: D2 }
+            );
+            sockets.push(
+                { pt: [-halfL, 0, 0], dir: [1, 0, 0], dn: D },
+                { pt: [halfL, 0, dzShift], dir: [-1, 0, 0], dn: D2 }
+            );
+        } else {
+            pushHorizElbow(45, 0.95);
+        }
+
+        let maxR = D;
+        branches.forEach(br => {
+            br.pts.forEach(p => {
+                const d = Math.hypot(p[0], p[1]);
+                if (d > maxR) maxR = d;
+            });
+        });
+        boxes.forEach(bx => {
+            [[bx.x0, bx.y0], [bx.x1, bx.y0], [bx.x1, bx.y1], [bx.x0, bx.y1]].forEach(p => {
+                const d = Math.hypot(p[0], p[1]);
+                if (d > maxR) maxR = d;
+            });
+        });
+
+        return { branches, boxes, ports, sockets, caps, isVertical, mountDepthHalfMm, boundingR: Math.round(maxR + D * 0.35) };
+    }
+
+    function computeFittingWorldGeom(fitting) {
+        if (!fitting || !Array.isArray(fitting.pos)) return null;
+        const spec = getFittingSpec(fitting.type);
+        const local = computeFittingLocalGeom(fitting.type, fitting.diameterMm, fitting.secondaryDiameterMm, fitting.flip, fitting);
+        const rad = ((Number(fitting.yawDeg) || 0) * Math.PI) / 180;
+        const c = Math.cos(rad);
+        const s = Math.sin(rad);
+        const px = fitting.pos[0], py = fitting.pos[1], pz = fitting.pos[2];
+
+        function xformPt(p) {
+            return [
+                Math.round((px + p[0] * c - p[1] * s) * 10) / 10,
+                Math.round((py + p[0] * s + p[1] * c) * 10) / 10,
+                Math.round((pz + p[2]) * 10) / 10
+            ];
+        }
+        function xformDir(d) {
+            return normalizeVec3([d[0] * c - d[1] * s, d[0] * s + d[1] * c, d[2]]);
+        }
+
+        return {
+            spec,
+            isVertical: local.isVertical,
+            mountDepthHalfMm: local.mountDepthHalfMm,
+            boundingR: local.boundingR,
+            branches: local.branches.map(br => ({
+                pts: br.pts.map(xformPt),
+                radii: br.radii ? br.radii.slice() : null,
+                dn: br.dn,
+                dnEnd: br.dnEnd || br.dn,
+                sides: br.sides || 14,
+                isTankBody: !!br.isTankBody,
+                isMainTank: !!br.isMainTank,
+                isEquipDetail: !!br.isEquipDetail,
+                profile: br.profile || 'round',
+                widthMm: br.widthMm || null,
+                heightMm: br.heightMm || null,
+                system: br.system || null,
+                colorRgb: br.colorRgb || null,
+                colorHex: br.colorHex || null
+            })),
+            boxes: (local.boxes || []).map(bx => ({
+                localBox: { x0: bx.x0, x1: bx.x1, y0: bx.y0, y1: bx.y1, z0: bx.z0, z1: bx.z1 },
+                poly2D: [
+                    xformPt([bx.x0, bx.y0, 0]),
+                    xformPt([bx.x1, bx.y0, 0]),
+                    xformPt([bx.x1, bx.y1, 0]),
+                    xformPt([bx.x0, bx.y1, 0])
+                ],
+                zMin: Math.round(pz + bx.z0),
+                zMax: Math.round(pz + bx.z1),
+                colorRgb: bx.colorRgb || null,
+                wireColorRgba: bx.wireColorRgba || null,
+                fillHex: bx.fillHex || null,
+                strokeHex: bx.strokeHex || null,
+                useSystemColor: !!bx.useSystemColor,
+                isMainBody: !!bx.isMainBody,
+                label: bx.label || ''
+            })),
+            ports: local.ports.map(pt => ({
+                id: pt.id,
+                pt: xformPt(pt.pt),
+                dir: xformDir(pt.dir),
+                dn: pt.dn,
+                profile: pt.profile || 'round',
+                widthMm: pt.widthMm || null,
+                heightMm: pt.heightMm || null,
+                system: pt.system || null,
+                colorHex: pt.colorHex || null
+            })),
+            sockets: local.sockets.map(sk => ({
+                pt: xformPt(sk.pt),
+                dir: xformDir(sk.dir),
+                dn: sk.dn,
+                system: sk.system || null
+            })),
+            caps: (local.caps || []).map(cp => ({
+                pt: xformPt(cp.pt),
+                dir: xformDir(cp.dir),
+                dn: cp.dn
+            }))
+        };
     }
 
     /**
@@ -794,7 +2717,9 @@
     }
 
     function compilePipe3D(pipe, allPipesContext) {
-        if (!pipe || !Array.isArray(pipe.segments) || pipe.segments.length === 0) return null;
+        const hasSegs = pipe && Array.isArray(pipe.segments) && pipe.segments.length > 0;
+        const hasFits = pipe && Array.isArray(pipe.fittings) && pipe.fittings.length > 0;
+        if (!pipe || (!hasSegs && !hasFits)) return null;
 
         // Collect all non-vertical Cold Water segments across ALL pipes so Hot/Recirc can arch over them
         const contextPipes = Array.isArray(allPipesContext) && allPipesContext.length > 0 ? allPipesContext : [pipe];
@@ -814,12 +2739,15 @@
 
         const skeletonParts3D = [];
         const compiledSegments = [];
+        const compiledFittings = [];
+        const fittingsByTypeDn = Object.create(null);
         const nodeMap = Object.create(null);
         const penetrations = [];
         const slotPenGroups = Object.create(null);
         const lengthByDn = Object.create(null);
         const lengthBySystem = Object.create(null);
         const lengthBySystemDn = Object.create(null);
+        const lengthBySpecKey = Object.create(null);
 
         let xMin = Infinity, xMax = -Infinity;
         let yMin = Infinity, yMax = -Infinity;
@@ -845,9 +2773,19 @@
             if (dn > nodeMap[key].maxDn) nodeMap[key].maxDn = dn;
         }
 
+        const pipeFallbackSys = pipe.system === 'water_bundle'
+            ? 'cold_water'
+            : (pipe.system === 'recuperation' ? 'recup_supply' : pipe.system);
+
         pipe.segments.forEach((seg, idx) => {
-            const segSys = sanitizeSegmentSystem(seg.system, pipe.system === 'water_bundle' ? 'cold_water' : pipe.system);
+            const segSys = sanitizeSegmentSystem(seg.system, pipeFallbackSys);
             const sysSpec = getSystemSpec(segSys);
+            const segTrade = getTradeForSystem(segSys);
+            const isRecup = !!sysSpec.isRecuperation;
+            const segProfile = (seg.profile === 'oval' || seg.profile === 'rect') ? seg.profile : 'round';
+            const isNonCirc = (segProfile !== 'round');
+            const segWidthMm = isNonCirc ? (seg.widthMm || Math.max(seg.diameterMm, 120)) : seg.diameterMm;
+            const segHeightMm = isNonCirc ? (seg.heightMm || Math.min(seg.diameterMm, 60)) : seg.diameterMm;
             const analysis = analyzeSegmentClearance(seg);
             const dnSpec = DIAMETER_CATALOG[seg.diameterMm] || DIAMETER_CATALOG[sysSpec.defaultDiameterMm] || DIAMETER_CATALOG[110];
             const outerR = (dnSpec.outerMm || seg.diameterMm) * 0.5;
@@ -855,7 +2793,7 @@
             const socketLen = Math.min(dnSpec.socketLengthMm || 34, analysis.totalLenMm * 0.35);
 
             // Detect Hot/Recirculation intersections over Cold Water -> smooth arched overpass!
-            const crossovers = (!analysis.isVertical) ? findHotOverColdCrossovers(seg, segSys, allColdSegs) : [];
+            const crossovers = (!analysis.isVertical && !isRecup) ? findHotOverColdCrossovers(seg, segSys, allColdSegs) : [];
             const centerline3D = crossovers.length > 0 ? buildCenterlineWithCrossovers(seg, crossovers) : null;
 
             // Adjust segment length and outer Z clearance to reflect any crossover arch rise
@@ -892,18 +2830,41 @@
                 }
             }
 
+            const sizeLabel = isNonCirc
+                ? `${segProfile === 'rect' ? `Rect ${segWidthMm}×${segHeightMm}` : `Oval ${segHeightMm}×${segWidthMm}`}${seg.insulated ? ' ISO' : ''}`
+                : `${isRecup ? (seg.ductType === 'peflex' ? 'PE-FLEX ' : 'Spiro ') : ''}Ø${seg.diameterMm}${seg.insulated ? ' ISO' : ''}`;
+
             totalLengthMm += segActualLenMm;
             lengthByDn[seg.diameterMm] = (lengthByDn[seg.diameterMm] || 0) + segActualLenMm;
             lengthBySystem[segSys] = (lengthBySystem[segSys] || 0) + segActualLenMm;
             const sysDnKey = `${segSys}:${seg.diameterMm}`;
             lengthBySystemDn[sysDnKey] = (lengthBySystemDn[sysDnKey] || 0) + segActualLenMm;
+            const specBomKey = `${segSys}|${sizeLabel}`;
+            lengthBySpecKey[specBomKey] = (lengthBySpecKey[specBomKey] || 0) + segActualLenMm;
 
-            registerNode(seg.p1, seg.diameterMm, segSys);
-            registerNode(seg.p2, seg.diameterMm, segSys);
+            if (!isNonCirc) {
+                registerNode(seg.p1, seg.diameterMm, segSys);
+                registerNode(seg.p2, seg.diameterMm, segSys);
+            }
 
-            // 1. Main Pipe Barrel (smooth curved arch tube when crossing over Cold Water, or straight cylinder)
-            const barrelPart = (centerline3D && centerline3D.length > 2)
-                ? buildCurvedTubePart(
+            // 1. Main Pipe / Duct Barrel (Oval/Rect profile prism, curved water arch, or round cylinder)
+            let barrelPart = null;
+            if (isNonCirc) {
+                barrelPart = buildProfileSegmentPart(
+                    `${pipe.id}_${seg.id}_BARREL`,
+                    `${sysSpec.shortName} ${sizeLabel} (${segActualLenMm} mm)`,
+                    'pipe_pvc_barrel',
+                    seg.p1,
+                    seg.p2,
+                    segProfile,
+                    segWidthMm,
+                    segHeightMm,
+                    sysSpec.colorRgb,
+                    seg.profileAngleDeg || 0,
+                    true
+                );
+            } else if (centerline3D && centerline3D.length > 2) {
+                barrelPart = buildCurvedTubePart(
                     `${pipe.id}_${seg.id}_BARREL`,
                     `${sysSpec.shortName} Ø${seg.diameterMm} Overpass Arc (${segActualLenMm} mm)`,
                     'pipe_pvc_barrel',
@@ -911,10 +2872,11 @@
                     outerR,
                     sysSpec.colorRgb,
                     14
-                )
-                : buildCylinderPart(
+                );
+            } else {
+                barrelPart = buildCylinderPart(
                     `${pipe.id}_${seg.id}_BARREL`,
-                    `${sysSpec.shortName} Ø${seg.diameterMm} (${segActualLenMm} mm)`,
+                    `${sysSpec.shortName} ${sizeLabel} (${segActualLenMm} mm)`,
                     'pipe_pvc_barrel',
                     seg.p1,
                     seg.p2,
@@ -923,21 +2885,53 @@
                     14,
                     true
                 );
+            }
             if (barrelPart) {
                 barrelPart.segmentId = seg.id;
                 barrelPart.system = segSys;
+                barrelPart.trade = segTrade;
                 barrelPart.diameterMm = seg.diameterMm;
                 skeletonParts3D.push(barrelPart);
                 expandBounds(barrelPart);
             }
 
-            // 2. Socket Bell Hub / Press Coupling + Seal Ring near p2 (aligned with end tangent)
+            // 1b. Thermal / Acoustic Insulation Jacket (+22 mm) on insulated recuperation ducts
+            if (isRecup && seg.insulated && analysis.totalLenMm >= 90) {
+                const axis = normalizeVec3([seg.p2[0] - seg.p1[0], seg.p2[1] - seg.p1[1], seg.p2[2] - seg.p1[2]]);
+                const inset = Math.min(45, analysis.totalLenMm * 0.12);
+                const isoA = [seg.p1[0] + axis[0] * inset, seg.p1[1] + axis[1] * inset, seg.p1[2] + axis[2] * inset];
+                const isoB = [seg.p2[0] - axis[0] * inset, seg.p2[1] - axis[1] * inset, seg.p2[2] - axis[2] * inset];
+                const isoCol = [0.28, 0.33, 0.40];
+                const isoPart = isNonCirc
+                    ? buildProfileSegmentPart(
+                        `${pipe.id}_${seg.id}_ISO`,
+                        `Insulated Jacket ${sizeLabel}`,
+                        'pipe_duct_insulation',
+                        isoA, isoB, segProfile, segWidthMm + 44, segHeightMm + 44,
+                        isoCol, seg.profileAngleDeg || 0, true
+                    )
+                    : buildCylinderPart(
+                        `${pipe.id}_${seg.id}_ISO`,
+                        `Insulated Jacket Ø${seg.diameterMm + 44}`,
+                        'pipe_duct_insulation',
+                        isoA, isoB, outerR + 22, isoCol, 14, true
+                    );
+                if (isoPart) {
+                    isoPart.segmentId = seg.id;
+                    isoPart.system = segSys;
+                    isoPart.trade = segTrade;
+                    skeletonParts3D.push(isoPart);
+                    expandBounds(isoPart);
+                }
+            }
+
+            // 2. Socket Bell Hub / Press Coupling / Galvanized Duct Flange near p2
             if (analysis.totalLenMm >= 65) {
                 const endPrev = (centerline3D && centerline3D.length >= 2)
                     ? centerline3D[centerline3D.length - 2]
                     : seg.p1;
                 const endSegLen = Math.hypot(seg.p2[0] - endPrev[0], seg.p2[1] - endPrev[1], seg.p2[2] - endPrev[2]);
-                const effSocketLen = Math.min(socketLen, Math.max(12, endSegLen * 0.85));
+                const effSocketLen = Math.min(isNonCirc ? 28 : socketLen, Math.max(12, endSegLen * 0.85));
                 const axis = normalizeVec3([
                     seg.p2[0] - endPrev[0],
                     seg.p2[1] - endPrev[1],
@@ -948,45 +2942,63 @@
                     seg.p2[1] - axis[1] * effSocketLen,
                     seg.p2[2] - axis[2] * effSocketLen
                 ];
-                const bellPart = buildCylinderPart(
-                    `${pipe.id}_${seg.id}_SOCKET`,
-                    `${sysSpec.shortName} Ø${seg.diameterMm} Fitting`,
-                    'pipe_pvc_socket',
-                    bellStart,
-                    seg.p2,
-                    socketR,
-                    sysSpec.socketColorRgb,
-                    14,
-                    true
-                );
-                if (bellPart) {
-                    bellPart.segmentId = seg.id;
-                    bellPart.system = segSys;
-                    skeletonParts3D.push(bellPart);
-                }
+                if (isNonCirc) {
+                    const flangePart = buildProfileSegmentPart(
+                        `${pipe.id}_${seg.id}_FLANGE`,
+                        `Duct Coupler ${sizeLabel}`,
+                        'pipe_pvc_socket',
+                        bellStart, seg.p2, segProfile, segWidthMm + 12, segHeightMm + 12,
+                        sysSpec.socketColorRgb, seg.profileAngleDeg || 0, true
+                    );
+                    if (flangePart) {
+                        flangePart.segmentId = seg.id;
+                        flangePart.system = segSys;
+                        flangePart.trade = segTrade;
+                        skeletonParts3D.push(flangePart);
+                    }
+                } else {
+                    const bellPart = buildCylinderPart(
+                        `${pipe.id}_${seg.id}_SOCKET`,
+                        `${sysSpec.shortName} Ø${seg.diameterMm} Fitting`,
+                        'pipe_pvc_socket',
+                        bellStart,
+                        seg.p2,
+                        socketR,
+                        sysSpec.socketColorRgb,
+                        14,
+                        true
+                    );
+                    if (bellPart) {
+                        bellPart.segmentId = seg.id;
+                        bellPart.system = segSys;
+                        bellPart.trade = segTrade;
+                        skeletonParts3D.push(bellPart);
+                    }
 
-                // Seal ring lip (dark EPDM for sewage, metallic press ring for water)
-                const ringThick = sysSpec.isWater ? 5 : 8;
-                const gasketEnd = [
-                    bellStart[0] + axis[0] * ringThick,
-                    bellStart[1] + axis[1] * ringThick,
-                    bellStart[2] + axis[2] * ringThick
-                ];
-                const gasketPart = buildCylinderPart(
-                    `${pipe.id}_${seg.id}_GASKET`,
-                    `${sysSpec.isWater ? 'Press Ring' : 'EPDM Seal'} Ø${seg.diameterMm}`,
-                    'pipe_pvc_gasket',
-                    bellStart,
-                    gasketEnd,
-                    socketR + 1.2,
-                    sysSpec.gasketColorRgb,
-                    14,
-                    false
-                );
-                if (gasketPart) {
-                    gasketPart.segmentId = seg.id;
-                    gasketPart.system = segSys;
-                    skeletonParts3D.push(gasketPart);
+                    // Seal ring lip (dark EPDM for sewage, metallic ring for water & ducts)
+                    const ringThick = (sysSpec.isWater || isRecup) ? 5 : 8;
+                    const gasketEnd = [
+                        bellStart[0] + axis[0] * ringThick,
+                        bellStart[1] + axis[1] * ringThick,
+                        bellStart[2] + axis[2] * ringThick
+                    ];
+                    const gasketPart = buildCylinderPart(
+                        `${pipe.id}_${seg.id}_GASKET`,
+                        `${isRecup ? 'Duct Seal Ring' : (sysSpec.isWater ? 'Press Ring' : 'EPDM Seal')} Ø${seg.diameterMm}`,
+                        'pipe_pvc_gasket',
+                        bellStart,
+                        gasketEnd,
+                        socketR + 1.2,
+                        sysSpec.gasketColorRgb,
+                        14,
+                        false
+                    );
+                    if (gasketPart) {
+                        gasketPart.segmentId = seg.id;
+                        gasketPart.system = segSys;
+                        gasketPart.trade = segTrade;
+                        skeletonParts3D.push(gasketPart);
+                    }
                 }
             }
 
@@ -1011,13 +3023,14 @@
                     });
                 } else {
                     const padR = sysSpec.isWater ? 10 : 12;
+                    const penRadius = isNonCirc ? (Math.max(segWidthMm, segHeightMm) * 0.5 + padR) : (outerR + padR);
                     const sleevePart = buildCylinderPart(
                         `${pipe.id}_${seg.id}_PENETRATION_SLEEVE`,
-                        `Concrete Floor Penetration Collar Ø${seg.diameterMm + padR * 2}`,
+                        `Concrete Floor Penetration Collar Ø${Math.round(penRadius * 2)}`,
                         'pipe_floor_penetration',
                         [px, py, CONCRETE_Z_BOT - 8],
                         [px, py, CONCRETE_Z_TOP + 8],
-                        outerR + padR,
+                        penRadius,
                         sysSpec.sleeveColorRgb,
                         16,
                         true
@@ -1025,6 +3038,7 @@
                     if (sleevePart) {
                         sleevePart.segmentId = seg.id;
                         sleevePart.system = segSys;
+                        sleevePart.trade = segTrade;
                         skeletonParts3D.push(sleevePart);
                         expandBounds(sleevePart);
                     }
@@ -1032,12 +3046,13 @@
                         kind: 'circular_core',
                         segmentId: seg.id,
                         system: segSys,
+                        trade: segTrade,
                         x: px,
                         y: py,
                         zBottom: CONCRETE_Z_BOT,
                         zTop: CONCRETE_Z_TOP,
                         diameterMm: seg.diameterMm,
-                        coreDrillMm: seg.diameterMm + padR * 2
+                        coreDrillMm: Math.round(penRadius * 2)
                     });
                 }
             }
@@ -1045,12 +3060,18 @@
             compiledSegments.push({
                 ...seg,
                 system: segSys,
+                trade: segTrade,
+                profile: segProfile,
+                widthMm: segWidthMm,
+                heightMm: segHeightMm,
+                sizeLabel,
                 colorHex: sysSpec.colorHex,
                 borderHex: sysSpec.borderHex,
                 highlightHex: sysSpec.highlightHex,
                 systemName: sysSpec.shortName,
                 systemIcon: sysSpec.icon,
                 isWater: !!sysSpec.isWater,
+                isRecuperation: isRecup,
                 index: idx,
                 ...analysis,
                 totalLenMm: segActualLenMm,
@@ -1170,10 +3191,244 @@
                 );
                 if (hubPart) {
                     hubPart.system = node.system;
+                    hubPart.trade = getTradeForSystem(node.system);
                     skeletonParts3D.push(hubPart);
                 }
             }
         });
+
+        // 5. Explicit Hydraulic Elbows, Fittings & Recuperation Equipment (HRV units, 1→N manifolds, silencers, diffusers, bends)
+        (Array.isArray(pipe.fittings) ? pipe.fittings : []).forEach((fit, fIdx) => {
+            const fitSys = sanitizeSegmentSystem(fit.system, pipeFallbackSys);
+            const sysSpec = getSystemSpec(fitSys);
+            const fitTrade = getTradeForSystem(fitSys);
+            const geom = computeFittingWorldGeom(fit);
+            if (!geom) return;
+
+            const bomDevM = fit.type === 'recup_unit' && fit.deviceModelId ? getRecuperatorModel(fit.deviceModelId) : null;
+            const bomHpM = (fit.type === 'hp_nibe_s1157' || fit.type === 'hp_tank_bast9030' || fit.type === 'hp_buffer_ukv100') && fit.deviceModelId
+                ? getHeatPumpModel(fit.deviceModelId)
+                : null;
+            const bomDnTag = fit.type === 'recup_manifold'
+                ? `${fit.diameterMm}→${fit.branchCount || 8}×${fit.branchDn || 75}`
+                : (fit.type === 'recup_unit'
+                    ? (bomDevM
+                        ? `${bomDevM.shortName} (${bomDevM.widthMm}×${bomDevM.depthMm}×${bomDevM.heightMm})`
+                        : `${fit.unitWidthMm || 720}×${fit.unitDepthMm || 560} (4×Ø${fit.diameterMm})`)
+                    : (bomHpM
+                        ? (bomHpM.diameterMm
+                            ? `Ø${bomHpM.diameterMm}×${bomHpM.heightMm} (300L)`
+                            : `${bomHpM.widthMm}×${bomHpM.depthMm}×${bomHpM.heightMm}`)
+                        : String(fit.diameterMm)));
+            const bomKey = `${fitSys}:${fit.type}:${bomDnTag}`;
+            fittingsByTypeDn[bomKey] = (fittingsByTypeDn[bomKey] || 0) + 1;
+
+            // Main swept body branches (slightly deeper socket shade for realistic molded fitting contrast)
+            const bodyRgb = [
+                Math.min(1, sysSpec.colorRgb[0] * 0.94 + 0.03),
+                Math.min(1, sysSpec.colorRgb[1] * 0.94 + 0.02),
+                Math.min(1, sysSpec.colorRgb[2] * 0.94 + 0.02)
+            ];
+
+            // 5a. Oriented 3D Equipment Cabinets, Manifold Plenums, Diffuser Boxes & Damper Handles
+            (geom.boxes || []).forEach((bx, bxIdx) => {
+                const bxRgb = bx.useSystemColor ? sysSpec.colorRgb : (bx.colorRgb || [0.68, 0.74, 0.80]);
+                const boxPart = buildOrientedBoxPart(
+                    `${pipe.id}_${fit.id}_BOX_${bxIdx}`,
+                    bx.label || `${geom.spec.name} Housing`,
+                    'pipe_equipment_box',
+                    bx.localBox,
+                    fit.pos,
+                    fit.yawDeg,
+                    bxRgb,
+                    bx.wireColorRgba || [0.40, 0.82, 0.95, 0.85]
+                );
+                if (boxPart) {
+                    boxPart.fittingId = fit.id;
+                    boxPart.system = fitSys;
+                    boxPart.trade = fitTrade;
+                    skeletonParts3D.push(boxPart);
+                    expandBounds(boxPart);
+                }
+            });
+
+            // 5b. Swept Circular & Flat/Oval Branches / Spigots
+            geom.branches.forEach((br, bIdx) => {
+                const brSys = br.system || fitSys;
+                const brRgb = br.colorRgb || (br.system ? getSystemSpec(br.system).colorRgb : bodyRgb);
+                let part = null;
+                if (br.profile === 'oval' || br.profile === 'rect') {
+                    part = buildProfileSweptPart(
+                        `${pipe.id}_${fit.id}_BODY_${bIdx}`,
+                        `${sysSpec.shortName} ${geom.spec.name}`,
+                        'pipe_pvc_barrel',
+                        br.pts,
+                        br.profile,
+                        br.widthMm || 117,
+                        br.heightMm || 52,
+                        brRgb,
+                        true
+                    );
+                } else {
+                    const radiiArg = br.radii ? br.radii : (br.dn * 0.5);
+                    part = buildSweptTubePart(
+                        `${pipe.id}_${fit.id}_BODY_${bIdx}`,
+                        `${sysSpec.shortName} ${geom.spec.name} Ø${br.dn}`,
+                        (br.isTankBody || br.isEquipDetail) ? 'pipe_equipment_box' : 'pipe_pvc_barrel',
+                        br.pts,
+                        radiiArg,
+                        brRgb,
+                        br.sides || 14,
+                        true
+                    );
+                }
+                if (part) {
+                    part.fittingId = fit.id;
+                    part.system = brSys;
+                    part.trade = fitTrade;
+                    part.diameterMm = br.dn;
+                    skeletonParts3D.push(part);
+                    expandBounds(part);
+                }
+            });
+
+            // 5c. Flared Socket Bells (kielichy) & EPDM / Press / Duct Seal Rings at each fitting port
+            geom.sockets.forEach((sk, sIdx) => {
+                const skSys = sk.system || fitSys;
+                const skSpec = getSystemSpec(skSys);
+                const dnSpec = DIAMETER_CATALOG[sk.dn] || DIAMETER_CATALOG[skSpec.defaultDiameterMm] || DIAMETER_CATALOG[110];
+                const sockR = (dnSpec.socketOuterMm || (sk.dn + 8)) * 0.5;
+                const sockLen = Math.max(12, Math.min(dnSpec.socketLengthMm || 34, sk.dn * 0.36));
+                const sEnd = [
+                    sk.pt[0] + sk.dir[0] * sockLen,
+                    sk.pt[1] + sk.dir[1] * sockLen,
+                    sk.pt[2] + sk.dir[2] * sockLen
+                ];
+                const bellPart = buildCylinderPart(
+                    `${pipe.id}_${fit.id}_SOCK_${sIdx}`,
+                    `${geom.spec.name} Socket Ø${sk.dn}`,
+                    'pipe_pvc_socket',
+                    sk.pt,
+                    sEnd,
+                    sockR,
+                    skSpec.socketColorRgb,
+                    14,
+                    true
+                );
+                if (bellPart) {
+                    bellPart.fittingId = fit.id;
+                    bellPart.system = skSys;
+                    bellPart.trade = fitTrade;
+                    skeletonParts3D.push(bellPart);
+                    expandBounds(bellPart);
+                }
+
+                const ringT = (skSpec.isWater || skSpec.isRecuperation) ? 5 : 7;
+                const gEnd = [
+                    sk.pt[0] + sk.dir[0] * ringT,
+                    sk.pt[1] + sk.dir[1] * ringT,
+                    sk.pt[2] + sk.dir[2] * ringT
+                ];
+                const gasketPart = buildCylinderPart(
+                    `${pipe.id}_${fit.id}_GASK_${sIdx}`,
+                    `${skSpec.isRecuperation ? 'Duct Seal' : (skSpec.isWater ? 'Press Ring' : 'EPDM Seal')} Ø${sk.dn}`,
+                    'pipe_pvc_gasket',
+                    sk.pt,
+                    gEnd,
+                    sockR + 1.4,
+                    skSpec.gasketColorRgb,
+                    14,
+                    false
+                );
+                if (gasketPart) {
+                    gasketPart.fittingId = fit.id;
+                    gasketPart.system = skSys;
+                    gasketPart.trade = fitTrade;
+                    skeletonParts3D.push(gasketPart);
+                }
+            });
+
+            // Threaded Inspection Caps (for Cleanout Tee)
+            (geom.caps || []).forEach((cp, cIdx) => {
+                const capR = cp.dn * 0.56;
+                const capLen = Math.max(14, cp.dn * 0.24);
+                const cEnd = [
+                    cp.pt[0] + cp.dir[0] * capLen,
+                    cp.pt[1] + cp.dir[1] * capLen,
+                    cp.pt[2] + cp.dir[2] * capLen
+                ];
+                const capPart = buildCylinderPart(
+                    `${pipe.id}_${fit.id}_CAP_${cIdx}`,
+                    `Cleanout Screw Cap Ø${cp.dn}`,
+                    'pipe_pvc_gasket',
+                    cp.pt,
+                    cEnd,
+                    capR,
+                    [0.18, 0.22, 0.28],
+                    8,
+                    true
+                );
+                if (capPart) {
+                    capPart.fittingId = fit.id;
+                    capPart.system = fitSys;
+                    capPart.trade = fitTrade;
+                    skeletonParts3D.push(capPart);
+                    expandBounds(capPart);
+                }
+            });
+
+            // Compute outer Z bounds across fitting branches AND equipment boxes
+            let fzMin = Infinity, fzMax = -Infinity;
+            geom.branches.forEach(br => {
+                const p0 = br.pts[0], pLast = br.pts[br.pts.length - 1];
+                const isPureVert = p0 && pLast && Math.hypot(pLast[0] - p0[0], pLast[1] - p0[1]) < 4;
+                const zPad = isPureVert ? 0 : (br.radii ? Math.max(...br.radii) : ((br.heightMm || br.dn) * 0.5));
+                br.pts.forEach(p => {
+                    if (p[2] - zPad < fzMin) fzMin = p[2] - zPad;
+                    if (p[2] + zPad > fzMax) fzMax = p[2] + zPad;
+                });
+            });
+            (geom.boxes || []).forEach(bx => {
+                if (bx.zMin < fzMin) fzMin = bx.zMin;
+                if (bx.zMax > fzMax) fzMax = bx.zMax;
+            });
+            if (!Number.isFinite(fzMin)) { fzMin = fit.pos[2] - fit.diameterMm * 0.5; fzMax = fit.pos[2] + fit.diameterMm * 0.5; }
+
+            const devModel = fit.deviceModelId ? (getRecuperatorModel(fit.deviceModelId) || getHeatPumpModel(fit.deviceModelId)) : null;
+            compiledFittings.push({
+                ...fit,
+                system: fitSys,
+                trade: fitTrade,
+                index: fIdx,
+                typeName: devModel ? devModel.name : geom.spec.name,
+                typeShortName: devModel ? devModel.shortName : geom.spec.shortName,
+                deviceModelName: devModel ? devModel.name : null,
+                category: geom.spec.category,
+                wallMountable: !!geom.spec.wallMountable,
+                hasSecondaryDn: !!geom.spec.hasSecondaryDn,
+                isVertical: geom.isVertical,
+                mountDepthHalfMm: geom.mountDepthHalfMm,
+                boundingR: geom.boundingR,
+                colorHex: sysSpec.colorHex,
+                borderHex: sysSpec.borderHex,
+                highlightHex: sysSpec.highlightHex,
+                systemName: sysSpec.shortName,
+                systemIcon: sysSpec.icon,
+                isWater: !!sysSpec.isWater,
+                isRecuperation: !!sysSpec.isRecuperation,
+                zOuterMin: Math.round(fzMin),
+                zOuterMax: Math.round(fzMax),
+                branches: geom.branches,
+                boxes: geom.boxes,
+                ports: geom.ports,
+                sockets: geom.sockets,
+                caps: geom.caps
+            });
+        });
+
+        if (!Number.isFinite(xMin)) {
+            xMin = 0; xMax = 0; yMin = 0; yMax = 0; zMin = 0; zMax = 0;
+        }
 
         const footprint2D = [
             [xMin, yMin],
@@ -1183,17 +3438,28 @@
         ];
 
         const pipeSys = ALLOWED_PIPE_SYSTEMS.includes(pipe.system) ? pipe.system : 'sewage';
-        const hasWater = compiledSegments.some(s => s.isWater);
-        const primarySpec = getSystemSpec(compiledSegments[0].system);
+        const hasRecup = pipeSys === 'recuperation'
+            || compiledSegments.some(s => s.isRecuperation)
+            || compiledFittings.some(f => f.isRecuperation);
+        const hasWater = !hasRecup && (pipeSys === 'water_bundle'
+            || compiledSegments.some(s => s.isWater)
+            || compiledFittings.some(f => f.isWater));
+        const pipeTrade = hasRecup ? 'recuperation' : (hasWater ? 'water' : 'sewage');
+        const firstSysId = (compiledSegments[0] && compiledSegments[0].system)
+            || (compiledFittings[0] && compiledFittings[0].system)
+            || (pipeSys === 'water_bundle' ? 'cold_water' : (pipeSys === 'recuperation' ? 'recup_supply' : pipeSys));
+        const primarySpec = getSystemSpec(firstSysId);
 
         return {
             id: pipe.id,
             name: pipe.name,
             shortName: pipe.name,
             system: pipeSys,
+            trade: pipeTrade,
             isWaterPipe: hasWater,
-            systemIcon: pipeSys === 'water_bundle' ? '💧' : primarySpec.icon,
-            category: hasWater ? 'water_pipe' : 'sewage_pipe',
+            isRecuperationPipe: hasRecup,
+            systemIcon: hasRecup ? '🌀' : (pipeSys === 'water_bundle' ? '💧' : primarySpec.icon),
+            category: hasRecup ? 'recuperation_duct' : (hasWater ? 'water_pipe' : 'sewage_pipe'),
             isPipe: true,
             isRoomFurniture: true, // Enables seamless 3D rendering in objects_3d.html & walkthrough_3d.html
             room: pipe.roomId,
@@ -1201,10 +3467,12 @@
             floor: pipe.floor,
             hostWallId: 'FLOOR_UPPER_CONCRETE',
             normal: [0, 0, 1],
-            material: pipeSys === 'water_bundle' ? 'pex_ppr_water' : primarySpec.materialId,
+            material: pipeSys === 'water_bundle'
+                ? 'pex_ppr_water'
+                : (hasRecup ? 'hvac_recuperation' : primarySpec.materialId),
             materialLabel: pipeSys === 'water_bundle'
                 ? 'Domestic Water 3-Line Bundle (Cold Blue / Hot Red / Recirc Violet)'
-                : primarySpec.name,
+                : (hasRecup ? 'Recuperation MVHR Ductwork & Equipment (PE-FLEX / Spiro / Oval)' : primarySpec.name),
             colorHex: primarySpec.colorHex,
             xMin, xMax, yMin, yMax,
             zBottom: zMin,
@@ -1220,13 +3488,41 @@
             lengthByDn,
             lengthBySystem,
             lengthBySystemDn,
+            lengthBySpecKey,
             jointCount,
+            fittingCount: compiledFittings.length,
+            fittingsByTypeDn,
             penetrations,
             segments: compiledSegments,
+            fittings: compiledFittings,
             footprint2D,
             skeletonParts3D,
             frontParts3D: []
         };
+    }
+
+    // =========================================================================
+    // UNDO / REDO SNAPSHOT HISTORY ENGINE (WITH DRAG BATCHING)
+    // =========================================================================
+    const MAX_HISTORY = 60;
+    const undoStack = [];
+    const redoStack = [];
+    let isRestoringHistory = false;
+    let batchDepth = 0;
+    let batchSnapshot = null;
+
+    function clonePipeList(list) {
+        return JSON.parse(JSON.stringify(Array.isArray(list) ? list : []));
+    }
+
+    function recordUndoTransition(prevList, nextList) {
+        if (isRestoringHistory || batchDepth > 0) return;
+        const prevJson = JSON.stringify(prevList || []);
+        const nextJson = JSON.stringify(nextList || []);
+        if (prevJson === nextJson) return;
+        undoStack.push(JSON.parse(prevJson));
+        if (undoStack.length > MAX_HISTORY) undoStack.shift();
+        redoStack.length = 0;
     }
 
     // =========================================================================
@@ -1237,6 +3533,7 @@
         ALLOWED_DIAMETERS,
         ALLOWED_SEWAGE_DIAMETERS,
         ALLOWED_WATER_DIAMETERS,
+        ALLOWED_RECUP_DIAMETERS,
         ALLOWED_SEGMENT_SYSTEMS,
         UPPER_SLAB_FOOTPRINT,
         CONCRETE_Z_BOT,
@@ -1244,15 +3541,33 @@
         INSULATION_Z_TOP,
         SCREED_Z_TOP,
         FLOORING_Z_TOP,
+        UPPER_CEILING_Z,
 
         getSystemSpec: getSystemSpec,
+        getTradeForSystem: getTradeForSystem,
+        getTradesCatalog: function () { return TRADES_CATALOG.slice(); },
+        getDuctPresets: function () { return DUCT_PRESETS.slice(); },
+        getRecuperatorModels: function () { return RECUPERATOR_MODELS.slice(); },
+        getRecuperatorModel: getRecuperatorModel,
+        getHeatPumpModels: function () { return HEATPUMP_MODELS.slice(); },
+        getHeatPumpModel: getHeatPumpModel,
+        getFittingSpec: getFittingSpec,
+        getFittingsCatalog: function () { return FITTINGS_CATALOG.slice(); },
+        getDefaultSecondaryDn: getDefaultSecondaryDn,
+        computeFittingLocalGeom: computeFittingLocalGeom,
+        computeFittingWorldGeom: computeFittingWorldGeom,
 
         getCatalog: function () {
             return {
+                trades: TRADES_CATALOG,
                 systems: SYSTEM_CATALOG,
+                ductPresets: DUCT_PRESETS,
+                recuperatorModels: RECUPERATOR_MODELS,
+                heatPumpModels: HEATPUMP_MODELS,
                 tripleSlotSpec: TRIPLE_SLOT_SPEC,
                 material: MATERIAL_SPEC,
                 diameters: DIAMETER_CATALOG,
+                fittingsCatalog: FITTINGS_CATALOG,
                 upperFloorLayers: UPPER_FLOOR_LAYERS,
                 roomScopes: ROOM_SCOPES
             };
@@ -1268,9 +3583,11 @@
         },
 
         saveAll: function (pipesList) {
+            const prev = clonePipeList(this.getAll());
             const normalized = (Array.isArray(pipesList) ? pipesList : [])
                 .map(normalizePipeItem)
                 .filter(Boolean);
+            recordUndoTransition(prev, normalized);
             return PersistenceService.saveAll(ENTITY_TYPE, normalized);
         },
 
@@ -1304,7 +3621,9 @@
             const list = this.getAll();
             const idx = list.findIndex(p => p.id === pipeId);
             if (idx === -1) return null;
-            const parentSys = list[idx].system === 'water_bundle' ? 'cold_water' : (list[idx].system || 'sewage');
+            const parentSys = list[idx].system === 'water_bundle'
+                ? 'cold_water'
+                : (list[idx].system === 'recuperation' ? 'recup_supply' : (list[idx].system || 'sewage'));
             const seg = normalizeSegment(segmentObj, list[idx].segments.length, parentSys);
             if (!seg) return null;
             list[idx].segments.push(seg);
@@ -1403,7 +3722,8 @@
             const pIdx = list.findIndex(p => p.id === pipeId);
             if (pIdx === -1) return false;
             const nextSegs = list[pIdx].segments.filter(s => s.id !== segId);
-            if (nextSegs.length === 0) {
+            const hasFits = Array.isArray(list[pIdx].fittings) && list[pIdx].fittings.length > 0;
+            if (nextSegs.length === 0 && !hasFits) {
                 list.splice(pIdx, 1);
             } else {
                 list[pIdx].segments = nextSegs;
@@ -1412,12 +3732,146 @@
             return true;
         },
 
+        addFitting: function (pipeId, fittingObj, metaOpts) {
+            const list = this.getAll();
+            const idx = pipeId ? list.findIndex(p => p.id === pipeId) : -1;
+            const fitSys = sanitizeSegmentSystem(fittingObj && fittingObj.system, 'sewage');
+            if (idx !== -1) {
+                const existingFits = Array.isArray(list[idx].fittings) ? list[idx].fittings : [];
+                const norm = normalizeFitting(fittingObj, existingFits.length, fitSys);
+                if (!norm) return null;
+                list[idx].fittings = existingFits.concat([norm]);
+                this.saveAll(list);
+                return { pipeId: list[idx].id, fitting: norm };
+            }
+            const o = metaOpts || {};
+            const roomCode = sanitizeText(o.roomId || '1.02', 24);
+            const sysSpec = getSystemSpec(fitSys);
+            const seq = list.length + 1;
+            const newPipeId = pipeId || `PIPE_${sysSpec.isRecuperation ? 'RECUP' : (sysSpec.isWater ? 'WATER' : 'SEWAGE')}_${roomCode.replace(/[^A-Za-z0-9]/g, '_')}_${seq}`;
+            const normFit = normalizeFitting(fittingObj, 0, fitSys);
+            if (!normFit) return null;
+            const created = this.addPipe({
+                id: newPipeId,
+                name: `${o.roomName || roomCode} ${sysSpec.isRecuperation ? 'Recuperation' : sysSpec.shortName} #${seq}`,
+                system: sysSpec.isRecuperation ? 'recuperation' : fitSys,
+                roomId: roomCode,
+                floor: o.floor || 'first',
+                segments: [],
+                fittings: [normFit]
+            });
+            return created && created.fittings && created.fittings[0]
+                ? { pipeId: created.id, fitting: created.fittings[0] }
+                : null;
+        },
+
+        updateFitting: function (pipeId, fittingId, patch) {
+            const list = this.getAll();
+            const pIdx = list.findIndex(p => p.id === pipeId);
+            if (pIdx === -1 || !Array.isArray(list[pIdx].fittings)) return null;
+            const fIdx = list[pIdx].fittings.findIndex(f => f.id === fittingId);
+            if (fIdx === -1) return null;
+            const cur = list[pIdx].fittings[fIdx];
+            const updated = normalizeFitting(Object.assign({}, cur, patch, { id: fittingId }), fIdx, cur.system);
+            if (!updated) return null;
+            list[pIdx].fittings[fIdx] = updated;
+            this.saveAll(list);
+            return updated;
+        },
+
+        deleteFitting: function (pipeId, fittingId) {
+            const list = this.getAll();
+            const pIdx = list.findIndex(p => p.id === pipeId);
+            if (pIdx === -1 || !Array.isArray(list[pIdx].fittings)) return false;
+            const nextFits = list[pIdx].fittings.filter(f => f.id !== fittingId);
+            const hasSegs = Array.isArray(list[pIdx].segments) && list[pIdx].segments.length > 0;
+            if (nextFits.length === 0 && !hasSegs) {
+                list.splice(pIdx, 1);
+            } else {
+                list[pIdx].fittings = nextFits;
+            }
+            this.saveAll(list);
+            return true;
+        },
+
         clearAll: function () {
-            return PersistenceService.saveAll(ENTITY_TYPE, []);
+            return this.saveAll([]);
         },
 
         resetDefaults: function () {
-            return PersistenceService.resetToDefaults(ENTITY_TYPE);
+            const prev = clonePipeList(this.getAll());
+            const res = PersistenceService.resetToDefaults(ENTITY_TYPE);
+            const next = clonePipeList(this.getAll());
+            recordUndoTransition(prev, next);
+            return res;
+        },
+
+        beginBatch: function () {
+            if (batchDepth === 0) {
+                batchSnapshot = clonePipeList(this.getAll());
+            }
+            batchDepth += 1;
+        },
+
+        endBatch: function () {
+            if (batchDepth <= 0) return;
+            batchDepth -= 1;
+            if (batchDepth === 0 && batchSnapshot !== null) {
+                const startSnap = batchSnapshot;
+                batchSnapshot = null;
+                recordUndoTransition(startSnap, clonePipeList(this.getAll()));
+            }
+        },
+
+        canUndo: function () {
+            return undoStack.length > 0;
+        },
+
+        canRedo: function () {
+            return redoStack.length > 0;
+        },
+
+        getHistoryCounts: function () {
+            return { undo: undoStack.length, redo: redoStack.length };
+        },
+
+        clearHistory: function () {
+            undoStack.length = 0;
+            redoStack.length = 0;
+            batchDepth = 0;
+            batchSnapshot = null;
+        },
+
+        undo: function () {
+            if (undoStack.length === 0) return false;
+            batchDepth = 0;
+            batchSnapshot = null;
+            redoStack.push(clonePipeList(this.getAll()));
+            if (redoStack.length > MAX_HISTORY) redoStack.shift();
+            const prev = undoStack.pop();
+            isRestoringHistory = true;
+            try {
+                PersistenceService.saveAll(ENTITY_TYPE, prev);
+            } finally {
+                isRestoringHistory = false;
+            }
+            return true;
+        },
+
+        redo: function () {
+            if (redoStack.length === 0) return false;
+            batchDepth = 0;
+            batchSnapshot = null;
+            undoStack.push(clonePipeList(this.getAll()));
+            if (undoStack.length > MAX_HISTORY) undoStack.shift();
+            const next = redoStack.pop();
+            isRestoringHistory = true;
+            try {
+                PersistenceService.saveAll(ENTITY_TYPE, next);
+            } finally {
+                isRestoringHistory = false;
+            }
+            return true;
         },
 
         analyzeSegmentClearance: analyzeSegmentClearance,

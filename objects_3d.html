@@ -3017,7 +3017,7 @@
                 const oq = appState.objectSearchQuery.trim().toLowerCase();
                 const furnGroups = [
                     {
-                        title: '🟠💧 Plumbing Pipes — Sewage PVC-U & Cold/Hot/Recirc Water (data/pipes.js)',
+                        title: '🟠💧🌀 MEP — Sewage, Water & Recuperation (data/pipes.js)',
                         filter: fn => !!fn.isPipe
                     },
                     {
@@ -3090,7 +3090,7 @@
                         const iconPrefix = fn.isPipe ? (fn.systemIcon || '🟠') : (fn.isSocketBundle ? '⚡' : '🗄️');
                         const idSpan = createEl('span', 'wall-option-id', `${iconPrefix} ${fn.id}`);
                         const nameSpan = createEl('span', '', fn.shortName || fn.name);
-                        nameSpan.style.color = fn.isPipe ? (fn.isWaterPipe ? '#93c5fd' : '#fb923c') : (fn.isSocketBundle ? '#7dd3fc' : '#fde68a');
+                        nameSpan.style.color = fn.isPipe ? (fn.isRecuperationPipe ? '#67e8f9' : (fn.isWaterPipe ? '#93c5fd' : '#fb923c')) : (fn.isSocketBundle ? '#7dd3fc' : '#fde68a');
                         nameSpan.style.fontSize = '11px';
                         nameSpan.style.overflow = 'hidden';
                         nameSpan.style.textOverflow = 'ellipsis';
@@ -3132,7 +3132,7 @@
                     const headerRow = createEl('div', 'furniture-part-header');
 
                     const leftInfo = createEl('span', 'wall-option-id', `${iconPrefix} ${fn.id}`);
-                    leftInfo.style.color = isSelected ? (fn.isPipe ? (fn.isWaterPipe ? '#93c5fd' : '#fb923c') : (fn.isSocketBundle ? '#7dd3fc' : '#fde68a')) : '#94a3b8';
+                    leftInfo.style.color = isSelected ? (fn.isPipe ? (fn.isRecuperationPipe ? '#67e8f9' : (fn.isWaterPipe ? '#93c5fd' : '#fb923c')) : (fn.isSocketBundle ? '#7dd3fc' : '#fde68a')) : '#94a3b8';
 
                     const btnGroup = createEl('div', '');
                     btnGroup.style.display = 'flex';
@@ -3140,9 +3140,9 @@
                     btnGroup.style.alignItems = 'center';
 
                     if (fn.isPipe) {
-                        const pipePill = createEl('span', 'tech-pill', `${fn.isWaterPipe ? 'Water' : 'PVC-U'} • ${(fn.segments || []).length} segs`);
-                        pipePill.style.color = fn.isWaterPipe ? '#bfdbfe' : '#fdba74';
-                        pipePill.style.borderColor = fn.isWaterPipe ? 'rgba(96,165,250,0.45)' : 'rgba(249,115,22,0.45)';
+                        const pipePill = createEl('span', 'tech-pill', `${fn.isRecuperationPipe ? 'Recup' : (fn.isWaterPipe ? 'Water' : 'PVC-U')} • ${(fn.segments || []).length} segs`);
+                        pipePill.style.color = fn.isRecuperationPipe ? '#a5f3fc' : (fn.isWaterPipe ? '#bfdbfe' : '#fdba74');
+                        pipePill.style.borderColor = fn.isRecuperationPipe ? 'rgba(34,211,238,0.48)' : (fn.isWaterPipe ? 'rgba(96,165,250,0.45)' : 'rgba(249,115,22,0.45)');
                         btnGroup.appendChild(pipePill);
                     } else {
                         const frontsBtn = createEl(
@@ -3269,18 +3269,18 @@
                     const iconPrefix = fn.isPipe ? (fn.systemIcon || '🟠') : (fn.isSocketBundle ? '⚡' : '🗄️');
                     const card = createEl('div', 'inspector-wall-card');
                     card.style.borderColor = fn.isPipe
-                        ? (fn.isWaterPipe ? 'rgba(96, 165, 250, 0.55)' : 'rgba(249, 115, 22, 0.55)')
+                        ? (fn.isRecuperationPipe ? 'rgba(34, 211, 238, 0.58)' : (fn.isWaterPipe ? 'rgba(96, 165, 250, 0.55)' : 'rgba(249, 115, 22, 0.55)'))
                         : (fn.isSocketBundle ? 'rgba(56, 189, 248, 0.5)' : 'rgba(245, 158, 11, 0.45)');
 
                     const header = createEl('div', 'inspector-wall-header');
                     const idTitle = createEl('span', 'inspector-wall-id', `${iconPrefix} ${fn.id}`);
-                    idTitle.style.color = fn.isPipe ? (fn.isWaterPipe ? '#93c5fd' : '#fb923c') : (fn.isSocketBundle ? '#7dd3fc' : '#fbbf24');
+                    idTitle.style.color = fn.isPipe ? (fn.isRecuperationPipe ? '#67e8f9' : (fn.isWaterPipe ? '#93c5fd' : '#fb923c')) : (fn.isSocketBundle ? '#7dd3fc' : '#fbbf24');
                     header.appendChild(idTitle);
 
                     if (fn.isPipe) {
-                        const pipeBadge = createEl('span', 'tech-pill', `${(fn.segments || []).length} segs • ${((fn.totalLengthMm || 0) / 1000).toFixed(2)} m`);
-                        pipeBadge.style.color = fn.isWaterPipe ? '#bfdbfe' : '#fdba74';
-                        pipeBadge.style.borderColor = fn.isWaterPipe ? 'rgba(96,165,250,0.5)' : 'rgba(249,115,22,0.5)';
+                        const pipeBadge = createEl('span', 'tech-pill', `${(fn.segments || []).length} segs • ${(fn.fittings || []).length} equip • ${((fn.totalLengthMm || 0) / 1000).toFixed(2)} m`);
+                        pipeBadge.style.color = fn.isRecuperationPipe ? '#a5f3fc' : (fn.isWaterPipe ? '#bfdbfe' : '#fdba74');
+                        pipeBadge.style.borderColor = fn.isRecuperationPipe ? 'rgba(34,211,238,0.5)' : (fn.isWaterPipe ? 'rgba(96,165,250,0.5)' : 'rgba(249,115,22,0.5)');
                         header.appendChild(pipeBadge);
                     } else {
                         const toggleFrontsBtn = createEl(

@@ -26,14 +26,46 @@
 }(typeof self !== 'undefined' ? self : this, function () {
     'use strict';
 
+    const trades = [
+        {
+            id: 'sewage',
+            name: 'Sewage (Kanalizacja)',
+            shortName: 'Sewage',
+            icon: '🟠',
+            colorHex: '#ea580c',
+            systems: ['sewage'],
+            defaultSystem: 'sewage'
+        },
+        {
+            id: 'water',
+            name: 'Water (Woda ZW/CWU)',
+            shortName: 'Water',
+            icon: '💧',
+            colorHex: '#2563eb',
+            systems: ['cold_water', 'hot_water', 'recirculation'],
+            defaultSystem: 'cold_water'
+        },
+        {
+            id: 'recuperation',
+            name: 'Recuperation (Rekuperacja MVHR)',
+            shortName: 'Recuperation',
+            icon: '🌀',
+            colorHex: '#06b6d4',
+            systems: ['recup_supply', 'recup_extract', 'recup_intake', 'recup_exhaust'],
+            defaultSystem: 'recup_supply'
+        }
+    ];
+
     const systems = {
         sewage: {
             id: 'sewage',
+            trade: 'sewage',
             name: 'Sewage (PVC-U / KG Orange)',
             shortName: 'Sewage (PVC-U)',
             code: 'KAN',
             icon: '🟠',
             isWater: false,
+            isRecuperation: false,
             materialId: 'pvc_u_kg_orange',
             standard: 'PN-EN 1401 / PN-EN 1451',
             colorHex: '#ea580c',
@@ -52,11 +84,13 @@
         },
         cold_water: {
             id: 'cold_water',
+            trade: 'water',
             name: 'Cold Water (ZW — PEX/PP-R Blue)',
             shortName: 'Cold Water',
             code: 'ZW',
             icon: '🔵',
             isWater: true,
+            isRecuperation: false,
             materialId: 'pex_ppr_cold_blue',
             standard: 'PN-EN ISO 15874 / 21003',
             colorHex: '#2563eb',
@@ -75,11 +109,13 @@
         },
         hot_water: {
             id: 'hot_water',
+            trade: 'water',
             name: 'Hot Water (CWU — PEX/PP-R Red)',
             shortName: 'Hot Water',
             code: 'CWU',
             icon: '🔴',
             isWater: true,
+            isRecuperation: false,
             materialId: 'pex_ppr_hot_red',
             standard: 'PN-EN ISO 15874 / 21003',
             colorHex: '#dc2626',
@@ -98,11 +134,13 @@
         },
         recirculation: {
             id: 'recirculation',
+            trade: 'water',
             name: 'Recirculation / Warm Return (CWU-C Violet)',
             shortName: 'Recirculation',
             code: 'CYRK',
             icon: '🟣',
             isWater: true,
+            isRecuperation: false,
             materialId: 'pex_ppr_recirc_violet',
             standard: 'PN-EN ISO 15874 / 21003',
             colorHex: '#9333ea',
@@ -118,8 +156,129 @@
             diameters: [16, 20, 25, 32],
             defaultDiameterMm: 16,
             defaultSlopePct: 0
+        },
+        recup_supply: {
+            id: 'recup_supply',
+            trade: 'recuperation',
+            name: 'Supply Air (Nawiew — SUP Cyan)',
+            shortName: 'Supply (SUP)',
+            code: 'SUP',
+            icon: '🩵',
+            isWater: false,
+            isRecuperation: true,
+            materialId: 'hvac_duct_supply',
+            standard: 'PN-EN 13779 / PE-FLEX / Spiro',
+            colorHex: '#06b6d4',
+            colorRgb: [0.06, 0.72, 0.85],
+            highlightHex: '#a5f3fc',
+            borderHex: '#155e75',
+            socketColorHex: '#0891b2',
+            socketColorRgb: [0.08, 0.56, 0.70],
+            gasketColorHex: '#94a3b8',
+            gasketColorRgb: [0.62, 0.67, 0.74],
+            sleeveColorHex: '#06b6d4',
+            sleeveColorRgb: [0.06, 0.72, 0.85],
+            diameters: [75, 90, 100, 125, 160, 200, 250],
+            defaultDiameterMm: 75,
+            defaultSlopePct: 0
+        },
+        recup_extract: {
+            id: 'recup_extract',
+            trade: 'recuperation',
+            name: 'Extract Air (Wywiew — ETA Gold)',
+            shortName: 'Extract (ETA)',
+            code: 'ETA',
+            icon: '🟡',
+            isWater: false,
+            isRecuperation: true,
+            materialId: 'hvac_duct_extract',
+            standard: 'PN-EN 13779 / PE-FLEX / Spiro',
+            colorHex: '#eab308',
+            colorRgb: [0.92, 0.72, 0.08],
+            highlightHex: '#fef08a',
+            borderHex: '#854d0e',
+            socketColorHex: '#ca8a04',
+            socketColorRgb: [0.78, 0.56, 0.06],
+            gasketColorHex: '#94a3b8',
+            gasketColorRgb: [0.62, 0.67, 0.74],
+            sleeveColorHex: '#eab308',
+            sleeveColorRgb: [0.92, 0.72, 0.08],
+            diameters: [75, 90, 100, 125, 160, 200, 250],
+            defaultDiameterMm: 75,
+            defaultSlopePct: 0
+        },
+        recup_intake: {
+            id: 'recup_intake',
+            trade: 'recuperation',
+            name: 'Outdoor Fresh Intake (Czerpnia — ODA Emerald)',
+            shortName: 'Intake (ODA)',
+            code: 'ODA',
+            icon: '🟢',
+            isWater: false,
+            isRecuperation: true,
+            materialId: 'hvac_duct_intake',
+            standard: 'PN-EN 13779 / Insulated Spiro / EPP',
+            colorHex: '#10b981',
+            colorRgb: [0.08, 0.73, 0.51],
+            highlightHex: '#a7f3d0',
+            borderHex: '#065f46',
+            socketColorHex: '#059669',
+            socketColorRgb: [0.05, 0.58, 0.40],
+            gasketColorHex: '#cbd5e1',
+            gasketColorRgb: [0.74, 0.78, 0.84],
+            sleeveColorHex: '#10b981',
+            sleeveColorRgb: [0.08, 0.73, 0.51],
+            diameters: [125, 160, 200, 250],
+            defaultDiameterMm: 200,
+            defaultSlopePct: 0
+        },
+        recup_exhaust: {
+            id: 'recup_exhaust',
+            trade: 'recuperation',
+            name: 'Exhaust Air (Wyrzut — EHA Bronze)',
+            shortName: 'Exhaust (EHA)',
+            code: 'EHA',
+            icon: '🟤',
+            isWater: false,
+            isRecuperation: true,
+            materialId: 'hvac_duct_exhaust',
+            standard: 'PN-EN 13779 / Insulated Spiro / EPP',
+            colorHex: '#b45309',
+            colorRgb: [0.72, 0.36, 0.09],
+            highlightHex: '#fde68a',
+            borderHex: '#78350f',
+            socketColorHex: '#92400e',
+            socketColorRgb: [0.58, 0.27, 0.06],
+            gasketColorHex: '#cbd5e1',
+            gasketColorRgb: [0.74, 0.78, 0.84],
+            sleeveColorHex: '#b45309',
+            sleeveColorRgb: [0.72, 0.36, 0.09],
+            diameters: [125, 160, 200, 250],
+            defaultDiameterMm: 200,
+            defaultSlopePct: 0
         }
     };
+
+    const ductPresets = [
+        // PE-FLEX Semi-Rigid Round (radial distribution from manifold to rooms)
+        { id: 'peflex_75', group: 'peflex', label: 'PE-FLEX Ø75', profile: 'round', diameterMm: 75, widthMm: 75, heightMm: 75, ductType: 'peflex', usage: 'Standard semi-rigid radial duct (fits inside 8 cm insulation, ~30 m³/h)' },
+        { id: 'peflex_90', group: 'peflex', label: 'PE-FLEX Ø90', profile: 'round', diameterMm: 90, widthMm: 90, heightMm: 90, ductType: 'peflex', usage: 'High-flow semi-rigid radial duct (~45–50 m³/h)' },
+        // Spiro Rigid Round Galvanized / EPP (main trunks & HRV connections)
+        { id: 'spiro_100', group: 'spiro', label: 'Spiro Ø100', profile: 'round', diameterMm: 100, widthMm: 100, heightMm: 100, ductType: 'spiro', usage: 'Small galvanized branch / single diffuser drop' },
+        { id: 'spiro_125', group: 'spiro', label: 'Spiro Ø125', profile: 'round', diameterMm: 125, widthMm: 125, heightMm: 125, ductType: 'spiro', usage: 'Standard galvanized diffuser / zone trunk' },
+        { id: 'spiro_160', group: 'spiro', label: 'Spiro Ø160', profile: 'round', diameterMm: 160, widthMm: 160, heightMm: 160, ductType: 'spiro', usage: 'Main floor manifold trunk / compact HRV spigot' },
+        { id: 'spiro_200', group: 'spiro', label: 'Spiro Ø200', profile: 'round', diameterMm: 200, widthMm: 200, heightMm: 200, ductType: 'spiro', usage: 'Primary HRV trunk (ODA/EHA/SUP/ETA — 400–600 m³/h)' },
+        { id: 'spiro_250', group: 'spiro', label: 'Spiro Ø250', profile: 'round', diameterMm: 250, widthMm: 250, heightMm: 250, ductType: 'spiro', usage: 'High-capacity central HRV header (600–900 m³/h)' },
+        // Flat / Oval Low-Profile (floor insulation, wall chase, ultra-slim ceiling void)
+        { id: 'oval_52x117', group: 'oval', label: 'Oval 52×117', profile: 'oval', diameterMm: 75, widthMm: 117, heightMm: 52, ductType: 'oval', usage: 'Vasco / PE-FLEX flat oval (only 5.2 cm tall — fits easily in 8 cm floor insulation!)' },
+        { id: 'oval_60x120', group: 'oval', label: 'Flat 60×120', profile: 'oval', diameterMm: 90, widthMm: 120, heightMm: 60, ductType: 'oval', usage: 'Low-profile 6 cm flat oval duct for screed/insulation or slim ceiling' },
+        { id: 'oval_75x150', group: 'oval', label: 'Oval 75×150', profile: 'oval', diameterMm: 100, widthMm: 150, heightMm: 75, ductType: 'oval', usage: 'High-flow flat oval duct (7.5 cm tall)' },
+        { id: 'oval_60x204', group: 'oval', label: 'Flat 60×204', profile: 'oval', diameterMm: 125, widthMm: 204, heightMm: 60, ductType: 'oval', usage: 'Wide 6 cm slim ceiling/wall duct (Ø125 equivalent)' },
+        // Rectangular Galvanized Metal Trunks (suspended ceilings & shafts)
+        { id: 'rect_200x100', group: 'rect', label: 'Rect 200×100', profile: 'rect', diameterMm: 160, widthMm: 200, heightMm: 100, ductType: 'rect', usage: 'Low-profile galvanized ceiling trunk (10 cm tall)' },
+        { id: 'rect_250x150', group: 'rect', label: 'Rect 250×150', profile: 'rect', diameterMm: 200, widthMm: 250, heightMm: 150, ductType: 'rect', usage: 'Main rectangular corridor/ceiling trunk' },
+        { id: 'rect_300x150', group: 'rect', label: 'Rect 300×150', profile: 'rect', diameterMm: 250, widthMm: 300, heightMm: 150, ductType: 'rect', usage: 'High-capacity central rectangular trunk' }
+    ];
 
     const tripleSlotSpec = {
         pitchMm: 60,
@@ -214,6 +373,28 @@
             label: 'Ø 75 mm (DN 75)',
             usage: 'Multi-fixture bathroom collector / tub branch'
         },
+        90: {
+            dn: 90,
+            outerMm: 90,
+            wallThicknessMm: 2.0,
+            socketOuterMm: 98,
+            socketLengthMm: 46,
+            recommendedSlopePct: 0,
+            systemGroup: 'recuperation',
+            label: 'Ø 90 mm (PE-FLEX)',
+            usage: 'High-flow semi-rigid recuperation radial duct'
+        },
+        100: {
+            dn: 100,
+            outerMm: 100,
+            wallThicknessMm: 0.6,
+            socketOuterMm: 106,
+            socketLengthMm: 44,
+            recommendedSlopePct: 0,
+            systemGroup: 'recuperation',
+            label: 'Ø 100 mm (Spiro)',
+            usage: 'Galvanized round ventilation branch'
+        },
         110: {
             dn: 110,
             outerMm: 110,
@@ -225,6 +406,17 @@
             label: 'Ø 110 mm (DN 110)',
             usage: 'WC drain, main vertical stack (pion), slab penetration'
         },
+        125: {
+            dn: 125,
+            outerMm: 125,
+            wallThicknessMm: 0.6,
+            socketOuterMm: 133,
+            socketLengthMm: 48,
+            recommendedSlopePct: 0,
+            systemGroup: 'recuperation',
+            label: 'Ø 125 mm (Spiro)',
+            usage: 'Standard ventilation anemostat / zone trunk'
+        },
         160: {
             dn: 160,
             outerMm: 160,
@@ -234,7 +426,29 @@
             recommendedSlopePct: 1.5,
             systemGroup: 'sewage',
             label: 'Ø 160 mm (DN 160)',
-            usage: 'Main house collector / sub-slab outfall'
+            usage: 'Main house sewage collector or recuperation manifold trunk'
+        },
+        200: {
+            dn: 200,
+            outerMm: 200,
+            wallThicknessMm: 0.7,
+            socketOuterMm: 212,
+            socketLengthMm: 60,
+            recommendedSlopePct: 0,
+            systemGroup: 'recuperation',
+            label: 'Ø 200 mm (Spiro / EPP)',
+            usage: 'Primary HRV trunk (ODA / EHA / SUP / ETA)'
+        },
+        250: {
+            dn: 250,
+            outerMm: 250,
+            wallThicknessMm: 0.8,
+            socketOuterMm: 264,
+            socketLengthMm: 68,
+            recommendedSlopePct: 0,
+            systemGroup: 'recuperation',
+            label: 'Ø 250 mm (Spiro / EPP)',
+            usage: 'High-flow central HRV unit header / manifold main'
         }
     };
 
@@ -374,6 +588,26 @@
             belowZMin: 0, belowRooms: 'Full Ground Floor below'
         },
         {
+            id: '0.01_0.02_0.03',
+            code: '0.01–0.03',
+            name: '0.01 Garaż + 0.02 Magazyn + 0.03 Kotłownia (HRV / Technical Wing)',
+            floor: 'ground',
+            wetRoom: true,
+            xMin: 11715, xMax: 20705, yMin: -290, yMax: 6470,
+            zMin: -220, zMax: 3160,
+            belowZMin: -220, belowRooms: 'Ground Slab (below 1.02, 1.03, 1.05)'
+        },
+        {
+            id: '0.02',
+            code: '0.02',
+            name: '0.02 Magazyn (Utility / HRV Wall Room)',
+            floor: 'ground',
+            wetRoom: false,
+            xMin: 11715, xMax: 14275, yMin: -290, yMax: 3170,
+            zMin: -220, zMax: 3160,
+            belowZMin: -220, belowRooms: 'Ground Slab'
+        },
+        {
             id: '0.03_0.06',
             code: '0.03 + 0.06',
             name: '0.03 Kotłownia + 0.06 WC (Core Shaft)',
@@ -394,6 +628,16 @@
             belowZMin: -220, belowRooms: 'Ground Slab'
         },
         {
+            id: '0.11_0.12_0.15',
+            code: '0.11–0.15',
+            name: '0.11 Salon + 0.12 Jadalnia + 0.15 Gabinet (Living Zone)',
+            floor: 'ground',
+            wetRoom: false,
+            xMin: -285, xMax: 12095, yMin: 2790, yMax: 11580,
+            zMin: -220, zMax: 3160,
+            belowZMin: -220, belowRooms: 'Ground Slab & Basement'
+        },
+        {
             id: '0.08_0.09',
             code: '0.08 + 0.09',
             name: '0.08 Pralnia + 0.09 Łazienka (SW Wet Zone)',
@@ -412,6 +656,16 @@
             xMin: 4085, xMax: 6495, yMin: 2790, yMax: 6290,
             zMin: -2470, zMax: 2850,
             belowZMin: -2470, belowRooms: '-1 Piwnica (Basement)'
+        },
+        {
+            id: 'ALL_GROUND',
+            code: 'Parter',
+            name: 'All Ground Floor (Parter — Full Recuperation & MEP)',
+            floor: 'ground',
+            wetRoom: false,
+            xMin: -285, xMax: 20705, yMin: -290, yMax: 21130,
+            zMin: -220, zMax: 3160,
+            belowZMin: -220, belowRooms: 'Ground Slab'
         },
         {
             id: 'BASEMENT',
@@ -581,18 +835,306 @@
         }
     ];
 
+    const fittingsCatalog = [
+        // === RECUPERATION EQUIPMENT, MANIFOLDS, DIFFUSERS & DUCT FITTINGS ===
+        { id: 'recup_unit', name: 'HRV Wall Unit', shortName: 'HRV Unit', category: 'equipment', trades: ['recuperation'], angleDeg: 0, isVertical: true, wallMountable: true, hasSecondaryDn: false, description: 'Wall-mounted Recuperator / MVHR Central Unit (Rekuperator ścienny) with 4 color-coded ODA/EHA/SUP/ETA spigots, wall bracket, and L/R layout flip' },
+        { id: 'recup_manifold', name: 'Manifold 1→N', shortName: 'Manifold', category: 'equipment', trades: ['recuperation'], angleDeg: 0, isVertical: false, wallMountable: true, hasSecondaryDn: false, description: 'Distribution Manifold Box (Skrzynka rozdzielcza): 1 main trunk Ø160–250 IN → 4 to 16 radial branch spigots Ø75/Ø90 OUT, every spigot snap-connectable' },
+        { id: 'recup_silencer_h', name: 'Silencer (H)', shortName: 'Silencer H', category: 'equipment', trades: ['recuperation'], angleDeg: 0, isVertical: false, hasSecondaryDn: false, description: 'Horizontal rigid acoustic silencer drum (Tłumik akustyczny poziomy Ø160/200/250, L=600–1000 mm)' },
+        { id: 'recup_silencer_v', name: 'Silencer (V)', shortName: 'Silencer V', category: 'equipment', trades: ['recuperation'], angleDeg: 0, isVertical: true, hasSecondaryDn: false, description: 'Vertical acoustic silencer drum (Tłumik akustyczny pionowy na ścianę)' },
+        { id: 'recup_anemostat_1', name: 'Anemostat 1×', shortName: 'Anemostat 1×', category: 'diffuser', trades: ['recuperation'], angleDeg: 0, isVertical: true, hasSecondaryDn: false, description: 'Ceiling diffuser anemostat Ø125 + low-profile plenum box with 1× Ø75/90 side spigot (Skrzynka rozprężna 1×)' },
+        { id: 'recup_anemostat_2', name: 'Anemostat 2×', shortName: 'Anemostat 2×', category: 'diffuser', trades: ['recuperation'], angleDeg: 0, isVertical: true, hasSecondaryDn: false, description: 'High-flow ceiling anemostat Ø125 + plenum box with 2× parallel Ø75/90 spigots (Skrzynka rozprężna 2×)' },
+        { id: 'recup_wall_diffuser', name: 'Wall Diffuser', shortName: 'Wall Diff', category: 'diffuser', trades: ['recuperation'], angleDeg: 0, isVertical: true, wallMountable: true, hasSecondaryDn: false, description: 'Wall-mounted linear slot diffuser / grille + rear plenum box (Nawiewnik / wywiewnik ścienny)' },
+        { id: 'recup_wall_grille', name: 'Ext. Grille', shortName: 'Ext Grille', category: 'diffuser', trades: ['recuperation'], angleDeg: 0, isVertical: true, wallMountable: true, hasSecondaryDn: false, description: 'Exterior facade weather-louvered intake / exhaust wall grille (Czerpnia / Wyrzutnia ścienna Ø160–250)' },
+        { id: 'recup_wye_y', name: 'Y-Splitter (Y)', shortName: 'Y-Split', category: 'branch', trades: ['recuperation'], angleDeg: 45, isVertical: false, hasSecondaryDn: true, description: 'Symmetrical aerodynamic duct Y-splitter / pants (Trójnik Y / portki 1→2×45°)' },
+        { id: 'recup_oval_round', name: 'Oval↔Round', shortName: 'Oval↔Ø', category: 'special', trades: ['recuperation'], angleDeg: 0, isVertical: false, hasSecondaryDn: false, description: 'Flat/Oval-to-Round duct transition adapter (Przejście kanał płaski/owalny → okrągły)' },
+        { id: 'recup_flat_elbow_90', name: 'Flat 90° (H)', shortName: 'Flat 90°H', category: 'horizontal', trades: ['recuperation'], angleDeg: 90, isVertical: false, hasSecondaryDn: false, description: 'Low-profile flat/oval 90° horizontal duct elbow (Kolano płaskie poziome 90°)' },
+        { id: 'recup_flat_elbow_v', name: 'Flat 90° (V)', shortName: 'Flat 90°V', category: 'vertical', trades: ['recuperation'], angleDeg: 90, isVertical: true, hasSecondaryDn: false, description: 'Flat/oval 90° vertical bend — floor-to-wall or wall-to-ceiling transition (Kolano płaskie pionowe 90°)' },
+        { id: 'recup_damper', name: 'Damper', shortName: 'Damper', category: 'special', trades: ['recuperation'], angleDeg: 0, isVertical: false, hasSecondaryDn: false, description: 'Inline balancing / shutoff iris or blade damper with quadrant handle (Przepustnica regulacyjna)' },
+
+        // === HEAT PUMP & THERMAL STORAGE EQUIPMENT (BOILER ROOM / KOTŁOWNIA) ===
+        { id: 'hp_nibe_s1157', name: 'NIBE S1157-13', shortName: 'NIBE S1157', category: 'equipment', trades: ['water'], angleDeg: 0, isVertical: true, wallMountable: true, isFloorStanding: true, hasSecondaryDn: false, description: 'NIBE S1157-13 (13 kW) Ground-Source R290 Inverter Heat Pump for external DHW tank (600×620×1500 mm, 5× Ø28 top ports XL1/XL2/XL6/XL7/XL9)' },
+        { id: 'hp_tank_bast9030', name: 'BA-ST 9030-1FEDC', shortName: 'BA-ST 9030', category: 'equipment', trades: ['water'], angleDeg: 0, isVertical: true, wallMountable: true, isFloorStanding: true, hasSecondaryDn: false, description: 'NIBE-BIAWAR BA-ST 9030-1FEDC 300 L Heat-Pump DHW Tank with 3.85 m² coil (Ø673×1655 mm, 780 mm overall depth, ports I/H/E/D/C + sensor pockets G/F)' },
+        { id: 'hp_buffer_ukv100', name: 'NIBE UKV 100', shortName: 'UKV 100', category: 'equipment', trades: ['water'], angleDeg: 0, isVertical: true, wallMountable: true, isFloorStanding: false, hasSecondaryDn: false, description: 'NIBE UKV 100 (088207) 100 L Wall-Mounted Buffer Tank for heating/cooling heat-pump circuits (Ø450×1012 mm, 31 kg, 4× G 1" ports XL1/XL2/XL8/XL9)' },
+
+        // === SANITARY & UNIVERSAL VERTICAL ELBOWS ===
+        { id: 'elbow_88_floor', name: '88° Floor ↓→↘', shortName: '88° Floor', category: 'vertical', trades: ['sewage'], angleDeg: 88, isVertical: true, hasSecondaryDn: false, description: 'Starts vertical from floor (jastrych) and bends 88° into a 2% declining pipe (kolano 88° wyjście z podłogi)' },
+        { id: 'elbow_88_drop', name: '88° Drop ↘→↓', shortName: '88° ↓', category: 'vertical', trades: ['sewage'], angleDeg: 88, isVertical: true, hasSecondaryDn: false, description: 'Incoming 2% declining branch bending 88° straight vertical down into floor/stack (kolano 88° w dół)' },
+        { id: 'elbow_90_down', name: '90° Down ↓', shortName: '90° ↓', category: 'vertical', trades: ['sewage', 'water', 'recuperation'], angleDeg: 90, isVertical: true, hasSecondaryDn: false, description: 'Horizontal-to-vertical 90° downward elbow (kolano 90° w dół)' },
+        { id: 'elbow_90_up', name: '90° Up ↑', shortName: '90° ↑', category: 'vertical', trades: ['sewage', 'water', 'recuperation'], angleDeg: 90, isVertical: true, hasSecondaryDn: false, description: 'Horizontal-to-vertical 90° upward elbow (kolano 90° w górę — przejście na ścianę / sufit)' },
+        { id: 'elbow_45_down', name: '45° Down ↓', shortName: '45° ↓', category: 'vertical', trades: ['sewage', 'water', 'recuperation'], angleDeg: 45, isVertical: true, hasSecondaryDn: false, description: '45° vertical pitch-down elbow (kolano 45° w dół)' },
+        { id: 'elbow_45_up', name: '45° Up ↑', shortName: '45° ↑', category: 'vertical', trades: ['sewage', 'water', 'recuperation'], angleDeg: 45, isVertical: true, hasSecondaryDn: false, description: '45° vertical pitch-up elbow (kolano 45° w górę)' },
+
+        // === HORIZONTAL ELBOWS ===
+        { id: 'elbow_15', name: '15° Elbow', shortName: '15°', category: 'horizontal', trades: ['sewage', 'water', 'recuperation'], angleDeg: 15, isVertical: false, hasSecondaryDn: false, description: 'Gentle 15° horizontal bend (kolano 15°)' },
+        { id: 'elbow_30', name: '30° Elbow', shortName: '30°', category: 'horizontal', trades: ['sewage', 'water', 'recuperation'], angleDeg: 30, isVertical: false, hasSecondaryDn: false, description: '30° horizontal bend (kolano 30°)' },
+        { id: 'elbow_45', name: '45° Elbow', shortName: '45°', category: 'horizontal', trades: ['sewage', 'water', 'recuperation'], angleDeg: 45, isVertical: false, hasSecondaryDn: false, description: 'Standard 45° bend (kolano 45°)' },
+        { id: 'elbow_67', name: '67.5° Elbow', shortName: '67.5°', category: 'horizontal', trades: ['sewage', 'water'], angleDeg: 67.5, isVertical: false, hasSecondaryDn: false, description: '67.5° sanitary bend (kolano 67.5°)' },
+        { id: 'elbow_88_horiz', name: '88° Elbow', shortName: '88°', category: 'horizontal', trades: ['sewage'], angleDeg: 88, isVertical: false, hasSecondaryDn: false, description: 'Standard 87.5° / 88° sanitary horizontal elbow (kolano 88°)' },
+        { id: 'elbow_90', name: '90° Elbow', shortName: '90°', category: 'horizontal', trades: ['sewage', 'water', 'recuperation'], angleDeg: 90, isVertical: false, hasSecondaryDn: false, description: '90° tight horizontal elbow (kolano 90°)' },
+        { id: 'sweep_90', name: '90° Sweep', shortName: '90° Sweep', category: 'horizontal', trades: ['sewage', 'water', 'recuperation'], angleDeg: 90, isVertical: false, hasSecondaryDn: false, description: 'Long-radius 90° sweep bend (łuk 90° długi — niskie opory przepływu)' },
+        { id: 'offset_2x45', name: '2×45° S-Offset', shortName: '2×45°', category: 'horizontal', trades: ['sewage', 'water', 'recuperation'], angleDeg: 45, isVertical: false, hasSecondaryDn: false, description: 'Double 45° parallel S-offset bend (odsadzka 2×45°)' },
+        { id: 'u_bend_180', name: '180° U-Bend', shortName: '180° U', category: 'horizontal', trades: ['sewage', 'water'], angleDeg: 180, isVertical: false, hasSecondaryDn: false, description: '180° U-return bend (kolano zwrotne 180°)' },
+
+        // === BRANCHES, TEES & CROSSES ===
+        { id: 'wye_45', name: '45° Wye (Y)', shortName: '45° Wye', category: 'branch', trades: ['sewage', 'water', 'recuperation'], angleDeg: 45, isVertical: false, hasSecondaryDn: true, description: '45° lateral Y-branch tee (trójnik 45°)' },
+        { id: 'tee_90', name: '90° Tee', shortName: '90° Tee', category: 'branch', trades: ['sewage', 'water', 'recuperation'], angleDeg: 90, isVertical: false, hasSecondaryDn: true, description: '90° perpendicular tee (trójnik 90°)' },
+        { id: 'cross_45', name: 'Double 45° Y', shortName: '2×45° Y', category: 'branch', trades: ['sewage', 'water'], angleDeg: 45, isVertical: false, hasSecondaryDn: true, description: 'Symmetrical double 45° Y-cross (czwórnik 45°)' },
+        { id: 'cross_90', name: '90° Cross', shortName: '90° Cross', category: 'branch', trades: ['sewage', 'water'], angleDeg: 90, isVertical: false, hasSecondaryDn: true, description: '4-way 90° cross fitting (czwórnik 90°)' },
+
+        // === SPECIAL HYDRAULIC / UNIVERSAL FITTINGS ===
+        { id: 'p_trap', name: 'P-Trap Siphon', shortName: 'P-Trap', category: 'special', trades: ['sewage'], angleDeg: 180, isVertical: true, hasSecondaryDn: false, description: 'U-trap + 90° horizontal outlet siphon (syfon kolanowy)' },
+        { id: 'cleanout', name: 'Cleanout Tee', shortName: 'Cleanout', category: 'special', trades: ['sewage'], angleDeg: 45, isVertical: false, hasSecondaryDn: false, description: 'Inspection access tee with screw cap (rewizja / czyszczak)' },
+        { id: 'reducer', name: 'Reducer', shortName: 'Reducer', category: 'special', trades: ['sewage', 'water', 'recuperation'], angleDeg: 0, isVertical: false, hasSecondaryDn: true, description: 'Diameter reducer / concentric or eccentric transition (redukcja)' }
+    ];
+
+    // Real-World Manufacturer Recuperator / MVHR Unit Catalog (Exact Millimeter Dimensions & Spigot Coordinates)
+    const recuperatorModels = [
+        {
+            id: 'komfovent_domekt_r900v',
+            brand: 'Komfovent',
+            model: 'DOMEKT R 900 V',
+            name: 'Komfovent DOMEKT R 900 V',
+            shortName: 'Komfovent R 900 V',
+            subtitle: 'Rotary Heat Exchanger (Wymiennik obrotowy) • C6M • 5th ETB Port',
+            url: 'https://www.ventia.pl/pl/produkty/centrale-wentylacyjne-komfovent-ventia/centrale-wentylacyjne-rekuperatury-Komfovent-DOMEKT-VENTIA/centrale-wentylacyjne-Komfovent-domekt-wymiennik-obrotowy-VENTIA/centrala-wentylacyjna-komfovent-domekt-r-900-v-wymiennik-obrotowy-VENTIA/',
+            exchangerType: 'Rotary Wheel (Wymiennik obrotowy)',
+            exchangerShort: 'Rotary',
+            accentHex: '#0ea5e9',
+            widthMm: 1070,
+            depthMm: 637,
+            heightMm: 950,
+            totalHeightMm: 972,
+            spigotHeightMm: 22,
+            primarySpigotDn: 250,
+            hasHingedFrontDoor: true,
+            unitPortLayout: 'top',
+            cabinetFillHex: '#334155',
+            cabinetRgb: [0.36, 0.42, 0.50],
+            specs: {
+                maxAirflowM3h: 942,
+                nominalAirflow: '659 m³/h @ 50 Pa (max 942 m³/h)',
+                thermalEfficiency: '81–83% (non-freezing rotary wheel)',
+                moistureRecovery: 'Yes (with sorption-enthalpy rotor option; no drain required)',
+                spigotSummary: '4× Ø250 mm (ODA, EHA, ETA, SUP) + 1× Ø125 mm (ETB)',
+                weightKg: 110,
+                powerW: '118 W nom / 261 W max (1~230 V)',
+                soundDb: '46 dB(A) LWA • 36 dB(A) @ 3 m',
+                filters: 'Supply ePM1 60% (F7) / Extract ePM10 50% (M5)',
+                energyClass: 'A / A+',
+                control: 'Komfovent C6M (Web server, App, CAV)',
+                condensateDrain: 'Not required (rotary exchanger)',
+                mounting: 'Floor / Heavy Wall Bracket • Hinged front service door'
+            },
+            // Exact top-plate spigot centers measured from Left cabinet edge (xFromLeftMm) & Back wall face (yFromBackMm)
+            spigots: [
+                { id: 'ODA', label: 'ODA Intake', system: 'recup_intake', dn: 250, xFromLeftMm: 177, yFromBackMm: 184, colorHex: '#10b981', colorRgb: [0.06, 0.72, 0.50] },
+                { id: 'ETB', label: 'ETB Bypass/Hood', system: 'recup_extract', dn: 125, xFromLeftMm: 418, yFromBackMm: 121, colorHex: '#475569', colorRgb: [0.30, 0.36, 0.45] },
+                { id: 'EHA', label: 'EHA Exhaust', system: 'recup_exhaust', dn: 250, xFromLeftMm: 418, yFromBackMm: 410, colorHex: '#b45309', colorRgb: [0.71, 0.33, 0.04] },
+                { id: 'ETA', label: 'ETA Extract', system: 'recup_extract', dn: 250, xFromLeftMm: 652, yFromBackMm: 184, colorHex: '#eab308', colorRgb: [0.92, 0.70, 0.03] },
+                { id: 'SUP', label: 'SUP Supply', system: 'recup_supply', dn: 250, xFromLeftMm: 893, yFromBackMm: 410, colorHex: '#06b6d4', colorRgb: [0.02, 0.71, 0.83] }
+            ]
+        },
+        {
+            id: 'zehnder_comfoair_q600_erv',
+            brand: 'Zehnder',
+            model: 'ComfoAir Q600 ERV',
+            name: 'Zehnder ComfoAir Q600 ERV',
+            shortName: 'Zehnder Q600 ERV',
+            subtitle: 'Enthalpy Counter-Flow Diamond Exchanger (ERV) • Universal L/R',
+            url: 'https://www.zehnder.pl/pl/wentylacja/produkty/zehnder-comfoair-q600-st',
+            exchangerType: 'Enthalpy Counter-Flow (ERV)',
+            exchangerShort: 'Enthalpy ERV',
+            accentHex: '#10b981',
+            widthMm: 725,
+            depthMm: 570,
+            heightMm: 809,
+            totalHeightMm: 850,
+            spigotHeightMm: 41,
+            primarySpigotDn: 200,
+            hasHingedFrontDoor: false,
+            unitPortLayout: 'top',
+            cabinetFillHex: '#3b4754',
+            cabinetRgb: [0.40, 0.46, 0.54],
+            specs: {
+                maxAirflowM3h: 600,
+                nominalAirflow: 'Up to 600 m³/h @ 200 Pa (PHI 70–460 m³/h)',
+                thermalEfficiency: 'Up to 86–96% (diamond counter-flow)',
+                moistureRecovery: '68–73% polymer-membrane ERV enthalpy recovery',
+                spigotSummary: '4× Ø200 mm outer / DN180 inner (ODA, EHA, ETA, SUP)',
+                weightKg: 50,
+                powerW: '~350 W max / 1.3 W standby (1~230 V)',
+                soundDb: '51 dB(A) max LWA • 13–34.5 dB(A) casing',
+                filters: 'ISO Coarse >65% (G4) • opt. ePM1 >55% (F7)',
+                energyClass: 'A+',
+                control: 'Integrated Display • 100% Modulating Bypass • Software L/R',
+                condensateDrain: 'DN 32 external thread',
+                mounting: 'Wall Mount or Floor Pedestal • Universal L/R in software'
+            },
+            // Official Zehnder ComfoAir Q600 2-row top-plate spigot centers (490 mm L-R span, 123 mm rear offset, 280.5 mm row pitch)
+            spigots: [
+                { id: 'ODA', label: 'ODA Outdoor', system: 'recup_intake', dn: 200, xFromLeftMm: 118, yFromBackMm: 123, colorHex: '#10b981', colorRgb: [0.06, 0.72, 0.50] },
+                { id: 'EHA', label: 'EHA Exhaust', system: 'recup_exhaust', dn: 200, xFromLeftMm: 118, yFromBackMm: 404, colorHex: '#b45309', colorRgb: [0.71, 0.33, 0.04] },
+                { id: 'ETA', label: 'ETA Extract', system: 'recup_extract', dn: 200, xFromLeftMm: 607, yFromBackMm: 123, colorHex: '#eab308', colorRgb: [0.92, 0.70, 0.03] },
+                { id: 'SUP', label: 'SUP Supply', system: 'recup_supply', dn: 200, xFromLeftMm: 607, yFromBackMm: 404, colorHex: '#06b6d4', colorRgb: [0.02, 0.71, 0.83] }
+            ]
+        }
+    ];
+
+    // Real-World Heat Pump & Thermal Storage Equipment Catalog (Exact Official Documentation Dimensions)
+    const heatPumpModels = [
+        {
+            id: 'nibe_s1157_13',
+            fittingType: 'hp_nibe_s1157',
+            kind: 'heat_pump',
+            brand: 'NIBE',
+            model: 'S1157-13',
+            name: 'NIBE S1157-13 (13 kW Ground-Source Heat Pump)',
+            shortName: 'NIBE S1157-13',
+            subtitle: '2–13 kW R290 Inverter Brine/Water Heat Pump • External DHW Cylinder Connection (XL9)',
+            url: 'https://www.nibe.com/products/heat-pump/ground-source-heat-pump/s1157',
+            badge: '13 kW • R290 • A+++',
+            accentHex: '#f97316',
+            widthMm: 600,
+            depthMm: 620,
+            heightMm: 1500,
+            totalHeightMm: 1583,
+            minCeilingMm: 1670,
+            specs: {
+                dimensions: '600 × 620 × 1,500 mm (min ceiling 1,670 mm; w/ pipes 1,583 mm)',
+                type: 'Ground-Source (Brine/Water) Inverter Heat Pump • External DHW Tank',
+                heatingOutput: '2–13 kW modulated (B0/W35 COP 4.6) + up to 9 kW aux heater',
+                refrigerant: 'Natural R290 (Propane) • 0.54 kg charge • GWP 0.02',
+                maxFlowTemp: 'Up to 70 °C',
+                dhwPairing: 'External DHW cylinder via XL9 Ø28 (paired w/ BA-ST 9030-1FEDC)',
+                scop: '5.45 / 5.66 (35 °C avg/cold) • 4.21 / 4.37 (55 °C avg/cold)',
+                energyClass: 'A+++ (35 °C & 55 °C)',
+                soundPower: '42–46 dB(A) LWA (43 dB(A) indoor rated)',
+                weightKg: '179 kg (net empty)',
+                powerSupply: '3×400 V (3N ~50 Hz)',
+                connections: 'XL1/XL2 Heating Ø28 • XL9 Ext. DHW Tank Ø28 • XL6/XL7 Brine Ø28',
+                control: 'S-Series Color Touchscreen • Wi-Fi myUplink • Energy Meter (EM) • Modbus TCP'
+            },
+            // Official NIBE S1157-13 Installer Manual Top Pipe Connections (X from left edge of 600 mm width, Y from back wall)
+            ports: [
+                { id: 'XL1', label: 'Heating Flow (Ø28)', system: 'hot_water', dn: 28, xFromLeftMm: 60, yFromBackMm: 85, colorHex: '#ef4444', colorRgb: [0.92, 0.24, 0.20] },
+                { id: 'XL6', label: 'Brine In (Ø28)', system: 'cold_water', dn: 28, xFromLeftMm: 150, yFromBackMm: 140, colorHex: '#0d9488', colorRgb: [0.05, 0.58, 0.53] },
+                { id: 'XL9', label: 'Ext. DHW Tank (Ø28)', system: 'hot_water', dn: 28, xFromLeftMm: 300, yFromBackMm: 85, colorHex: '#f97316', colorRgb: [0.96, 0.45, 0.09] },
+                { id: 'XL7', label: 'Brine Out (Ø28)', system: 'cold_water', dn: 28, xFromLeftMm: 450, yFromBackMm: 140, colorHex: '#0f766e', colorRgb: [0.06, 0.46, 0.43] },
+                { id: 'XL2', label: 'Heating Return (Ø28)', system: 'cold_water', dn: 28, xFromLeftMm: 540, yFromBackMm: 85, colorHex: '#3b82f6', colorRgb: [0.23, 0.51, 0.96] }
+            ]
+        },
+        {
+            id: 'biawar_bast_9030_1fedc',
+            fittingType: 'hp_tank_bast9030',
+            kind: 'storage_tank',
+            brand: 'NIBE-BIAWAR',
+            model: 'BA-ST 9030-1FEDC',
+            productCode: '088003',
+            name: 'NIBE BA-ST 9030-1FEDC (300 L Heat-Pump Tank)',
+            shortName: 'BA-ST 9030-1FEDC',
+            subtitle: '300 L Class Enamelled Heat-Pump DHW Cylinder • Large 3.85 m² Single Spiral Coil',
+            url: 'https://www.biawar.com.pl/',
+            badge: '300 L • 3.85 m² Coil',
+            accentHex: '#38bdf8',
+            diameterMm: 673,
+            innerDiameterMm: 530,
+            widthMm: 673,
+            depthMm: 780,
+            heightMm: 1655,
+            bodyHeightMm: 1634,
+            feetHeightMm: 21,
+            totalHeightMm: 1685,
+            specs: {
+                dimensions: 'Ø 673 mm cylinder × H 1,655 mm (overall depth A = 780 mm w/ stubs, feet +15/-0 mm)',
+                capacity: '265 L net storage (300 L nominal class) • Code 088003',
+                coils: '1× Large Heat-Pump Spiral Coil — 3.85 m² surface area (55–60 °C flow)',
+                workingLimits: 'Tank: 10 bar / 85 °C • Coil: 10 bar / 110 °C',
+                protection: 'Ceramic enamel steel vessel + insulated Mg anode (1" port, measurable)',
+                insulation: 'Removable polystyrene thermal jacket (easy doorway transport)',
+                standingLoss: '94 W • Energy Class C',
+                weightKg: '165 kg (net empty)',
+                manhole: 'Ø 120 mm front inspection flange w/ G 1½" heater sleeve @ Z = 315 mm',
+                thermometer: 'Front thermometer pocket (Ø 10) @ Z = 1,325 mm',
+                sensorPockets: '2× rear Ø 16 temp. sensor pockets (G @ 507 mm, F @ 905 mm)',
+                connections: 'I Cold 1" (167) • H Coil Ret 1" (255) • E Circ ¾" (1025) • D Coil Sup 1" (1205) • C Hot 1" (1398 mm)'
+            },
+            // Official NIBE BA-ST 9030-1FEDC DTR Table 5 & 6 Rear Hydraulic Connections (mm from floor base)
+            ports: [
+                { id: 'I', label: 'Cold Water In (1" GZ)', system: 'cold_water', dn: 25, zMm: 167, colorHex: '#2563eb', colorRgb: [0.15, 0.44, 0.95] },
+                { id: 'H', label: 'Coil Return (1" GZ)', system: 'cold_water', dn: 25, zMm: 255, colorHex: '#0284c7', colorRgb: [0.04, 0.52, 0.80] },
+                { id: 'E', label: 'DHW Circ (¾" GZ)', system: 'recirculation', dn: 20, zMm: 1025, colorHex: '#9333ea', colorRgb: [0.58, 0.20, 0.92] },
+                { id: 'D', label: 'Coil Supply (1" GZ)', system: 'hot_water', dn: 25, zMm: 1205, colorHex: '#f97316', colorRgb: [0.96, 0.45, 0.09] },
+                { id: 'C', label: 'Hot Water Out (1" GZ)', system: 'hot_water', dn: 25, zMm: 1398, colorHex: '#dc2626', colorRgb: [0.86, 0.15, 0.15] }
+            ],
+            sensorPockets: [
+                { id: 'G', label: 'Lower Sensor Ø16', zMm: 507 },
+                { id: 'F', label: 'Upper Sensor Ø16', zMm: 905 }
+            ],
+            frontFeatures: {
+                manholeZMm: 315,
+                thermometerZMm: 1325
+            }
+        },
+        {
+            id: 'nibe_ukv_100',
+            fittingType: 'hp_buffer_ukv100',
+            kind: 'buffer_tank',
+            brand: 'NIBE',
+            model: 'UKV 100',
+            productCode: '088207',
+            name: 'NIBE UKV 100 (100 L Wall-Mounted Buffer Tank)',
+            shortName: 'NIBE UKV 100',
+            subtitle: 'Wall-Mounted Heating/Cooling Buffer Vessel • Code 088207 • 4× G 1" Ports',
+            url: 'https://www.nibe.eu/',
+            badge: '100 L • Wall-Mount',
+            accentHex: '#10b981',
+            wallMounted: true,
+            diameterMm: 450,
+            wallOffsetMm: 25,
+            bracketSpanMm: 260,
+            widthMm: 450,
+            depthMm: 475,
+            bodyHeightMm: 962,
+            heightMm: 1012,
+            totalHeightMm: 1012,
+            specs: {
+                dimensions: 'Ø 450 mm (A) × H 1,012 mm (E) • Body D = 962 mm • Wall gap C = 25 mm',
+                mounting: 'Wall-Mounted (hanging steel brackets, B = 260 mm) • Zero floor footprint',
+                capacity: '98 L actual storage (100 L nominal class) • Code 088207',
+                vesselType: 'Unenameled steel buffer vessel in satin white metal casing',
+                workingLimits: 'Max 6 bar (0.6 MPa) • Max +85 °C (+95 °C peak)',
+                standingLoss: '60 W • Energy Class C (polyurethane insulation)',
+                weightKg: '31 kg empty (~129 kg water-filled)',
+                sensorPocket: 'Submersible Ø 9.5 mm sensor pocket (NIBE BT25 supply probe)',
+                connections: '4× G 1" internal: XL1 Heating Flow & XL8 From HP (Top) • XL2 Heating Return & XL9 To HP (Bottom)'
+            },
+            // Official NIBE UKV 100 (088207) 4× G 1" Hydraulic Connections (2 Top + 2 Bottom)
+            ports: [
+                { id: 'XL8', label: 'From Heat Pump (G 1")', system: 'hot_water', dn: 25, position: 'top', xOffsetMm: -95, colorHex: '#f97316', colorRgb: [0.96, 0.45, 0.09] },
+                { id: 'XL1', label: 'Heating Flow / Vent (G 1")', system: 'hot_water', dn: 25, position: 'top', xOffsetMm: 95, colorHex: '#ef4444', colorRgb: [0.92, 0.24, 0.20] },
+                { id: 'XL9', label: 'To Heat Pump (G 1")', system: 'cold_water', dn: 25, position: 'bottom', xOffsetMm: -95, colorHex: '#0284c7', colorRgb: [0.04, 0.52, 0.80] },
+                { id: 'XL2', label: 'Heating Return (G 1")', system: 'cold_water', dn: 25, position: 'bottom', xOffsetMm: 95, colorHex: '#2563eb', colorRgb: [0.15, 0.44, 0.95] }
+            ]
+        }
+    ];
+
     return {
         _role: 'DEFAULT_SEED_VALUES',
         entityType: 'pipes',
-        version: '2.0.0',
+        version: '3.2.0',
         metadata: {
             isDefaultSeed: true,
-            persistenceNote: 'Canonical default catalog and starter placement for PVC-U sewage pipes and PEX/PP-R Cold/Hot/Recirculation water pipes. Runtime edits are persisted via PersistenceService (js/persistence.js).'
+            persistenceNote: 'Canonical default catalog and starter placement for Sewage (PVC-U), Domestic Water (Cold/Hot/Recirculation), Recuperation (MVHR ducts & real-world HRV/ERV models), and Heat Pump Equipment (NIBE S1157-13, BA-ST 9030-1FEDC & UKV 100). Runtime edits are persisted via PersistenceService (js/persistence.js).'
         },
+        trades: trades,
         systems: systems,
+        ductPresets: ductPresets,
+        recuperatorModels: recuperatorModels,
+        heatPumpModels: heatPumpModels,
         tripleSlotSpec: tripleSlotSpec,
         material: materialSpec,
         diameters: diameters,
+        fittingsCatalog: fittingsCatalog,
         upperFloorLayers: upperFloorLayers,
         roomScopes: roomScopes,
         defaultPipes: defaultPipes,
