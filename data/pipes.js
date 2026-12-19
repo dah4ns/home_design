@@ -452,6 +452,49 @@
         }
     };
 
+    const lowerFloorLayers = [
+        {
+            id: 'FLOOR_LOWER_CONCRETE',
+            label: 'Lower Concrete Slab (20 cm, excl. basement)',
+            shortLabel: 'Concrete 20 cm',
+            zBottom: -420,
+            zTop: -220,
+            thicknessMm: 200,
+            colorHex: '#64748b',
+            colorRgb: [0.50, 0.56, 0.64]
+        },
+        {
+            id: 'FLOOR_LOWER_INSULATION',
+            label: 'Lower Thermal Insulation (13 cm)',
+            shortLabel: 'Insulation 13 cm',
+            zBottom: -220,
+            zTop: -90,
+            thicknessMm: 130,
+            colorHex: '#facc15',
+            colorRgb: [0.96, 0.80, 0.24]
+        },
+        {
+            id: 'FLOOR_LOWER_SCREED',
+            label: 'Lower Cement Screed (7 cm)',
+            shortLabel: 'Screed 7 cm',
+            zBottom: -90,
+            zTop: -20,
+            thicknessMm: 70,
+            colorHex: '#cbd5e1',
+            colorRgb: [0.76, 0.77, 0.74]
+        },
+        {
+            id: 'FLOOR_LOWER_FLOORING',
+            label: 'Lower Finished Flooring (2 cm)',
+            shortLabel: 'Flooring 2 cm',
+            zBottom: -20,
+            zTop: 0,
+            thicknessMm: 20,
+            colorHex: '#f59e0b',
+            colorRgb: [0.78, 0.60, 0.40]
+        }
+    ];
+
     const upperFloorLayers = [
         {
             id: 'FLOOR_UPPER_CONCRETE',
@@ -594,8 +637,8 @@
             floor: 'ground',
             wetRoom: true,
             xMin: 11715, xMax: 20705, yMin: -290, yMax: 6470,
-            zMin: -220, zMax: 3160,
-            belowZMin: -220, belowRooms: 'Ground Slab (below 1.02, 1.03, 1.05)'
+            zMin: -420, zMax: 3160,
+            belowZMin: -420, belowRooms: 'Lower Concrete Slab (below 1.02, 1.03, 1.05)'
         },
         {
             id: '0.02',
@@ -604,8 +647,8 @@
             floor: 'ground',
             wetRoom: false,
             xMin: 11715, xMax: 14275, yMin: -290, yMax: 3170,
-            zMin: -220, zMax: 3160,
-            belowZMin: -220, belowRooms: 'Ground Slab'
+            zMin: -420, zMax: 3160,
+            belowZMin: -420, belowRooms: 'Lower Concrete Slab'
         },
         {
             id: '0.03_0.06',
@@ -614,8 +657,8 @@
             floor: 'ground',
             wetRoom: true,
             xMin: 11915, xMax: 14275, yMin: 2990, yMax: 8360,
-            zMin: -220, zMax: 3160,
-            belowZMin: -220, belowRooms: 'Ground Slab'
+            zMin: -420, zMax: 3160,
+            belowZMin: -420, belowRooms: 'Lower Concrete Slab'
         },
         {
             id: '0.13',
@@ -624,8 +667,8 @@
             floor: 'ground',
             wetRoom: true,
             xMin: 6315, xMax: 12095, yMin: 2790, yMax: 6290,
-            zMin: -220, zMax: 3160,
-            belowZMin: -220, belowRooms: 'Ground Slab'
+            zMin: -420, zMax: 3160,
+            belowZMin: -420, belowRooms: 'Lower Concrete Slab'
         },
         {
             id: '0.11_0.12_0.15',
@@ -634,8 +677,8 @@
             floor: 'ground',
             wetRoom: false,
             xMin: -285, xMax: 12095, yMin: 2790, yMax: 11580,
-            zMin: -220, zMax: 3160,
-            belowZMin: -220, belowRooms: 'Ground Slab & Basement'
+            zMin: -420, zMax: 3160,
+            belowZMin: -420, belowRooms: 'Lower Concrete Slab & Basement'
         },
         {
             id: '0.08_0.09',
@@ -644,8 +687,8 @@
             floor: 'ground',
             wetRoom: true,
             xMin: 16235, xMax: 20705, yMin: 11200, yMax: 15250,
-            zMin: -220, zMax: 3160,
-            belowZMin: -220, belowRooms: 'Ground Slab'
+            zMin: -420, zMax: 3160,
+            belowZMin: -420, belowRooms: 'Lower Concrete Slab'
         },
         {
             id: '0.14',
@@ -664,8 +707,8 @@
             floor: 'ground',
             wetRoom: false,
             xMin: -285, xMax: 20705, yMin: -290, yMax: 21130,
-            zMin: -220, zMax: 3160,
-            belowZMin: -220, belowRooms: 'Ground Slab'
+            zMin: -420, zMax: 3160,
+            belowZMin: -420, belowRooms: 'Lower Concrete Slab'
         },
         {
             id: 'BASEMENT',
@@ -855,6 +898,9 @@
         { id: 'hp_nibe_s1157', name: 'NIBE S1157-13', shortName: 'NIBE S1157', category: 'equipment', trades: ['water'], angleDeg: 0, isVertical: true, wallMountable: true, isFloorStanding: true, hasSecondaryDn: false, description: 'NIBE S1157-13 (13 kW) Ground-Source R290 Inverter Heat Pump for external DHW tank (600×620×1500 mm, 5× Ø28 top ports XL1/XL2/XL6/XL7/XL9)' },
         { id: 'hp_tank_bast9030', name: 'BA-ST 9030-1FEDC', shortName: 'BA-ST 9030', category: 'equipment', trades: ['water'], angleDeg: 0, isVertical: true, wallMountable: true, isFloorStanding: true, hasSecondaryDn: false, description: 'NIBE-BIAWAR BA-ST 9030-1FEDC 300 L Heat-Pump DHW Tank with 3.85 m² coil (Ø673×1655 mm, 780 mm overall depth, ports I/H/E/D/C + sensor pockets G/F)' },
         { id: 'hp_buffer_ukv100', name: 'NIBE UKV 100', shortName: 'UKV 100', category: 'equipment', trades: ['water'], angleDeg: 0, isVertical: true, wallMountable: true, isFloorStanding: false, hasSecondaryDn: false, description: 'NIBE UKV 100 (088207) 100 L Wall-Mounted Buffer Tank for heating/cooling heat-pump circuits (Ø450×1012 mm, 31 kg, 4× G 1" ports XL1/XL2/XL8/XL9)' },
+
+        // === WATER SOFTENING EQUIPMENT (ZMIĘKCZACZE WODY — KOTŁOWNIA) ===
+        { id: 'ws_ecowater_400_boost', name: 'EcoWater 400 Boost', shortName: 'EcoWater 400', category: 'equipment', trades: ['water'], angleDeg: 0, isVertical: true, wallMountable: true, isFloorStanding: true, hasSecondaryDn: false, description: 'EcoWater eVOLUTION 400 Boost Compact Wi-Fi Water Softener (355×510×1140 mm, 17.6 L resin, 110 kg salt, 1" SDV bypass @ 970 mm, ports IN/OUT/DRAIN/OVFL)' },
 
         // === SANITARY & UNIVERSAL VERTICAL ELBOWS ===
         { id: 'elbow_88_floor', name: '88° Floor ↓→↘', shortName: '88° Floor', category: 'vertical', trades: ['sewage'], angleDeg: 88, isVertical: true, hasSecondaryDn: false, description: 'Starts vertical from floor (jastrych) and bends 88° into a 2% declining pipe (kolano 88° wyjście z podłogi)' },
@@ -1118,23 +1164,69 @@
         }
     ];
 
+    // Official Water Softening Catalog (Tab 6: Water Softening)
+    const waterSoftenerModels = [
+        {
+            id: 'ecowater_evolution_400_boost',
+            fittingType: 'ws_ecowater_400_boost',
+            kind: 'water_softener',
+            brand: 'EcoWater Systems',
+            model: 'eVOLUTION 400 Boost',
+            name: 'EcoWater eVOLUTION 400 Boost',
+            shortName: 'EcoWater 400 Boost',
+            subtitle: 'Smart Wi-Fi Compact Ion-Exchange Water Softener • 17.6 L Resin • 110 kg Salt Tank',
+            url: 'https://www.ecowater.pl/',
+            badge: '1.8 m³/h • 110 kg Salt',
+            accentHex: '#06b6d4',
+            wallMounted: false,
+            widthMm: 355,
+            depthMm: 510,
+            bypassDepthMm: 100,
+            totalDepthMm: 610,
+            saltTankHeightMm: 870,
+            heightMm: 1140,
+            connectionHeightMm: 970,
+            portSpacingMm: 95,
+            specs: {
+                dimensions: 'W 355 × D 510 × H 1,140 mm (610 mm depth incl. 1" SDV bypass • salt rim 870 mm)',
+                mounting: 'Floor-standing on finished floor (Z = 0 mm) • Rear connections hug utility wall',
+                resinVolume: '17.6 L monospheric ion-exchange resin + quartz gravel underbed',
+                exchangeCapacity: 'Max 82 m³ × °dH • Recommended for 5–8 person households',
+                flowRate: 'Nominal 1.8 m³/h (30.3 L/min) • Max 2.6 m³/h • 1.4–8.6 bar',
+                saltTank: '110 kg salt capacity • 0.8–4.5 kg salt & ~2% water per regeneration',
+                smartFeatures: 'Built-in Wi-Fi (Hydrolink Home app), IR salt sensor, LED tank light, soft-close ABS lid',
+                weightPower: '38 kg dry (~148 kg loaded) • 230 V AC → 28 V AC / 50 Hz transformer',
+                connections: 'IN/OUT: 1" (DN 25) via SDV bypass @ H = 970 mm (95 mm spacing) • Drain 1/2" & Gravity Overflow'
+            },
+            // Official EcoWater eVOLUTION 400 Boost Rear Hydraulic Ports
+            ports: [
+                { id: 'IN', label: 'Raw Hard Water Inlet (1" SDV Bypass)', system: 'cold_water', dn: 25, xOffsetMm: -47.5, zHeightMm: 970, reachMm: 100, colorHex: '#2563eb', colorRgb: [0.15, 0.44, 0.95] },
+                { id: 'OUT', label: 'Softened Water Outlet (1" SDV Bypass)', system: 'cold_water', dn: 25, xOffsetMm: 47.5, zHeightMm: 970, reachMm: 100, colorHex: '#06b6d4', colorRgb: [0.04, 0.72, 0.85] },
+                { id: 'DRAIN', label: 'Regeneration Brine Drain (1/2" → Air-Gap)', system: 'sewage', dn: 50, xOffsetMm: 120, zHeightMm: 935, reachMm: 65, colorHex: '#ea580c', colorRgb: [0.92, 0.35, 0.05] },
+                { id: 'OVFL', label: 'Gravity Safety Overflow (1/2" Barbed)', system: 'sewage', dn: 50, xOffsetMm: -125, zHeightMm: 660, reachMm: 55, colorHex: '#f59e0b', colorRgb: [0.95, 0.62, 0.08] }
+            ]
+        }
+    ];
+
     return {
         _role: 'DEFAULT_SEED_VALUES',
         entityType: 'pipes',
-        version: '3.2.0',
+        version: '3.3.0',
         metadata: {
             isDefaultSeed: true,
-            persistenceNote: 'Canonical default catalog and starter placement for Sewage (PVC-U), Domestic Water (Cold/Hot/Recirculation), Recuperation (MVHR ducts & real-world HRV/ERV models), and Heat Pump Equipment (NIBE S1157-13, BA-ST 9030-1FEDC & UKV 100). Runtime edits are persisted via PersistenceService (js/persistence.js).'
+            persistenceNote: 'Canonical default catalog and starter placement for Sewage (PVC-U), Domestic Water (Cold/Hot/Recirculation), Recuperation (MVHR ducts & real-world HRV/ERV models), Heat Pump Equipment (NIBE S1157-13, BA-ST 9030-1FEDC & UKV 100), and Water Softening (EcoWater eVOLUTION 400 Boost). Runtime edits are persisted via PersistenceService (js/persistence.js).'
         },
         trades: trades,
         systems: systems,
         ductPresets: ductPresets,
         recuperatorModels: recuperatorModels,
         heatPumpModels: heatPumpModels,
+        waterSoftenerModels: waterSoftenerModels,
         tripleSlotSpec: tripleSlotSpec,
         material: materialSpec,
         diameters: diameters,
         fittingsCatalog: fittingsCatalog,
+        lowerFloorLayers: lowerFloorLayers,
         upperFloorLayers: upperFloorLayers,
         roomScopes: roomScopes,
         defaultPipes: defaultPipes,

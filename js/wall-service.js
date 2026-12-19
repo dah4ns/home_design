@@ -3524,27 +3524,30 @@
             if (!id) return floors[0] || null;
             const exact = floors.find(f => f.id === id);
             if (exact) return exact;
-            // Composite lookup by parentGroup (e.g. 'FLOOR_UPPER' spanning all 4 layers: 20+8+7+2 = 37 cm)
+            // Composite lookup by parentGroup (e.g. 'FLOOR_UPPER' 20+8+7+2 = 37 cm, 'FLOOR_LOWER' 20+13+7+2 = 42 cm)
             const groupLayers = floors
                 .filter(f => f.parentGroup === id)
                 .sort((a, b) => (a.layerIndex || 0) - (b.layerIndex || 0));
             if (groupLayers.length > 0) {
-                const firstLayer = groupLayers[0];
+                const topLayer = groupLayers[groupLayers.length - 1];
                 const zBottom = Math.min.apply(null, groupLayers.map(l => l.zBottom));
                 const zTop = Math.max.apply(null, groupLayers.map(l => l.zTop));
+                const groupLabel = id === 'FLOOR_LOWER'
+                    ? 'Composite Lower Floor Assembly'
+                    : (id === 'FLOOR_UPPER' ? 'Composite Upper Floor Assembly' : 'Composite Floor Assembly');
                 const composite = this.compileFloor3D({
                     id,
-                    name: `${id} — Composite Upper Floor Assembly (${(zTop - zBottom) / 10} cm: ${groupLayers.map(l => `${l.thickness / 10} cm ${l.layerRole || ''}`).join(' + ')})`,
-                    floor: firstLayer.floor,
-                    category: firstLayer.category,
+                    name: `${id} — ${groupLabel} (${(zTop - zBottom) / 10} cm: ${groupLayers.map(l => `${l.thickness / 10} cm ${l.layerRole || ''}`).join(' + ')})`,
+                    floor: topLayer.floor,
+                    category: topLayer.category,
                     zBottom,
                     zTop,
                     thickness: zTop - zBottom,
-                    rooms: firstLayer.rooms,
+                    rooms: topLayer.rooms,
                     specs: groupLayers.map(l => `${l.thickness / 10} cm ${l.materialLabel || l.layerRole}`).join(' + '),
-                    footprint2D: firstLayer.footprint2D,
-                    holes2D: firstLayer.holes2D,
-                    excludedVoids: firstLayer.excludedVoids
+                    footprint2D: topLayer.footprint2D,
+                    holes2D: topLayer.holes2D,
+                    excludedVoids: topLayer.excludedVoids
                 });
                 composite.layers = groupLayers;
                 return composite;

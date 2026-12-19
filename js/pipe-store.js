@@ -84,6 +84,12 @@
         [20325, 11200]
     ];
 
+    const LOWER_CONCRETE_Z_BOT = -420;
+    const LOWER_CONCRETE_Z_TOP = -220;
+    const LOWER_INSULATION_Z_TOP = -90;
+    const LOWER_SCREED_Z_TOP = -20;
+    const LOWER_FLOORING_Z_TOP = 0;
+
     const CONCRETE_Z_BOT = 2960;
     const CONCRETE_Z_TOP = 3160;
     const INSULATION_Z_TOP = 3240;
@@ -182,6 +188,10 @@
         160: { dn: 160, outerMm: 160, socketOuterMm: 178, socketLengthMm: 78, recommendedSlopePct: 1.5, systemGroup: 'sewage', label: 'Ø 160 mm (DN 160)' }
     };
 
+    const LOWER_FLOOR_LAYERS = (initialPipesData && Array.isArray(initialPipesData.lowerFloorLayers))
+        ? initialPipesData.lowerFloorLayers
+        : [];
+
     const UPPER_FLOOR_LAYERS = (initialPipesData && Array.isArray(initialPipesData.upperFloorLayers))
         ? initialPipesData.upperFloorLayers
         : [];
@@ -238,6 +248,18 @@
         return HEATPUMP_MODEL_BY_ID[modelId] || null;
     }
 
+    const WATERSOFTENER_MODELS = (initialPipesData && Array.isArray(initialPipesData.waterSoftenerModels))
+        ? initialPipesData.waterSoftenerModels
+        : [];
+
+    const WATERSOFTENER_MODEL_BY_ID = Object.create(null);
+    WATERSOFTENER_MODELS.forEach(m => { WATERSOFTENER_MODEL_BY_ID[m.id] = m; });
+
+    function getWaterSoftenerModel(modelId) {
+        if (!modelId || typeof modelId !== 'string') return null;
+        return WATERSOFTENER_MODEL_BY_ID[modelId] || null;
+    }
+
     const DEFAULT_PIPES = Array.isArray(initialPipesData && (initialPipesData.defaultPipes || initialPipesData.pipes))
         ? (initialPipesData.defaultPipes || initialPipesData.pipes)
         : [];
@@ -258,7 +280,12 @@
         const spec = getSystemSpec(sysId);
         const allowed = Array.isArray(spec.diameters) && spec.diameters.length > 0 ? spec.diameters : ALLOWED_DIAMETERS;
         const n = Number(dn);
+        if (!Number.isFinite(n) || n <= 0) return spec.defaultDiameterMm || allowed[0];
         if (allowed.includes(n)) return n;
+        // Allow any custom water pipe outer diameter (e.g. 15, 18, 22, 28, 32, 40, 50 mm) cleanly
+        if (spec.isWater) {
+            return clampNum(n, 10, 110, spec.defaultDiameterMm || 20);
+        }
         let best = spec.defaultDiameterMm || allowed[0];
         let bestDiff = Infinity;
         allowed.forEach(d => {
@@ -269,6 +296,21 @@
             }
         });
         return best;
+    }
+
+    function sanitizeLaggingMm(val, sysId) {
+        const spec = getSystemSpec(sysId);
+        if (!spec || !spec.isWater) return 0;
+        const n = Number(val);
+        if (!Number.isFinite(n) || n <= 0) return 0;
+        return Math.max(0, Math.min(50, Math.round(n * 10) / 10));
+    }
+
+    function getSegmentOuterDiameterMm(seg) {
+        if (!seg) return 20;
+        const dn = Number(seg.diameterMm) || 20;
+        const lag = sanitizeLaggingMm(seg.laggingMm, seg.system);
+        return Math.round((dn + 2 * lag) * 10) / 10;
     }
 
     function sanitizePoint3D(pt) {
@@ -296,11 +338,15 @@
         const system = sanitizeSegmentSystem(seg.system, parentSystem);
         const sysSpec = getSystemSpec(system);
         const diameterMm = sanitizeDiameter(seg.diameterMm, system);
+        const laggingMm = sanitizeLaggingMm(seg.laggingMm, system);
         const kind = ALLOWED_KINDS.includes(seg.kind) ? seg.kind : 'branch';
         const id = sanitizeText(seg.id, 48) || `SEG_${idx + 1}`;
         const label = sanitizeText(seg.label, 140);
         const profile = ALLOWED_PROFILES.includes(seg.profile) ? seg.profile : 'round';
         const out = { id, system, p1, p2, diameterMm, kind, label };
+        if (sysSpec.isWater && laggingMm > 0) {
+            out.laggingMm = laggingMm;
+        }
 
         if (profile !== 'round') {
             out.profile = profile;
@@ -397,6 +443,12 @@
             out.unitDepthMm = 475;
             out.unitHeightMm = 1012;
             out.deviceModelId = 'nibe_ukv_100';
+        } else if (type === 'ws_ecowater_400_boost') {
+            out.diameterMm = 25;
+            out.unitWidthMm = 355;
+            out.unitDepthMm = 610;
+            out.unitHeightMm = 1140;
+            out.deviceModelId = 'ecowater_evolution_400_boost';
         } else if (type === 'recup_silencer_h' || type === 'recup_silencer_v') {
             out.silencerLengthMm = clampNum(fit.silencerLengthMm, 400, 1200, 600);
         } else if (type === 'recup_anemostat_1' || type === 'recup_anemostat_2' || type === 'recup_wall_diffuser') {
@@ -483,9 +535,10 @@
         const isVertical = horizLenMm < 15 && Math.abs(dz) >= 15;
         const isNonCircular = (seg.profile === 'oval' || seg.profile === 'rect');
         const isoPad = seg.insulated ? 22 : 0;
+        const laggingPad = sanitizeLaggingMm(seg.laggingMm, seg.system);
         const vertHalfMm = (isNonCircular && !isVertical)
             ? ((seg.heightMm || seg.diameterMm) * 0.5 + isoPad)
-            : (seg.diameterMm * 0.5 + isoPad);
+            : (seg.diameterMm * 0.5 + isoPad + laggingPad);
         const zCenterMin = Math.min(seg.p1[2], seg.p2[2]);
         const zCenterMax = Math.max(seg.p1[2], seg.p2[2]);
         const zOuterMin = zCenterMin - vertHalfMm;
@@ -553,11 +606,28 @@
             layerStatus = 'below_concrete_soffit';
             layerBadge = `Ground Ceiling Void (+2.50..+2.96 m under concrete soffit)`;
             layerSeverity = 'ok';
-        } else if (isVertical && zCenterMin >= -50 && zCenterMax <= CONCRETE_Z_BOT + 10) {
+        } else if (isVertical && zCenterMin >= LOWER_CONCRETE_Z_TOP - 10 && zCenterMax <= CONCRETE_Z_BOT + 10) {
             layerStatus = 'wall_riser_ground';
-            layerBadge = `Ground Floor Vertical Wall Riser (+${(zCenterMin / 1000).toFixed(2)}..+${(zCenterMax / 1000).toFixed(2)} m)`;
+            layerBadge = `Ground Floor Vertical Wall Riser (${(zCenterMin / 1000).toFixed(2)}..+${(zCenterMax / 1000).toFixed(2)} m)`;
             layerSeverity = 'info';
-        } else if (zCenterMax < 0) {
+        } else if (zOuterMin >= LOWER_CONCRETE_Z_TOP - 1 && zOuterMax <= LOWER_INSULATION_Z_TOP + 1) {
+            layerStatus = 'inside_lower_insulation';
+            layerBadge = `Fits inside 13 cm Lower Insulation (-0.22..-0.09 m on Concrete)`;
+            layerSeverity = 'ok';
+        } else if (zOuterMin >= LOWER_CONCRETE_Z_TOP - 1 && zOuterMax <= LOWER_SCREED_Z_TOP + 1) {
+            const screedCoverMm = Math.round(LOWER_SCREED_Z_TOP - zOuterMax);
+            layerStatus = 'inside_lower_screed';
+            layerBadge = `Enters 7 cm Lower Screed (${screedCoverMm} mm cover left below flooring)`;
+            layerSeverity = screedCoverMm < 20 ? 'warn' : 'ok';
+        } else if (zOuterMin >= LOWER_CONCRETE_Z_TOP - 1 && zOuterMax <= LOWER_FLOORING_Z_TOP + 1) {
+            layerStatus = 'breaches_lower_flooring';
+            layerBadge = `Enters 2 cm Lower Flooring Layer (-0.02..±0.00 m)`;
+            layerSeverity = 'danger';
+        } else if (zCenterMin >= LOWER_CONCRETE_Z_BOT - 1 && zCenterMax <= LOWER_CONCRETE_Z_TOP + 1) {
+            layerStatus = 'inside_lower_concrete';
+            layerBadge = `Inside 20 cm Lower Concrete Slab (-0.42..-0.22 m)`;
+            layerSeverity = 'warn';
+        } else if (zCenterMax < LOWER_CONCRETE_Z_BOT) {
             layerStatus = 'sub_slab_or_basement';
             layerBadge = 'Sub-Slab / Basement (-1 Piwnica)';
             layerSeverity = 'info';
@@ -1706,6 +1776,141 @@
                     system: sp.system
                 });
             });
+        } else if (type === 'ws_ecowater_400_boost') {
+            // EcoWater eVOLUTION 400 Boost — Compact Smart Wi-Fi Water Softener (355×510×1140 mm + 100 mm rear 1" SDV bypass = 610 mm)
+            isVertical = true;
+            const wsModel = getWaterSoftenerModel(opts.deviceModelId || 'ecowater_evolution_400_boost');
+            const W = wsModel ? wsModel.widthMm : 355;
+            const D = wsModel ? wsModel.depthMm : 510;
+            const H = wsModel ? wsModel.heightMm : 1140;
+            const saltH = (wsModel && wsModel.saltTankHeightMm) ? wsModel.saltTankHeightMm : 870;
+            const bypassD = (wsModel && wsModel.bypassDepthMm) ? wsModel.bypassDepthMm : 100;
+            const halfW = W * 0.5; // 177.5 mm
+            const halfD = D * 0.5; // 255 mm
+            mountDepthHalfMm = Math.round(halfD + bypassD); // 355 mm so rear 1" SDV bypass hugs wall cleanly
+
+            // 1. Molded matte-charcoal base plinth skirt (z = 0..42 mm)
+            boxes.push({
+                x0: -halfW + 6, x1: halfW - 6, y0: -halfD + 6, y1: halfD - 6, z0: 0, z1: 42,
+                colorRgb: [0.15, 0.17, 0.21], wireColorRgba: [0.36, 0.42, 0.50, 0.85],
+                fillHex: '#1e293b', strokeHex: '#475569', label: 'Base Plinth'
+            });
+
+            // 2. Main satin pearl-grey sculpted brine & resin cabinet (z = 42..870 mm, exact 355×510 mm!)
+            boxes.push({
+                x0: -halfW, x1: halfW, y0: -halfD, y1: halfD, z0: 42, z1: saltH,
+                colorRgb: [0.86, 0.89, 0.92], wireColorRgba: [0.58, 0.66, 0.76, 0.82],
+                fillHex: '#cbd5e1', strokeHex: '#38bdf8', label: 'EcoWater eVOLUTION 400 Boost', isMainBody: true
+            });
+
+            // 3. Recessed anthracite vertical front design groove + EcoWater badge accent (+Y front face)
+            boxes.push({
+                x0: -18, x1: 18, y0: halfD - 2, y1: halfD + 4, z0: 56, z1: saltH - 22,
+                colorRgb: [0.18, 0.22, 0.28], wireColorRgba: [0.34, 0.42, 0.54, 0.65],
+                fillHex: '#334155', strokeHex: '#64748b', label: 'Front Accent Rib'
+            });
+            boxes.push({
+                x0: -56, x1: 56, y0: halfD - 1, y1: halfD + 6, z0: 760, z1: 792,
+                colorRgb: [0.06, 0.58, 0.74], wireColorRgba: [0.22, 0.84, 0.96, 0.95],
+                fillHex: '#06b6d4', strokeHex: '#67e8f9', label: 'EcoWater Emblem'
+            });
+
+            // 4. Upper rear cabinet neck enclosing monospheric 17.6 L resin vessel & valve (z = 870..1015 mm)
+            boxes.push({
+                x0: -halfW, x1: halfW, y0: -halfD, y1: 12, z0: saltH, z1: 1015,
+                colorRgb: [0.83, 0.86, 0.90], wireColorRgba: [0.56, 0.64, 0.74, 0.78],
+                fillHex: '#cbd5e1', strokeHex: '#64748b', label: 'Upper Valve Housing'
+            });
+
+            // 5. Sloped obsidian-black ABS soft-closing salt-tank lid (2 clean tiers on front y = 12..255 mm, z = 870..985 mm)
+            boxes.push({
+                x0: -halfW + 3, x1: halfW - 3, y0: 120, y1: halfD + 2, z0: saltH - 4, z1: 924,
+                colorRgb: [0.10, 0.12, 0.16], wireColorRgba: [0.36, 0.44, 0.54, 0.80],
+                fillHex: '#0f172a', strokeHex: '#475569', label: 'Soft-Close Salt Lid Front'
+            });
+            boxes.push({
+                x0: -halfW + 3, x1: halfW - 3, y0: 12, y1: 145, z0: saltH - 4, z1: 985,
+                colorRgb: [0.11, 0.13, 0.17], wireColorRgba: [0.36, 0.44, 0.54, 0.80],
+                fillHex: '#0f172a', strokeHex: '#475569', label: 'Soft-Close Salt Lid Rear'
+            });
+            // Brushed chrome lip handle on front edge of soft-closing lid
+            boxes.push({
+                x0: -120, x1: 120, y0: halfD - 2, y1: halfD + 7, z0: 874, z1: 892,
+                colorRgb: [0.76, 0.80, 0.86], wireColorRgba: [0.92, 0.95, 0.99, 0.90],
+                fillHex: '#e2e8f0', strokeHex: '#f8fafc', label: 'Chrome Lid Trim'
+            });
+
+            // 6. Iconic obsidian-black ABS top control hood (z = 1015..1140 mm — exact 1,140 mm overall height!)
+            boxes.push({
+                x0: -halfW + 2, x1: halfW - 2, y0: -halfD + 2, y1: 38, z0: 1015, z1: H,
+                colorRgb: [0.09, 0.11, 0.15], wireColorRgba: [0.38, 0.48, 0.60, 0.85],
+                fillHex: '#0f172a', strokeHex: '#38bdf8', label: 'ABS Control Hood'
+            });
+
+            // 7. High-contrast backlit digital LCD screen + Hydrolink Wi-Fi LED + 4 touch buttons on front of hood
+            boxes.push({
+                x0: -106, x1: 106, y0: 34, y1: 45, z0: 1036, z1: 1122,
+                colorRgb: [0.05, 0.07, 0.11], wireColorRgba: [0.30, 0.42, 0.58, 0.88],
+                fillHex: '#020617', strokeHex: '#38bdf8', label: 'Control Panel Bezel'
+            });
+            boxes.push({
+                x0: -78, x1: 58, y0: 41, y1: 49, z0: 1054, z1: 1108,
+                colorRgb: [0.10, 0.56, 0.88], wireColorRgba: [0.42, 0.88, 1.0, 0.95],
+                fillHex: '#0ea5e9', strokeHex: '#7dd3fc', label: 'Backlit LCD Screen'
+            });
+            boxes.push({
+                x0: 70, x1: 92, y0: 41, y1: 50, z0: 1084, z1: 1104,
+                colorRgb: [0.12, 0.84, 0.52], wireColorRgba: [0.45, 0.96, 0.72, 0.95],
+                fillHex: '#10b981', strokeHex: '#6ee7b7', label: 'Wi-Fi Hydrolink LED'
+            });
+
+            // 8. Rear 1" SDV Bypass Valve block (-Y rear side, z = 942..998 mm) + red bypass shuttle handle
+            boxes.push({
+                x0: -82, x1: 82, y0: -halfD - 68, y1: -halfD + 4, z0: 942, z1: 998,
+                colorRgb: [0.14, 0.17, 0.22], wireColorRgba: [0.44, 0.52, 0.64, 0.88],
+                fillHex: '#1e293b', strokeHex: '#94a3b8', label: '1" SDV Bypass Valve'
+            });
+            boxes.push({
+                x0: 82, x1: 106, y0: -halfD - 50, y1: -halfD - 22, z0: 956, z1: 984,
+                colorRgb: [0.88, 0.22, 0.18], wireColorRgba: [0.98, 0.52, 0.45, 0.90],
+                fillHex: '#ef4444', strokeHex: '#fca5a5', label: 'Bypass Shuttle Handle'
+            });
+
+            // 9. All 4 Official Rear Hydraulic Connections (IN 1", OUT 1", DRAIN 1/2", OVFL 1/2")
+            const wsPorts = (wsModel && Array.isArray(wsModel.ports)) ? wsModel.ports : [];
+            wsPorts.forEach(sp => {
+                const spSpec = getSystemSpec(sp.system);
+                const xLocal = Math.round(s * (sp.xOffsetMm || 0) * 10) / 10;
+                const zPort = Number(sp.zHeightMm) || 970;
+                const reach = Number(sp.reachMm) || 100;
+                const yBase = -halfD + 8;
+                const yTip = -halfD - reach;
+                const pStart = [xLocal, yBase, zPort];
+                const pEnd = [xLocal, yTip, zPort];
+                branches.push({
+                    pts: [pStart, pEnd],
+                    dn: sp.id === 'IN' || sp.id === 'OUT' ? 25 : 20,
+                    sides: 14,
+                    system: sp.system,
+                    colorRgb: sp.colorRgb || spSpec.colorRgb,
+                    colorHex: sp.colorHex || spSpec.colorHex
+                });
+                ports.push({
+                    id: sp.id,
+                    pt: pEnd,
+                    dir: [0, -1, 0],
+                    dn: sp.dn,
+                    exposedStubMm: (sp.id === 'IN' || sp.id === 'OUT') ? Math.max(20, reach - 68) : Math.max(20, reach),
+                    system: sp.system,
+                    colorHex: sp.colorHex || spSpec.colorHex
+                });
+                sockets.push({
+                    pt: pEnd,
+                    dir: [0, 1, 0],
+                    dn: sp.id === 'IN' || sp.id === 'OUT' ? 25 : 20,
+                    system: sp.system
+                });
+            });
         } else if (type === 'recup_unit') {
             // Wall-mounted / Floor Recuperator (MVHR/ERV) Central Unit — supports exact manufacturer models & custom sizing
             isVertical = true;
@@ -2468,6 +2673,7 @@
                 pt: xformPt(pt.pt),
                 dir: xformDir(pt.dir),
                 dn: pt.dn,
+                exposedStubMm: pt.exposedStubMm || null,
                 profile: pt.profile || 'round',
                 widthMm: pt.widthMm || null,
                 heightMm: pt.heightMm || null,
@@ -2592,7 +2798,7 @@
         const hLen = Math.hypot(hdx, hdy);
         if (hLen < 45) return [];
 
-        const rHot = hotSeg.diameterMm * 0.5;
+        const rHot = hotSeg.diameterMm * 0.5 + sanitizeLaggingMm(hotSeg.laggingMm, hotSys);
         const rawCrossings = [];
 
         allColdSegs.forEach(entry => {
@@ -2614,9 +2820,9 @@
             const iy = h1[1] + tHot * hdy;
             const zHot = h1[2] + tHot * hdz;
             const zCold = c1[2] + tColdClamped * cdz;
-            const rCold = cSeg.diameterMm * 0.5;
+            const rCold = cSeg.diameterMm * 0.5 + sanitizeLaggingMm(cSeg.laggingMm, cSeg.system || 'cold_water');
 
-            // Require clear gap of 10 mm between outer pipe walls so Hot passes cleanly over Cold
+            // Require clear gap of 10 mm between outer pipe/lagging walls so Hot passes cleanly over Cold
             const zRequired = zCold + rCold + rHot + 10;
             // Skip if already well above Cold, or on a completely different floor well below Cold
             if (zHot >= zRequired - 0.5) return;
@@ -2716,6 +2922,315 @@
         return pts;
     }
 
+    const DEVICE_FITTING_TYPES = new Set([
+        'ws_ecowater_400_boost',
+        'hp_nibe_s1157',
+        'hp_tank_bast9030',
+        'hp_buffer_ukv100',
+        'recup_unit',
+        'recup_manifold'
+    ]);
+
+    function trimPolyline3D(pts, trimStartMm, trimEndMm) {
+        if (!Array.isArray(pts) || pts.length < 2) return pts ? pts.slice() : [];
+        let total = 0;
+        const cum = [0];
+        for (let i = 0; i + 1 < pts.length; i++) {
+            total += Math.hypot(
+                pts[i + 1][0] - pts[i][0],
+                pts[i + 1][1] - pts[i][1],
+                pts[i + 1][2] - pts[i][2]
+            );
+            cum.push(total);
+        }
+        if (total < 4) return pts.slice();
+        const tS = Math.max(0, Math.min(total * 0.45, Number(trimStartMm) || 0));
+        const tE = Math.max(0, Math.min(total * 0.45, Number(trimEndMm) || 0));
+        if (tS <= 0.1 && tE <= 0.1) return pts.slice();
+        const s0 = tS;
+        const s1 = total - tE;
+        if (s1 - s0 < 4) return pts.slice();
+
+        function sampleAt(sDist) {
+            for (let i = 0; i + 1 < cum.length; i++) {
+                if (sDist <= cum[i + 1] + 1e-6 || i === cum.length - 2) {
+                    const segL = (cum[i + 1] - cum[i]) || 1;
+                    const u = Math.max(0, Math.min(1, (sDist - cum[i]) / segL));
+                    return [
+                        pts[i][0] + (pts[i + 1][0] - pts[i][0]) * u,
+                        pts[i][1] + (pts[i + 1][1] - pts[i][1]) * u,
+                        pts[i][2] + (pts[i + 1][2] - pts[i][2]) * u
+                    ];
+                }
+            }
+            return pts[pts.length - 1].slice();
+        }
+
+        const out = [sampleAt(s0)];
+        for (let i = 1; i + 1 < pts.length; i++) {
+            if (cum[i] > s0 + 0.5 && cum[i] < s1 - 0.5) {
+                out.push(pts[i].slice());
+            }
+        }
+        out.push(sampleAt(s1));
+        return out;
+    }
+
+    /**
+     * Detect every pipe segment across all pipes that begins or terminates at an equipment device port
+     * (EcoWater softener, NIBE heat pump / buffer, BA-ST tank, HRV unit, or 1->N manifold) and compute
+     * exact C1-tangent circular-arc 3D elbow geometry + port/segment trim distances.
+     */
+    function computeDevicePortConnections(contextPipes) {
+        const byPortKey = Object.create(null); // `${devPipeId}|${fitId}|${portId}` -> conn
+        const bySegEndKey = Object.create(null); // `${segPipeId}|${segId}|p1|p2` -> conn
+        const devicePorts = [];
+        const allSegEntries = [];
+
+        contextPipes.forEach(cp => {
+            if (!cp) return;
+            const fallbackSys = cp.system === 'water_bundle'
+                ? 'cold_water'
+                : (cp.system === 'recuperation' ? 'recup_supply' : (cp.system || 'sewage'));
+            (cp.fittings || []).forEach(fit => {
+                if (!fit || !DEVICE_FITTING_TYPES.has(fit.type)) return;
+                const geom = computeFittingWorldGeom(fit);
+                if (!geom || !Array.isArray(geom.ports)) return;
+                const fitSys = sanitizeSegmentSystem(fit.system, fallbackSys);
+                geom.ports.forEach((port, portIdx) => {
+                    const portSys = port.system || fitSys;
+                    const portTrade = getTradeForSystem(portSys);
+                    const matchBr = (geom.branches || []).find(br =>
+                        br.pts && br.pts.length === 2 && !br.isTankBody && !br.isEquipDetail &&
+                        Math.hypot(br.pts[1][0] - port.pt[0], br.pts[1][1] - port.pt[1], br.pts[1][2] - port.pt[2]) < 3
+                    );
+                    const visualDn = (matchBr && Number(matchBr.dn) > 0)
+                        ? Number(matchBr.dn)
+                        : (Number(port.dn) || fit.diameterMm || 25);
+                    let exposedMm = Number(port.exposedStubMm) || 0;
+                    if (exposedMm <= 0) {
+                        // Infer exposed stub length from matching straight stub branch ending at port.pt
+                        if (matchBr) {
+                            const bl = Math.hypot(
+                                matchBr.pts[1][0] - matchBr.pts[0][0],
+                                matchBr.pts[1][1] - matchBr.pts[0][1],
+                                matchBr.pts[1][2] - matchBr.pts[0][2]
+                            );
+                            exposedMm = Math.max(18, Math.min(82, bl - 10));
+                        } else {
+                            exposedMm = 28;
+                        }
+                    }
+                    devicePorts.push({
+                        devPipeId: cp.id,
+                        fitId: fit.id,
+                        fitType: fit.type,
+                        portIdx,
+                        portId: port.id,
+                        pt: port.pt,
+                        dir: normalizeVec3(port.dir || [0, -1, 0]),
+                        dn: visualDn,
+                        snapDn: Number(port.dn) || visualDn,
+                        exposedStubMm: exposedMm,
+                        portSys,
+                        portTrade,
+                        colorHex: port.colorHex || null
+                    });
+                });
+            });
+            (cp.segments || []).forEach(seg => {
+                if (!seg || !seg.p1 || !seg.p2) return;
+                const segProfile = (seg.profile === 'oval' || seg.profile === 'rect') ? seg.profile : 'round';
+                if (segProfile !== 'round') return; // Flat/oval ducts use dedicated flat bends
+                const len = Math.hypot(seg.p2[0] - seg.p1[0], seg.p2[1] - seg.p1[1], seg.p2[2] - seg.p1[2]);
+                if (len < 35) return;
+                const segSys = sanitizeSegmentSystem(seg.system, fallbackSys);
+                const segSpec = getSystemSpec(segSys);
+                const segLagMm = segSpec.isWater ? sanitizeLaggingMm(seg.laggingMm, segSys) : 0;
+                allSegEntries.push({
+                    segPipeId: cp.id,
+                    segId: seg.id,
+                    seg,
+                    segSys,
+                    segLagMm,
+                    segTrade: getTradeForSystem(segSys),
+                    len
+                });
+            });
+        });
+
+        devicePorts.forEach(dp => {
+            const pKey = `${dp.devPipeId}|${dp.fitId}|${dp.portId}`;
+            const dPort = dp.dir;
+            let bestCand = null;
+            let bestScore = Infinity;
+
+            allSegEntries.forEach(se => {
+                if (se.segTrade !== dp.portTrade) return;
+                const segOuterR = (se.seg.diameterMm * 0.5) + (se.segLagMm || 0);
+                const tipTol = Math.max(26, ((dp.snapDn || dp.dn) + se.seg.diameterMm + 2 * (se.segLagMm || 0)) * 0.42);
+                const perpTol = Math.max(24, (dp.dn * 0.5) + segOuterR + 10);
+                ['p1', 'p2'].forEach(endKey => {
+                    const sKey = `${se.segPipeId}|${se.segId}|${endKey}`;
+                    if (bySegEndKey[sKey]) return;
+                    const endPt = endKey === 'p1' ? se.seg.p1 : se.seg.p2;
+                    const vx = endPt[0] - dp.pt[0];
+                    const vy = endPt[1] - dp.pt[1];
+                    const vz = endPt[2] - dp.pt[2];
+                    const d = Math.hypot(vx, vy, vz);
+                    const s = vx * dPort[0] + vy * dPort[1] + vz * dPort[2];
+                    const perpDist = Math.hypot(vx - s * dPort[0], vy - s * dPort[1], vz - s * dPort[2]);
+                    const nearTip = d <= tipTol;
+                    const nearStub = s >= -(dp.exposedStubMm + 8) && s <= Math.max(18, segOuterR + 8) && perpDist <= perpTol;
+                    if (!nearTip && !nearStub) return;
+                    const score = nearTip ? d : (perpDist + Math.abs(s) * 0.35 + 4);
+                    if (score < bestScore) {
+                        bestScore = score;
+                        bestCand = { se, endKey, endPt, d, s, perpDist };
+                    }
+                });
+            });
+
+            if (!bestCand) return;
+            const { se, endKey, endPt, s } = bestCand;
+            const otherPt = endKey === 'p1' ? se.seg.p2 : se.seg.p1;
+            const dPipe = normalizeVec3([otherPt[0] - endPt[0], otherPt[1] - endPt[1], otherPt[2] - endPt[2]]);
+            const cosA = Math.max(-1, Math.min(1, dPort[0] * dPipe[0] + dPort[1] * dPipe[1] + dPort[2] * dPipe[2]));
+            const angleRad = Math.acos(cosA);
+            const angleDeg = Math.round((angleRad * 180 / Math.PI) * 10) / 10;
+
+            const portR = dp.dn * 0.5;
+            const segR = se.seg.diameterMm * 0.5;
+            const maxR = Math.max(portR, segR);
+            if (angleDeg > 168) return; // Skip degenerate 180° hairpin overlap back along stub
+            const isElbow = angleDeg >= 12 && angleDeg <= 168;
+            const segSpec = getSystemSpec(se.segSys);
+
+            let portTrimMm = 0;
+            let segTrimMm = 0;
+            let e0, e1, arcPts, arcRadii;
+
+            if (isElbow) {
+                const idealLeg = Math.max(maxR * 2.0, 24) * Math.min(1.5, Math.tan(angleRad * 0.5));
+                const maxPipeLeg = Math.max(14, se.len * 0.36);
+                // Anchor corner on the exposed stub at pipe's projection (exact tip when snapped, or along stub if wall-offset!)
+                const sCorner = Math.min(0, Math.max(-(dp.exposedStubMm - 6), s));
+                const availStubBehindCorner = Math.max(8, dp.exposedStubMm + sCorner - 4);
+                const portLeg = Math.max(8, Math.min(idealLeg, availStubBehindCorner, maxPipeLeg, 92));
+                const pipeLeg = (Math.abs(sCorner) < 1)
+                    ? portLeg
+                    : Math.max(14, Math.min(idealLeg, Math.max(portLeg * 1.85, 22), maxPipeLeg, 92));
+                portTrimMm = (-sCorner) + portLeg;
+                segTrimMm = pipeLeg;
+
+                e0 = [
+                    dp.pt[0] - dPort[0] * portTrimMm,
+                    dp.pt[1] - dPort[1] * portTrimMm,
+                    dp.pt[2] - dPort[2] * portTrimMm
+                ];
+                e1 = [
+                    endPt[0] + dPipe[0] * segTrimMm,
+                    endPt[1] + dPipe[1] * segTrimMm,
+                    endPt[2] + dPipe[2] * segTrimMm
+                ];
+                // Exact circular-arc cubic Bezier in 3D: C1-tangent to +dPort at e0 and +dPipe at e1!
+                const tanQ = Math.tan(angleRad * 0.25);
+                const handleFactor = (2 / 3) * (1 - tanQ * tanQ);
+                const h0 = Math.max(4, portLeg * handleFactor);
+                const h1 = Math.max(4, pipeLeg * handleFactor);
+                const c1 = [e0[0] + dPort[0] * h0, e0[1] + dPort[1] * h0, e0[2] + dPort[2] * h0];
+                const c2 = [e1[0] - dPipe[0] * h1, e1[1] - dPipe[1] * h1, e1[2] - dPipe[2] * h1];
+                const steps = 10;
+                const rStart = portR + 2.4;
+                const rEnd = segR + 2.4;
+                arcPts = [];
+                arcRadii = [];
+                for (let k = 0; k <= steps; k++) {
+                    const t = k / steps;
+                    const u = 1 - t;
+                    const b0 = u * u * u;
+                    const b1 = 3 * u * u * t;
+                    const b2 = 3 * u * t * t;
+                    const b3 = t * t * t;
+                    arcPts.push([
+                        b0 * e0[0] + b1 * c1[0] + b2 * c2[0] + b3 * e1[0],
+                        b0 * e0[1] + b1 * c1[1] + b2 * c2[1] + b3 * e1[1],
+                        b0 * e0[2] + b1 * c1[2] + b2 * c2[2] + b3 * e1[2]
+                    ]);
+                    arcRadii.push(rStart + (rEnd - rStart) * t);
+                }
+            } else {
+                // Straight coaxial union coupler (handles slight lateral offset smoothly too)
+                const cLen = Math.max(12, Math.min(18, dp.exposedStubMm * 0.5, se.len * 0.25));
+                portTrimMm = cLen * 0.6;
+                segTrimMm = cLen;
+                e0 = [
+                    dp.pt[0] - dPort[0] * portTrimMm,
+                    dp.pt[1] - dPort[1] * portTrimMm,
+                    dp.pt[2] - dPort[2] * portTrimMm
+                ];
+                e1 = [
+                    endPt[0] + dPipe[0] * segTrimMm,
+                    endPt[1] + dPipe[1] * segTrimMm,
+                    endPt[2] + dPipe[2] * segTrimMm
+                ];
+                const span = Math.hypot(e1[0] - e0[0], e1[1] - e0[1], e1[2] - e0[2]);
+                const h = Math.max(3, span * 0.38);
+                const c1 = [e0[0] + dPort[0] * h, e0[1] + dPort[1] * h, e0[2] + dPort[2] * h];
+                const c2 = [e1[0] - dPipe[0] * h, e1[1] - dPipe[1] * h, e1[2] - dPipe[2] * h];
+                const rStart = portR + 2.8;
+                const rEnd = segR + 2.8;
+                arcPts = [];
+                arcRadii = [];
+                for (let k = 0; k <= 6; k++) {
+                    const t = k / 6;
+                    const u = 1 - t;
+                    const b0 = u * u * u, b1 = 3 * u * u * t, b2 = 3 * u * t * t, b3 = t * t * t;
+                    arcPts.push([
+                        b0 * e0[0] + b1 * c1[0] + b2 * c2[0] + b3 * e1[0],
+                        b0 * e0[1] + b1 * c1[1] + b2 * c2[1] + b3 * e1[1],
+                        b0 * e0[2] + b1 * c1[2] + b2 * c2[2] + b3 * e1[2]
+                    ]);
+                    arcRadii.push(rStart + (rEnd - rStart) * t);
+                }
+            }
+
+            const conn = {
+                devPipeId: dp.devPipeId,
+                fittingId: dp.fitId,
+                fitType: dp.fitType,
+                portId: dp.portId,
+                portPt: dp.pt.slice(),
+                portDir: dPort,
+                portDn: dp.dn,
+                segPipeId: se.segPipeId,
+                segId: se.segId,
+                segEndKey: endKey,
+                segDir: dPipe,
+                segDn: se.seg.diameterMm,
+                segSys: se.segSys,
+                segTrade: se.segTrade,
+                angleDeg,
+                isElbow,
+                portTrimMm: Math.round(portTrimMm * 10) / 10,
+                segTrimMm: Math.round(segTrimMm * 10) / 10,
+                e0,
+                e1,
+                arcPts,
+                arcRadii,
+                colorHex: segSpec.colorHex,
+                socketColorHex: segSpec.socketColorHex,
+                borderHex: segSpec.borderHex,
+                socketColorRgb: segSpec.socketColorRgb,
+                gasketColorRgb: segSpec.gasketColorRgb
+            };
+            byPortKey[pKey] = conn;
+            bySegEndKey[`${se.segPipeId}|${se.segId}|${endKey}`] = conn;
+        });
+
+        return { byPortKey, bySegEndKey };
+    }
+
     function compilePipe3D(pipe, allPipesContext) {
         const hasSegs = pipe && Array.isArray(pipe.segments) && pipe.segments.length > 0;
         const hasFits = pipe && Array.isArray(pipe.fittings) && pipe.fittings.length > 0;
@@ -2723,6 +3238,8 @@
 
         // Collect all non-vertical Cold Water segments across ALL pipes so Hot/Recirc can arch over them
         const contextPipes = Array.isArray(allPipesContext) && allPipesContext.length > 0 ? allPipesContext : [pipe];
+        const devPortConns = computeDevicePortConnections(contextPipes);
+        const devicePortElbows = [];
         const allColdSegs = [];
         contextPipes.forEach(cp => {
             if (!cp || !Array.isArray(cp.segments)) return;
@@ -2787,10 +3304,13 @@
             const segWidthMm = isNonCirc ? (seg.widthMm || Math.max(seg.diameterMm, 120)) : seg.diameterMm;
             const segHeightMm = isNonCirc ? (seg.heightMm || Math.min(seg.diameterMm, 60)) : seg.diameterMm;
             const analysis = analyzeSegmentClearance(seg);
-            const dnSpec = DIAMETER_CATALOG[seg.diameterMm] || DIAMETER_CATALOG[sysSpec.defaultDiameterMm] || DIAMETER_CATALOG[110];
-            const outerR = (dnSpec.outerMm || seg.diameterMm) * 0.5;
-            const socketR = (dnSpec.socketOuterMm || (seg.diameterMm + 8)) * 0.5;
-            const socketLen = Math.min(dnSpec.socketLengthMm || 34, analysis.totalLenMm * 0.35);
+            const dnSpec = DIAMETER_CATALOG[seg.diameterMm] || null;
+            const segLaggingMm = sysSpec.isWater ? sanitizeLaggingMm(seg.laggingMm, segSys) : 0;
+            const segOuterDiaMm = Math.round((seg.diameterMm + 2 * segLaggingMm) * 10) / 10;
+            const outerR = ((dnSpec && dnSpec.outerMm) ? dnSpec.outerMm : seg.diameterMm) * 0.5;
+            const laggedOuterR = outerR + segLaggingMm;
+            const socketR = ((dnSpec && dnSpec.socketOuterMm) ? dnSpec.socketOuterMm : (seg.diameterMm + 8)) * 0.5;
+            const socketLen = Math.min((dnSpec && dnSpec.socketLengthMm) ? dnSpec.socketLengthMm : 34, analysis.totalLenMm * 0.35);
 
             // Detect Hot/Recirculation intersections over Cold Water -> smooth arched overpass!
             const crossovers = (!analysis.isVertical && !isRecup) ? findHotOverColdCrossovers(seg, segSys, allColdSegs) : [];
@@ -2808,7 +3328,7 @@
                     );
                 }
                 segActualLenMm = Math.round(polyLen);
-                const maxApexOuter = Math.max(...crossovers.map(c => Math.round(c.zApex + outerR)));
+                const maxApexOuter = Math.max(...crossovers.map(c => Math.round(c.zApex + laggedOuterR)));
                 if (maxApexOuter > analysis.zOuterMax) {
                     analysis.zOuterMax = maxApexOuter;
                     if (!analysis.penetratesUpperConcrete && analysis.zOuterMin >= CONCRETE_Z_TOP - 1) {
@@ -2826,13 +3346,30 @@
                             analysis.layerBadge = 'Crossover arc enters 2 cm Flooring (+3.31..+3.33 m)';
                             analysis.layerSeverity = 'danger';
                         }
+                    } else if (!analysis.penetratesUpperConcrete && analysis.zOuterMin >= LOWER_CONCRETE_Z_TOP - 1 && analysis.zOuterMax <= LOWER_FLOORING_Z_TOP + 1) {
+                        if (analysis.zOuterMax <= LOWER_INSULATION_Z_TOP + 1) {
+                            analysis.layerStatus = 'inside_lower_insulation';
+                            analysis.layerBadge = 'Fits inside 13 cm Lower Insulation (-0.22..-0.09 m, incl. crossover arc)';
+                            analysis.layerSeverity = 'ok';
+                        } else if (analysis.zOuterMax <= LOWER_SCREED_Z_TOP + 1) {
+                            const screedCoverMm = Math.round(LOWER_SCREED_Z_TOP - analysis.zOuterMax);
+                            analysis.layerStatus = 'inside_lower_screed';
+                            analysis.layerBadge = `Crossover arc enters 7 cm Lower Screed (${screedCoverMm} mm cover left)`;
+                            analysis.layerSeverity = screedCoverMm < 20 ? 'warn' : 'ok';
+                        } else if (analysis.zOuterMax <= LOWER_FLOORING_Z_TOP + 1) {
+                            analysis.layerStatus = 'breaches_lower_flooring';
+                            analysis.layerBadge = 'Crossover arc enters 2 cm Lower Flooring (-0.02..±0.00 m)';
+                            analysis.layerSeverity = 'danger';
+                        }
                     }
                 }
             }
 
             const sizeLabel = isNonCirc
                 ? `${segProfile === 'rect' ? `Rect ${segWidthMm}×${segHeightMm}` : `Oval ${segHeightMm}×${segWidthMm}`}${seg.insulated ? ' ISO' : ''}`
-                : `${isRecup ? (seg.ductType === 'peflex' ? 'PE-FLEX ' : 'Spiro ') : ''}Ø${seg.diameterMm}${seg.insulated ? ' ISO' : ''}`;
+                : (sysSpec.isWater && segLaggingMm > 0
+                    ? `Ø${seg.diameterMm} + ${segLaggingMm}mm lag (Ø${segOuterDiaMm})`
+                    : `${isRecup ? (seg.ductType === 'peflex' ? 'PE-FLEX ' : 'Spiro ') : ''}Ø${seg.diameterMm}${seg.insulated ? ' ISO' : ''}`);
 
             totalLengthMm += segActualLenMm;
             lengthByDn[seg.diameterMm] = (lengthByDn[seg.diameterMm] || 0) + segActualLenMm;
@@ -2842,10 +3379,23 @@
             const specBomKey = `${segSys}|${sizeLabel}`;
             lengthBySpecKey[specBomKey] = (lengthBySpecKey[specBomKey] || 0) + segActualLenMm;
 
+            const connStart = devPortConns.bySegEndKey[`${pipe.id}|${seg.id}|p1`] || null;
+            const connEnd = devPortConns.bySegEndKey[`${pipe.id}|${seg.id}|p2`] || null;
+            const trimStartMm = connStart ? connStart.segTrimMm : 0;
+            const trimEndMm = connEnd ? connEnd.segTrimMm : 0;
+
             if (!isNonCirc) {
-                registerNode(seg.p1, seg.diameterMm, segSys);
-                registerNode(seg.p2, seg.diameterMm, segSys);
+                if (!connStart) registerNode(seg.p1, seg.diameterMm, segSys);
+                if (!connEnd) registerNode(seg.p2, seg.diameterMm, segSys);
             }
+
+            // Compute trimmed visual endpoints so pipe enters device-port elbows cleanly with zero overlapping butt-caps!
+            const rawPoly3D = (centerline3D && centerline3D.length > 2) ? centerline3D : [seg.p1, seg.p2];
+            const drawPoly3D = (trimStartMm > 0 || trimEndMm > 0)
+                ? trimPolyline3D(rawPoly3D, trimStartMm, trimEndMm)
+                : rawPoly3D;
+            const drawP1 = drawPoly3D[0];
+            const drawP2 = drawPoly3D[drawPoly3D.length - 1];
 
             // 1. Main Pipe / Duct Barrel (Oval/Rect profile prism, curved water arch, or round cylinder)
             let barrelPart = null;
@@ -2863,12 +3413,12 @@
                     seg.profileAngleDeg || 0,
                     true
                 );
-            } else if (centerline3D && centerline3D.length > 2) {
+            } else if (drawPoly3D.length > 2) {
                 barrelPart = buildCurvedTubePart(
                     `${pipe.id}_${seg.id}_BARREL`,
                     `${sysSpec.shortName} Ø${seg.diameterMm} Overpass Arc (${segActualLenMm} mm)`,
                     'pipe_pvc_barrel',
-                    centerline3D,
+                    drawPoly3D,
                     outerR,
                     sysSpec.colorRgb,
                     14
@@ -2878,8 +3428,8 @@
                     `${pipe.id}_${seg.id}_BARREL`,
                     `${sysSpec.shortName} ${sizeLabel} (${segActualLenMm} mm)`,
                     'pipe_pvc_barrel',
-                    seg.p1,
-                    seg.p2,
+                    drawP1,
+                    drawP2,
                     outerR,
                     sysSpec.colorRgb,
                     14,
@@ -2898,35 +3448,83 @@
             // 1b. Thermal / Acoustic Insulation Jacket (+22 mm) on insulated recuperation ducts
             if (isRecup && seg.insulated && analysis.totalLenMm >= 90) {
                 const axis = normalizeVec3([seg.p2[0] - seg.p1[0], seg.p2[1] - seg.p1[1], seg.p2[2] - seg.p1[2]]);
-                const inset = Math.min(45, analysis.totalLenMm * 0.12);
-                const isoA = [seg.p1[0] + axis[0] * inset, seg.p1[1] + axis[1] * inset, seg.p1[2] + axis[2] * inset];
-                const isoB = [seg.p2[0] - axis[0] * inset, seg.p2[1] - axis[1] * inset, seg.p2[2] - axis[2] * inset];
-                const isoCol = [0.28, 0.33, 0.40];
-                const isoPart = isNonCirc
-                    ? buildProfileSegmentPart(
-                        `${pipe.id}_${seg.id}_ISO`,
-                        `Insulated Jacket ${sizeLabel}`,
-                        'pipe_duct_insulation',
-                        isoA, isoB, segProfile, segWidthMm + 44, segHeightMm + 44,
-                        isoCol, seg.profileAngleDeg || 0, true
-                    )
-                    : buildCylinderPart(
-                        `${pipe.id}_${seg.id}_ISO`,
-                        `Insulated Jacket Ø${seg.diameterMm + 44}`,
-                        'pipe_duct_insulation',
-                        isoA, isoB, outerR + 22, isoCol, 14, true
-                    );
-                if (isoPart) {
-                    isoPart.segmentId = seg.id;
-                    isoPart.system = segSys;
-                    isoPart.trade = segTrade;
-                    skeletonParts3D.push(isoPart);
-                    expandBounds(isoPart);
+                const insetS = Math.max(trimStartMm + (connStart ? 10 : 0), Math.min(45, analysis.totalLenMm * 0.12));
+                const insetE = Math.max(trimEndMm + (connEnd ? 10 : 0), Math.min(45, analysis.totalLenMm * 0.12));
+                if (analysis.totalLenMm - insetS - insetE >= 20) {
+                    const isoA = [seg.p1[0] + axis[0] * insetS, seg.p1[1] + axis[1] * insetS, seg.p1[2] + axis[2] * insetS];
+                    const isoB = [seg.p2[0] - axis[0] * insetE, seg.p2[1] - axis[1] * insetE, seg.p2[2] - axis[2] * insetE];
+                    const isoCol = [0.28, 0.33, 0.40];
+                    const isoPart = isNonCirc
+                        ? buildProfileSegmentPart(
+                            `${pipe.id}_${seg.id}_ISO`,
+                            `Insulated Jacket ${sizeLabel}`,
+                            'pipe_duct_insulation',
+                            isoA, isoB, segProfile, segWidthMm + 44, segHeightMm + 44,
+                            isoCol, seg.profileAngleDeg || 0, true
+                        )
+                        : buildCylinderPart(
+                            `${pipe.id}_${seg.id}_ISO`,
+                            `Insulated Jacket Ø${seg.diameterMm + 44}`,
+                            'pipe_duct_insulation',
+                            isoA, isoB, outerR + 22, isoCol, 14, true
+                        );
+                    if (isoPart) {
+                        isoPart.segmentId = seg.id;
+                        isoPart.system = segSys;
+                        isoPart.trade = segTrade;
+                        skeletonParts3D.push(isoPart);
+                        expandBounds(isoPart);
+                    }
                 }
             }
 
-            // 2. Socket Bell Hub / Press Coupling / Galvanized Duct Flange near p2
-            if (analysis.totalLenMm >= 65) {
+            // 1c. Water Pipe Lagging (Otulina / Thermal Insulation Sleeve) — exact outer Ø = diameterMm + 2 * laggingMm
+            if (sysSpec.isWater && segLaggingMm > 0) {
+                const lagCol = segSys === 'hot_water'
+                    ? [0.64, 0.23, 0.27]
+                    : (segSys === 'recirculation' ? [0.46, 0.26, 0.62] : [0.24, 0.39, 0.60]);
+                const baseInset = analysis.totalLenMm >= 90 ? Math.min(18, analysis.totalLenMm * 0.05) : 0;
+                const lagTrimS = connStart ? (trimStartMm + 10) : baseInset;
+                const lagTrimE = connEnd ? (trimEndMm + 10) : baseInset;
+                const lagPoly3D = trimPolyline3D(rawPoly3D, lagTrimS, lagTrimE);
+                let lagPart = null;
+                if (lagPoly3D.length > 2) {
+                    lagPart = buildCurvedTubePart(
+                        `${pipe.id}_${seg.id}_LAGGING`,
+                        `${sysSpec.shortName} Lagging Ø${segOuterDiaMm} (${seg.diameterMm}+2×${segLaggingMm} mm)`,
+                        'pipe_water_lagging',
+                        lagPoly3D,
+                        laggedOuterR,
+                        lagCol,
+                        16
+                    );
+                } else if (lagPoly3D.length === 2) {
+                    lagPart = buildCylinderPart(
+                        `${pipe.id}_${seg.id}_LAGGING`,
+                        `${sysSpec.shortName} Lagging Ø${segOuterDiaMm} (${seg.diameterMm}+2×${segLaggingMm} mm)`,
+                        'pipe_water_lagging',
+                        lagPoly3D[0],
+                        lagPoly3D[1],
+                        laggedOuterR,
+                        lagCol,
+                        16,
+                        true
+                    );
+                }
+                if (lagPart) {
+                    lagPart.segmentId = seg.id;
+                    lagPart.system = segSys;
+                    lagPart.trade = segTrade;
+                    lagPart.diameterMm = seg.diameterMm;
+                    lagPart.laggingMm = segLaggingMm;
+                    lagPart.outerDiameterMm = segOuterDiaMm;
+                    skeletonParts3D.push(lagPart);
+                    expandBounds(lagPart);
+                }
+            }
+
+            // 2. Socket Bell Hub / Press Coupling / Galvanized Duct Flange near p2 (skipped when terminated by a device-port elbow!)
+            if (analysis.totalLenMm >= 65 && !connEnd) {
                 const endPrev = (centerline3D && centerline3D.length >= 2)
                     ? centerline3D[centerline3D.length - 2]
                     : seg.p1;
@@ -3017,13 +3615,13 @@
                     slotPenGroups[seg.slotGroupId].items.push({
                         segmentId: seg.id,
                         system: segSys,
-                        diameterMm: seg.diameterMm,
+                        diameterMm: segOuterDiaMm,
                         x: px,
                         y: py
                     });
                 } else {
                     const padR = sysSpec.isWater ? 10 : 12;
-                    const penRadius = isNonCirc ? (Math.max(segWidthMm, segHeightMm) * 0.5 + padR) : (outerR + padR);
+                    const penRadius = isNonCirc ? (Math.max(segWidthMm, segHeightMm) * 0.5 + padR) : (laggedOuterR + padR);
                     const sleevePart = buildCylinderPart(
                         `${pipe.id}_${seg.id}_PENETRATION_SLEEVE`,
                         `Concrete Floor Penetration Collar Ø${Math.round(penRadius * 2)}`,
@@ -3064,6 +3662,8 @@
                 profile: segProfile,
                 widthMm: segWidthMm,
                 heightMm: segHeightMm,
+                laggingMm: segLaggingMm,
+                outerDiameterMm: segOuterDiaMm,
                 sizeLabel,
                 colorHex: sysSpec.colorHex,
                 borderHex: sysSpec.borderHex,
@@ -3074,6 +3674,10 @@
                 isRecuperation: isRecup,
                 index: idx,
                 ...analysis,
+                drawP1: drawP1.slice(),
+                drawP2: drawP2.slice(),
+                trimStartMm,
+                trimEndMm,
                 totalLenMm: segActualLenMm,
                 crossovers,
                 crossoverCount: crossovers.length
@@ -3209,6 +3813,9 @@
             const bomHpM = (fit.type === 'hp_nibe_s1157' || fit.type === 'hp_tank_bast9030' || fit.type === 'hp_buffer_ukv100') && fit.deviceModelId
                 ? getHeatPumpModel(fit.deviceModelId)
                 : null;
+            const bomWsM = fit.type === 'ws_ecowater_400_boost'
+                ? getWaterSoftenerModel(fit.deviceModelId || 'ecowater_evolution_400_boost')
+                : null;
             const bomDnTag = fit.type === 'recup_manifold'
                 ? `${fit.diameterMm}→${fit.branchCount || 8}×${fit.branchDn || 75}`
                 : (fit.type === 'recup_unit'
@@ -3217,9 +3824,11 @@
                         : `${fit.unitWidthMm || 720}×${fit.unitDepthMm || 560} (4×Ø${fit.diameterMm})`)
                     : (bomHpM
                         ? (bomHpM.diameterMm
-                            ? `Ø${bomHpM.diameterMm}×${bomHpM.heightMm} (300L)`
+                            ? `Ø${bomHpM.diameterMm}×${bomHpM.heightMm}`
                             : `${bomHpM.widthMm}×${bomHpM.depthMm}×${bomHpM.heightMm}`)
-                        : String(fit.diameterMm)));
+                        : (bomWsM
+                            ? `${bomWsM.widthMm}×${bomWsM.depthMm}×${bomWsM.heightMm}`
+                            : String(fit.diameterMm))));
             const bomKey = `${fitSys}:${fit.type}:${bomDnTag}`;
             fittingsByTypeDn[bomKey] = (fittingsByTypeDn[bomKey] || 0) + 1;
 
@@ -3252,17 +3861,44 @@
                 }
             });
 
+            // Collect any active auto-elbow connections on this device fitting's ports
+            const fitPortConns = [];
+            if (DEVICE_FITTING_TYPES.has(fit.type)) {
+                (geom.ports || []).forEach(port => {
+                    const cMatch = devPortConns.byPortKey[`${pipe.id}|${fit.id}|${port.id}`];
+                    if (cMatch) fitPortConns.push(cMatch);
+                });
+            }
+
             // 5b. Swept Circular & Flat/Oval Branches / Spigots
             geom.branches.forEach((br, bIdx) => {
                 const brSys = br.system || fitSys;
                 const brRgb = br.colorRgb || (br.system ? getSystemSpec(br.system).colorRgb : bodyRgb);
+                let brPts = br.pts;
+                // Trim connected device port straight stub cleanly back to elbow tangent E0 so nothing pokes out the back!
+                if (fitPortConns.length > 0 && br.pts && br.pts.length === 2 && !br.isTankBody && !br.isEquipDetail) {
+                    const mConn = fitPortConns.find(mc =>
+                        Math.hypot(br.pts[1][0] - mc.portPt[0], br.pts[1][1] - mc.portPt[1], br.pts[1][2] - mc.portPt[2]) < 3
+                    );
+                    if (mConn) {
+                        const remLen = Math.hypot(mConn.e0[0] - br.pts[0][0], mConn.e0[1] - br.pts[0][1], mConn.e0[2] - br.pts[0][2]);
+                        if (remLen < 2) {
+                            br.drawPts = [];
+                            br.trimmedByElbow = true;
+                            return;
+                        }
+                        brPts = [br.pts[0], mConn.e0];
+                        br.drawPts = brPts;
+                        br.trimmedByElbow = true;
+                    }
+                }
                 let part = null;
                 if (br.profile === 'oval' || br.profile === 'rect') {
                     part = buildProfileSweptPart(
                         `${pipe.id}_${fit.id}_BODY_${bIdx}`,
                         `${sysSpec.shortName} ${geom.spec.name}`,
                         'pipe_pvc_barrel',
-                        br.pts,
+                        brPts,
                         br.profile,
                         br.widthMm || 117,
                         br.heightMm || 52,
@@ -3275,7 +3911,7 @@
                         `${pipe.id}_${fit.id}_BODY_${bIdx}`,
                         `${sysSpec.shortName} ${geom.spec.name} Ø${br.dn}`,
                         (br.isTankBody || br.isEquipDetail) ? 'pipe_equipment_box' : 'pipe_pvc_barrel',
-                        br.pts,
+                        brPts,
                         radiiArg,
                         brRgb,
                         br.sides || 14,
@@ -3292,8 +3928,12 @@
                 }
             });
 
-            // 5c. Flared Socket Bells (kielichy) & EPDM / Press / Duct Seal Rings at each fitting port
+            // 5c. Flared Socket Bells (kielichy) & EPDM / Press / Duct Seal Rings at each open fitting port
             geom.sockets.forEach((sk, sIdx) => {
+                // Skip open-port flat socket cap when an automatic swept elbow/coupler is mounted on this port!
+                if (fitPortConns.some(mc => Math.hypot(sk.pt[0] - mc.portPt[0], sk.pt[1] - mc.portPt[1], sk.pt[2] - mc.portPt[2]) < 3)) {
+                    return;
+                }
                 const skSys = sk.system || fitSys;
                 const skSpec = getSystemSpec(skSys);
                 const dnSpec = DIAMETER_CATALOG[sk.dn] || DIAMETER_CATALOG[skSpec.defaultDiameterMm] || DIAMETER_CATALOG[110];
@@ -3348,6 +3988,69 @@
                 }
             });
 
+            // 5d. Automatic Smooth Swept 3D Elbows & Press-Union Collars for Connected Device Ports!
+            fitPortConns.forEach((mc, cIdx) => {
+                devicePortElbows.push(mc);
+                const elPart = buildSweptTubePart(
+                    `${pipe.id}_${fit.id}_PORT_ELBOW_${mc.portId}_${cIdx}`,
+                    `${geom.spec.name} ${mc.portId} ${mc.isElbow ? `${Math.round(mc.angleDeg)}° Elbow` : 'Union'} Ø${mc.portDn}→Ø${mc.segDn}`,
+                    'pipe_device_elbow',
+                    mc.arcPts,
+                    mc.arcRadii,
+                    mc.socketColorRgb,
+                    16,
+                    true
+                );
+                if (elPart) {
+                    elPart.fittingId = fit.id;
+                    elPart.segmentId = mc.segId;
+                    elPart.portId = mc.portId;
+                    elPart.system = mc.segSys;
+                    elPart.trade = mc.segTrade;
+                    elPart.isAutoPortElbow = true;
+                    elPart.angleDeg = mc.angleDeg;
+                    skeletonParts3D.push(elPart);
+                    expandBounds(elPart);
+                }
+
+                // Port-side union nut / collar at E0 + Pipe-side press collar at E1
+                const collarSpecs = [
+                    { pt: mc.e0, dir: mc.portDir, r: mc.portDn * 0.5 + 4.4, len: 9, tag: 'PORT' },
+                    { pt: mc.e1, dir: [-mc.segDir[0], -mc.segDir[1], -mc.segDir[2]], r: mc.segDn * 0.5 + 4.4, len: 10, tag: 'PIPE' }
+                ];
+                collarSpecs.forEach(cs => {
+                    const cA = [cs.pt[0] - cs.dir[0] * (cs.len * 0.45), cs.pt[1] - cs.dir[1] * (cs.len * 0.45), cs.pt[2] - cs.dir[2] * (cs.len * 0.45)];
+                    const cB = [cs.pt[0] + cs.dir[0] * (cs.len * 0.55), cs.pt[1] + cs.dir[1] * (cs.len * 0.55), cs.pt[2] + cs.dir[2] * (cs.len * 0.55)];
+                    const colPart = buildCylinderPart(
+                        `${pipe.id}_${fit.id}_ELCOL_${mc.portId}_${cs.tag}`,
+                        `${mc.portId} Union Collar`,
+                        'pipe_pvc_socket',
+                        cA, cB, cs.r, mc.socketColorRgb, 16, true
+                    );
+                    if (colPart) {
+                        colPart.fittingId = fit.id;
+                        colPart.segmentId = mc.segId;
+                        colPart.system = mc.segSys;
+                        colPart.trade = mc.segTrade;
+                        skeletonParts3D.push(colPart);
+                    }
+                    const gB = [cA[0] + cs.dir[0] * 3.5, cA[1] + cs.dir[1] * 3.5, cA[2] + cs.dir[2] * 3.5];
+                    const gPart = buildCylinderPart(
+                        `${pipe.id}_${fit.id}_ELGSK_${mc.portId}_${cs.tag}`,
+                        `${mc.portId} Seal Ring`,
+                        'pipe_pvc_gasket',
+                        cA, gB, cs.r + 1.0, mc.gasketColorRgb, 16, false
+                    );
+                    if (gPart) {
+                        gPart.fittingId = fit.id;
+                        gPart.segmentId = mc.segId;
+                        gPart.system = mc.segSys;
+                        gPart.trade = mc.segTrade;
+                        skeletonParts3D.push(gPart);
+                    }
+                });
+            });
+
             // Threaded Inspection Caps (for Cleanout Tee)
             (geom.caps || []).forEach((cp, cIdx) => {
                 const capR = cp.dn * 0.56;
@@ -3394,7 +4097,7 @@
             });
             if (!Number.isFinite(fzMin)) { fzMin = fit.pos[2] - fit.diameterMm * 0.5; fzMax = fit.pos[2] + fit.diameterMm * 0.5; }
 
-            const devModel = fit.deviceModelId ? (getRecuperatorModel(fit.deviceModelId) || getHeatPumpModel(fit.deviceModelId)) : null;
+            const devModel = fit.deviceModelId ? (getRecuperatorModel(fit.deviceModelId) || getHeatPumpModel(fit.deviceModelId) || getWaterSoftenerModel(fit.deviceModelId)) : null;
             compiledFittings.push({
                 ...fit,
                 system: fitSys,
@@ -3422,7 +4125,8 @@
                 boxes: geom.boxes,
                 ports: geom.ports,
                 sockets: geom.sockets,
-                caps: geom.caps
+                caps: geom.caps,
+                connectedPortIds: fitPortConns.map(c => c.portId)
             });
         });
 
@@ -3495,6 +4199,7 @@
             penetrations,
             segments: compiledSegments,
             fittings: compiledFittings,
+            devicePortElbows,
             footprint2D,
             skeletonParts3D,
             frontParts3D: []
@@ -3536,6 +4241,11 @@
         ALLOWED_RECUP_DIAMETERS,
         ALLOWED_SEGMENT_SYSTEMS,
         UPPER_SLAB_FOOTPRINT,
+        LOWER_CONCRETE_Z_BOT,
+        LOWER_CONCRETE_Z_TOP,
+        LOWER_INSULATION_Z_TOP,
+        LOWER_SCREED_Z_TOP,
+        LOWER_FLOORING_Z_TOP,
         CONCRETE_Z_BOT,
         CONCRETE_Z_TOP,
         INSULATION_Z_TOP,
@@ -3545,12 +4255,16 @@
 
         getSystemSpec: getSystemSpec,
         getTradeForSystem: getTradeForSystem,
+        sanitizeLaggingMm: sanitizeLaggingMm,
+        getSegmentOuterDiameterMm: getSegmentOuterDiameterMm,
         getTradesCatalog: function () { return TRADES_CATALOG.slice(); },
         getDuctPresets: function () { return DUCT_PRESETS.slice(); },
         getRecuperatorModels: function () { return RECUPERATOR_MODELS.slice(); },
         getRecuperatorModel: getRecuperatorModel,
         getHeatPumpModels: function () { return HEATPUMP_MODELS.slice(); },
         getHeatPumpModel: getHeatPumpModel,
+        getWaterSoftenerModels: function () { return WATERSOFTENER_MODELS.slice(); },
+        getWaterSoftenerModel: getWaterSoftenerModel,
         getFittingSpec: getFittingSpec,
         getFittingsCatalog: function () { return FITTINGS_CATALOG.slice(); },
         getDefaultSecondaryDn: getDefaultSecondaryDn,
@@ -3564,10 +4278,12 @@
                 ductPresets: DUCT_PRESETS,
                 recuperatorModels: RECUPERATOR_MODELS,
                 heatPumpModels: HEATPUMP_MODELS,
+                waterSoftenerModels: WATERSOFTENER_MODELS,
                 tripleSlotSpec: TRIPLE_SLOT_SPEC,
                 material: MATERIAL_SPEC,
                 diameters: DIAMETER_CATALOG,
                 fittingsCatalog: FITTINGS_CATALOG,
+                lowerFloorLayers: LOWER_FLOOR_LAYERS,
                 upperFloorLayers: UPPER_FLOOR_LAYERS,
                 roomScopes: ROOM_SCOPES
             };
@@ -3660,10 +4376,13 @@
             const coldDn = sanitizeDiameter(o.coldDn || TRIPLE_SLOT_SPEC.defaultColdDn, 'cold_water');
             const hotDn = sanitizeDiameter(o.hotDn || TRIPLE_SLOT_SPEC.defaultHotDn, 'hot_water');
             const recircDn = sanitizeDiameter(o.recircDn || TRIPLE_SLOT_SPEC.defaultRecircDn, 'recirculation');
+            const lagMm = sanitizeLaggingMm(o.laggingMm, 'cold_water');
+            const maxOuter = Math.max(coldDn, hotDn, recircDn) + 2 * lagMm;
+            const effPitch = Math.max(pitch, Math.ceil((maxOuter + 14) / 5) * 5);
             const suffix = Date.now().toString(36).slice(-5);
             const slotGroupId = `SLOT_W_${suffix}`;
 
-            const offsets = [-pitch, 0, pitch];
+            const offsets = [-effPitch, 0, effPitch];
             const specs = [
                 { key: 'COLD', system: 'cold_water', dn: coldDn, title: 'Cold Water' },
                 { key: 'HOT', system: 'hot_water', dn: hotDn, title: 'Hot Water' },
@@ -3674,7 +4393,7 @@
                 const off = offsets[i];
                 const px = axis === 'x' ? cx + off : cx;
                 const py = axis === 'y' ? cy + off : cy;
-                return {
+                const segRec = {
                     id: `W_${sp.key}_${suffix}`,
                     system: sp.system,
                     p1: [px, py, zTop],
@@ -3683,9 +4402,13 @@
                     kind: 'floor_penetration',
                     slotGroupId,
                     slotAxis: axis,
-                    slotPitchMm: pitch,
-                    label: `${sp.title} Ø${sp.dn} drop (3-pipe slot)`
+                    slotPitchMm: effPitch,
+                    label: lagMm > 0
+                        ? `${sp.title} Ø${sp.dn}+${lagMm}mm lag (Ø${sp.dn + 2 * lagMm}) drop`
+                        : `${sp.title} Ø${sp.dn} drop (3-pipe slot)`
                 };
+                if (lagMm > 0) segRec.laggingMm = lagMm;
+                return segRec;
             });
 
             if (o.pipeId) {

@@ -93,7 +93,7 @@
         const fl = floorOpt || getActivePlanFloor();
         const halfH = (state.activeTrade === 'recuperation' && state.activeProfile !== 'round')
             ? (state.activeHeightMm * 0.5)
-            : (state.activeDiameterMm * 0.5);
+            : (state.activeDiameterMm * 0.5 + (state.activeTrade === 'water' ? (Number(state.activeLaggingMm) || 0) : 0));
         const iso = (state.activeTrade === 'recuperation' && state.activeInsulated) ? 22 : 0;
         const ceilTop = (fl === 'ground') ? PipeStore.CONCRETE_Z_BOT : PipeStore.UPPER_CEILING_Z;
         return Math.round(ceilTop - halfH - iso - 45);
@@ -102,9 +102,14 @@
     function getWorkingPlanesForFloor(floorOpt) {
         const fl = floorOpt || getActivePlanFloor();
         const ceilZ = getCeilingPlaneZ(fl);
+        const halfH = (state.activeTrade === 'recuperation' && state.activeProfile !== 'round')
+            ? (state.activeHeightMm * 0.5)
+            : (state.activeDiameterMm * 0.5 + (state.activeTrade === 'water' ? (Number(state.activeLaggingMm) || 0) : 0));
         if (fl === 'ground') {
+            const zLowerConcrete = Math.round(PipeStore.LOWER_CONCRETE_Z_TOP + halfH);
             return [
-                { id: 'floor', label: '⬇ Floor', z: 150, hint: 'Ground floor (+0.15 m)' },
+                { id: 'floor', label: '⬜ Concrete', z: zLowerConcrete, hint: `On Lower Concrete (-0.22 m, centerline Z=${zLowerConcrete} mm)` },
+                { id: 'jastrych', label: '🟧 Jastrych', z: PipeStore.LOWER_SCREED_Z_TOP, hint: 'Lower Screed top (-0.02 m)' },
                 { id: 'wall', label: '🧱 Wall/HRV', z: 1550, hint: 'Wall / HRV mount height (+1.55 m)' },
                 { id: 'ceiling', label: `⬆ Ceiling (+${(ceilZ / 1000).toFixed(2)}m)`, z: ceilZ, hint: `Under +2.96 m ceiling soffit (Z=${ceilZ} mm)` }
             ];
@@ -129,9 +134,12 @@
         state.customZOverride = true;
         const inp = document.getElementById('route-z-input');
         if (inp) inp.value = String(zVal);
-        const jBtn = document.getElementById('z-preset-jastrych');
-        if (jBtn) jBtn.classList.toggle('active', zVal === PipeStore.SCREED_Z_TOP);
         const fl = getActivePlanFloor();
+        const jBtn = document.getElementById('z-preset-jastrych');
+        if (jBtn) {
+            const jTarget = fl === 'ground' ? PipeStore.LOWER_SCREED_Z_TOP : PipeStore.SCREED_Z_TOP;
+            jBtn.classList.toggle('active', zVal === jTarget);
+        }
         if ((fl === 'ground' && zVal >= 2200) || (fl === 'first' && zVal >= 4750)) {
             ensureWallsVisibleForZ(zVal);
         }
@@ -329,6 +337,8 @@
                                 ductProps.profileAngleDeg = ss.profileAngleDeg || 0;
                             }
                             if (ss.insulated) ductProps.insulated = true;
+                        } else if (ss.isWater && ss.laggingMm > 0) {
+                            ductProps = { laggingMm: ss.laggingMm };
                         }
                     }
                 } else if (state.selectedFittingId) {
@@ -404,7 +414,7 @@
             u0 = Math.min(a, b);
             u1 = Math.max(a, b);
         }
-        const zLo = (sc.floor === 'first') ? 2680 : (sc.floor === 'basement' ? -2650 : -260);
+        const zLo = (sc.floor === 'first') ? 2680 : (sc.floor === 'basement' ? -2650 : -480);
         const zHi = (sc.floor === 'ground') ? 3480 : (sc.floor === 'basement' ? 280 : 6550);
         const padLeft = 720, padRight = 520, padVert = 280;
         state.vb = {
@@ -444,6 +454,7 @@
             state.yaw = 32 * Math.PI / 180;
             state.pitch = 10 * Math.PI / 180;
             if (isFirst) { z0 = 2.94; z1 = 3.65; }
+            else if (isGround) { z0 = -0.44; z1 = 0.35; }
         } else if (preset === 'ceiling') {
             state.yaw = 42 * Math.PI / 180;
             state.pitch = -14 * Math.PI / 180;
@@ -646,7 +657,7 @@
         const zv = Number(z);
         if (!Number.isFinite(zv)) return true;
         if (planFloor === 'first') return zv >= PipeStore.CONCRETE_Z_BOT;
-        if (planFloor === 'ground') return zv < PipeStore.CONCRETE_Z_BOT && zv > -300;
+        if (planFloor === 'ground') return zv < PipeStore.CONCRETE_Z_BOT && zv >= -450;
         if (planFloor === 'basement') return zv < 50;
         return true;
     }
@@ -656,7 +667,7 @@
         const zMin = Math.min(seg.p1[2], seg.p2[2]);
         const zMax = Math.max(seg.p1[2], seg.p2[2]);
         if (planFloor === 'first') return zMax >= PipeStore.CONCRETE_Z_BOT;
-        if (planFloor === 'ground') return zMin < PipeStore.CONCRETE_Z_BOT && zMax > -300;
+        if (planFloor === 'ground') return zMin < PipeStore.CONCRETE_Z_BOT && zMax >= -450;
         if (planFloor === 'basement') return zMin < 50;
         return true;
     }
@@ -665,7 +676,7 @@
         if (!fit || !Array.isArray(fit.pos)) return false;
         const zc = fit.pos[2];
         if (planFloor === 'first') return zc >= PipeStore.CONCRETE_Z_BOT;
-        if (planFloor === 'ground') return zc < PipeStore.CONCRETE_Z_BOT && zc > -300;
+        if (planFloor === 'ground') return zc < PipeStore.CONCRETE_Z_BOT && zc >= -450;
         if (planFloor === 'basement') return zc < 50;
         return true;
     }
@@ -697,10 +708,12 @@
                 if (!isFittingOnPlanFloor(fit, planFloor)) return;
                 const isMultiPortRecup = (fit.type === 'recup_unit' || (targetTrade === 'recuperation' && fit.trade === 'recuperation'));
                 const isMultiPortHp = (fit.type === 'hp_nibe_s1157' || fit.type === 'hp_tank_bast9030' || fit.type === 'hp_buffer_ukv100') && targetTrade === 'water';
-                if (targetSystem && !isMultiPortRecup && !isMultiPortHp && fit.system !== targetSystem) return;
+                const isMultiPortWs = (fit.type === 'ws_ecowater_400_boost') && (targetTrade === 'water' || targetTrade === 'sewage');
+                if (targetSystem && !isMultiPortRecup && !isMultiPortHp && !isMultiPortWs && fit.system !== targetSystem) return;
                 (fit.ports || []).forEach(port => {
                     const portSys = port.system || fit.system || 'sewage';
-                    if (targetSystem && !isMultiPortRecup && !isMultiPortHp && portSys !== targetSystem) return;
+                    if (isMultiPortWs && PipeStore.getTradeForSystem(portSys) !== targetTrade) return;
+                    if (targetSystem && !isMultiPortRecup && !isMultiPortHp && !isMultiPortWs && portSys !== targetSystem) return;
                     // In recuperation mode, allow snapping onto any HRV spigot (auto-switches air stream!) or matching air stream
                     if (targetTrade === 'recuperation' && fit.type !== 'recup_unit' && portSys !== targetSystem) return;
                     const d = Math.hypot(wx - port.pt[0], wy - port.pt[1]);
@@ -830,10 +843,12 @@
                 if (!isTradeVisible(fit.trade)) return;
                 const isMultiPortRecup = (fit.type === 'recup_unit' || (targetTrade === 'recuperation' && fit.trade === 'recuperation'));
                 const isMultiPortHp = (fit.type === 'hp_nibe_s1157' || fit.type === 'hp_tank_bast9030' || fit.type === 'hp_buffer_ukv100') && targetTrade === 'water';
-                if (targetSystem && !isMultiPortRecup && !isMultiPortHp && fit.system !== targetSystem) return;
+                const isMultiPortWs = (fit.type === 'ws_ecowater_400_boost') && (targetTrade === 'water' || targetTrade === 'sewage');
+                if (targetSystem && !isMultiPortRecup && !isMultiPortHp && !isMultiPortWs && fit.system !== targetSystem) return;
                 (fit.ports || []).forEach(port => {
                     const portSys = port.system || fit.system || 'sewage';
-                    if (targetSystem && !isMultiPortRecup && !isMultiPortHp && portSys !== targetSystem) return;
+                    if (isMultiPortWs && PipeStore.getTradeForSystem(portSys) !== targetTrade) return;
+                    if (targetSystem && !isMultiPortRecup && !isMultiPortHp && !isMultiPortWs && portSys !== targetSystem) return;
                     if (targetTrade === 'recuperation' && fit.type !== 'recup_unit' && portSys !== targetSystem) return;
                     considerCandidate(port.pt, {
                         kind: 'fitting_port',
@@ -886,7 +901,10 @@
         const ceilGround = getCeilingPlaneZ('ground');
         const ceilFirst = getCeilingPlaneZ('first');
         const list = [
-            { z: 150, label: 'Floor +0.15m' },
+            { z: PipeStore.LOWER_CONCRETE_Z_TOP, label: 'Lower Concrete -0.22m' },
+            { z: PipeStore.LOWER_INSULATION_Z_TOP, label: 'Lower Insul -0.09m' },
+            { z: PipeStore.LOWER_SCREED_Z_TOP, label: 'Lower Jastrych -0.02m' },
+            { z: 0, label: 'Ground Floor ±0.00m' },
             { z: 1550, label: 'HRV/Wall +1.55m' },
             { z: ceilGround, label: `Ceiling +${(ceilGround / 1000).toFixed(2)}m` },
             { z: PipeStore.CONCRETE_Z_BOT, label: 'Slab Bot +2.96m' },
@@ -1054,7 +1072,7 @@
             const planFloor = sc.floor === 'ground' ? 'ground' : (sc.floor === 'basement' ? 'basement' : 'first');
             const halfSpan = (state.activeTrade === 'recuperation' && state.activeProfile !== 'round')
                 ? (state.activeWidthMm * 0.5)
-                : (state.activeDiameterMm * 0.5);
+                : (state.activeDiameterMm * 0.5 + (state.activeTrade === 'water' ? (Number(state.activeLaggingMm) || 0) : 0));
             const isoPad = (state.activeTrade === 'recuperation' && state.activeInsulated) ? 22 : 0;
             const wh = findNearestWallFace2D(rawX, rawY, getActivePlanSlice(planFloor), 92, halfSpan + isoPad + 14);
             if (wh) {
@@ -1118,7 +1136,7 @@
         if (!pipeHit && !freeAlt && state.wallSnap) {
             const isFlat = (state.activeTrade === 'recuperation' && state.activeProfile !== 'round');
             // For flat/rect wall risers, the thin heightMm protrudes from the wall while wide widthMm hugs flat!
-            const wallOff = (isFlat ? state.activeHeightMm * 0.5 : state.activeDiameterMm * 0.5)
+            const wallOff = (isFlat ? state.activeHeightMm * 0.5 : (state.activeDiameterMm * 0.5 + (state.activeTrade === 'water' ? (Number(state.activeLaggingMm) || 0) : 0)))
                 + (state.activeTrade === 'recuperation' && state.activeInsulated ? 22 : 0) + 12;
             wallHit = findNearestWallFace2D(rawX, rawY, slice, 220, wallOff);
             if (wallHit) {
@@ -1148,7 +1166,7 @@
         let attachedPortId = null;
 
         // 1. Wall-mount magnetic snap for HRV unit, heat pump equipment, wall diffusers, exterior grilles (and wall-hug manifolds!)
-        const isFloorEquip = (fitType === 'hp_nibe_s1157' || fitType === 'hp_tank_bast9030' || fitType === 'hp_buffer_ukv100');
+        const isFloorEquip = (fitType === 'hp_nibe_s1157' || fitType === 'hp_tank_bast9030' || fitType === 'hp_buffer_ukv100' || fitType === 'ws_ecowater_400_boost');
         if (!freeAlt && state.wallSnap && fitSpec && fitSpec.wallMountable) {
             const sc = getActiveScope();
             const planFloor = sc.floor === 'ground' ? 'ground' : (sc.floor === 'basement' ? 'basement' : 'first');
@@ -1748,6 +1766,116 @@
         svg.appendChild(g);
     }
 
+    function insetSegEndpoints3D(p1, p2, insetStartMm, insetEndMm) {
+        const dx = p2[0] - p1[0], dy = p2[1] - p1[1], dz = p2[2] - p1[2];
+        const len = Math.hypot(dx, dy, dz);
+        if (len < 1 || (insetStartMm <= 0 && insetEndMm <= 0)) return [p1, p2];
+        const s = Math.min(Math.max(0, insetStartMm), len * 0.44);
+        const e = Math.min(Math.max(0, insetEndMm), len * 0.44);
+        if (s + e >= len - 2) return [p1, p2];
+        const ux = dx / len, uy = dy / len, uz = dz / len;
+        return [
+            [p1[0] + ux * s, p1[1] + uy * s, p1[2] + uz * s],
+            [p2[0] - ux * e, p2[1] - uy * e, p2[2] - uz * e]
+        ];
+    }
+
+    function drawDevicePortElbow2D(parentG, el, projectFn, opts) {
+        if (!el || !Array.isArray(el.arcPts) || el.arcPts.length < 2) return;
+        const o = opts || {};
+        const isSel = !!o.isSelected;
+        const isGhosted = !!o.isGhosted;
+        const sysSpec = PipeStore.getSystemSpec(el.segSys);
+        const isWater = !!sysSpec.isWater;
+        const pts2D = el.arcPts.map(projectFn);
+        const avgDn = 0.5 * ((el.portDn || 25) + (el.segDn || 25));
+        const sw = isWater ? Math.max(avgDn + 4, 24) : Math.max(avgDn + 4, 44);
+        const g = svgEl('g', {
+            opacity: isGhosted ? '0.24' : '1',
+            'pointer-events': 'none',
+            'data-device-elbow': `${el.fittingId}:${el.portId}`,
+            'data-seg-id': el.segId || ''
+        });
+
+        let maxSpan = 0;
+        for (let i = 1; i < pts2D.length; i++) {
+            const d = Math.hypot(pts2D[i][0] - pts2D[0][0], pts2D[i][1] - pts2D[0][1]);
+            if (d > maxSpan) maxSpan = d;
+        }
+
+        if (maxSpan < 4) {
+            const [cx, cy] = pts2D[0];
+            g.appendChild(svgEl('circle', {
+                cx: cx.toFixed(1), cy: cy.toFixed(1),
+                r: (sw * 0.55).toFixed(1),
+                fill: el.socketColorHex || sysSpec.socketColorHex,
+                stroke: isSel ? '#ffffff' : (el.borderHex || sysSpec.borderHex),
+                'stroke-width': isSel ? 12 : 7
+            }));
+            parentG.appendChild(g);
+            return;
+        }
+
+        const dStr = pts2D.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+        g.appendChild(svgEl('path', {
+            d: dStr,
+            fill: 'none',
+            stroke: isSel ? '#ffffff' : (el.borderHex || '#070b14'),
+            'stroke-width': sw + (isSel ? 18 : 10),
+            'stroke-linecap': 'round',
+            'stroke-linejoin': 'round'
+        }));
+        g.appendChild(svgEl('path', {
+            d: dStr,
+            fill: 'none',
+            stroke: isSel ? sysSpec.highlightHex : (el.socketColorHex || sysSpec.socketColorHex),
+            'stroke-width': sw,
+            'stroke-linecap': 'round',
+            'stroke-linejoin': 'round'
+        }));
+        g.appendChild(svgEl('path', {
+            d: dStr,
+            fill: 'none',
+            stroke: '#ffffff',
+            'stroke-width': Math.max(4, sw * 0.16),
+            'stroke-linecap': 'round',
+            'stroke-linejoin': 'round',
+            opacity: '0.42'
+        }));
+
+        // Crisp union / press collar ticks at both elbow ends (E0 on device stub, E1 on pipe)
+        const ends = [
+            { a: pts2D[0], b: pts2D[1], halfW: Math.max((el.portDn || 25) * 0.5 + 7, 16) },
+            { a: pts2D[pts2D.length - 1], b: pts2D[pts2D.length - 2], halfW: Math.max((el.segDn || 25) * 0.5 + 7, 16) }
+        ];
+        ends.forEach(en => {
+            const tx = en.b[0] - en.a[0], ty = en.b[1] - en.a[1];
+            const tl = Math.hypot(tx, ty);
+            if (tl < 1.5) return;
+            const nx = -ty / tl, ny = tx / tl;
+            g.appendChild(svgEl('line', {
+                x1: (en.a[0] - nx * en.halfW).toFixed(1),
+                y1: (en.a[1] - ny * en.halfW).toFixed(1),
+                x2: (en.a[0] + nx * en.halfW).toFixed(1),
+                y2: (en.a[1] + ny * en.halfW).toFixed(1),
+                stroke: '#0f172a',
+                'stroke-width': isWater ? 11 : 16,
+                'stroke-linecap': 'round'
+            }));
+            g.appendChild(svgEl('line', {
+                x1: (en.a[0] - nx * (en.halfW - 2)).toFixed(1),
+                y1: (en.a[1] - ny * (en.halfW - 2)).toFixed(1),
+                x2: (en.a[0] + nx * (en.halfW - 2)).toFixed(1),
+                y2: (en.a[1] + ny * (en.halfW - 2)).toFixed(1),
+                stroke: '#e2e8f0',
+                'stroke-width': isWater ? 5 : 8,
+                'stroke-linecap': 'round'
+            }));
+        });
+
+        parentG.appendChild(g);
+    }
+
     function render2DElevation(svg, sc, planFloor) {
         const isFront = (state.view2DMode === 'front_xz');
         const cutDepth = getElevDepthCoord();
@@ -1794,11 +1922,19 @@
         const bandU1 = uMaxRoom + 320;
         const bandW = bandU1 - bandU0;
 
-        // Ground Slab (-220..0 mm)
-        bandsG.appendChild(svgEl('rect', {
-            x: bandU0, y: 0, width: bandW, height: 220,
-            fill: 'rgba(51, 65, 85, 0.72)', stroke: '#64748b', 'stroke-width': 10
-        }));
+        // Lower Floor Concrete + Insulation + Screed + Flooring Bands (-420..0 mm: 20+13+7+2 = 42 cm)
+        const lowerBands = [
+            { z0: -420, z1: -220, fill: 'rgba(100, 116, 139, 0.56)', stroke: '#94a3b8', sw: 10 },
+            { z0: -220, z1: -90, fill: 'rgba(250, 204, 21, 0.22)', stroke: '#facc15', sw: 7 },
+            { z0: -90, z1: -20, fill: 'rgba(203, 213, 225, 0.20)', stroke: '#cbd5e1', sw: 7 },
+            { z0: -20, z1: 0, fill: 'rgba(245, 158, 11, 0.36)', stroke: '#f59e0b', sw: 6 }
+        ];
+        lowerBands.forEach(bd => {
+            bandsG.appendChild(svgEl('rect', {
+                x: bandU0, y: -bd.z1, width: bandW, height: bd.z1 - bd.z0,
+                fill: bd.fill, stroke: bd.stroke, 'stroke-width': bd.sw
+            }));
+        });
 
         // Upper Concrete + Insulation + Screed + Flooring Bands (2960..3330 mm)
         const upperBands = [
@@ -1829,7 +1965,10 @@
 
         // Left-Edge Elevation Datum Labels
         const datumMarks = [
-            { z: 0, text: '±0.00m Ground', col: '#94a3b8' },
+            { z: -420, text: '-0.42m Conc Bot', col: '#94a3b8' },
+            { z: -220, text: '-0.22m Concrete', col: '#cbd5e1' },
+            { z: -90, text: '-0.09m Insul', col: '#facc15' },
+            { z: 0, text: '±0.00m Floor', col: '#fbbf24' },
             { z: 1550, text: '+1.55m Wall/HRV', col: '#64748b' },
             { z: getCeilingPlaneZ('ground'), text: `+${(getCeilingPlaneZ('ground') / 1000).toFixed(2)}m Ceil Duct`, col: '#38bdf8' },
             { z: 2960, text: '+2.96m Concrete', col: '#cbd5e1' },
@@ -1966,26 +2105,46 @@
             const isFlat = (seg.profile === 'oval' || seg.profile === 'rect');
             const isGhosted = isTradeGhosted(seg.trade) || !isNear;
             const opVal = isGhosted ? (isNear ? 0.24 : 0.22) : 1;
-            const [u1, v1] = worldToElevUV(seg.p1[0], seg.p1[1], seg.p1[2]);
-            const [u2, v2] = worldToElevUV(seg.p2[0], seg.p2[1], seg.p2[2]);
-            const spanUV = Math.hypot(u2 - u1, v2 - v1);
+            const [uFull1, vFull1] = worldToElevUV(seg.p1[0], seg.p1[1], seg.p1[2]);
+            const [uFull2, vFull2] = worldToElevUV(seg.p2[0], seg.p2[1], seg.p2[2]);
+            const spanUV = Math.hypot(uFull2 - uFull1, vFull2 - vFull1);
+            const p1D = seg.drawP1 || seg.p1;
+            const p2D = seg.drawP2 || seg.p2;
+            const [u1, v1] = worldToElevUV(p1D[0], p1D[1], p1D[2]);
+            const [u2, v2] = worldToElevUV(p2D[0], p2D[1], p2D[2]);
+            const segLag = (isWater && seg.laggingMm > 0) ? seg.laggingMm : 0;
+            const segOuterDia = segLag > 0 ? (seg.outerDiameterMm || (seg.diameterMm + 2 * segLag)) : seg.diameterMm;
             const strokeW = isFlat
                 ? Math.max(seg.heightMm || 52, 46)
-                : (isWater ? Math.max(seg.diameterMm * 1.15, 22) : Math.max(seg.diameterMm, 44));
+                : (isWater
+                    ? (segLag > 0 ? seg.diameterMm : Math.max(seg.diameterMm * 1.15, 22))
+                    : Math.max(seg.diameterMm, 44));
 
             if (spanUV < 16) {
                 // Pipe runs perpendicular to elevation view (into/out of screen) -> cross-section circle/rect!
-                const cx = 0.5 * (u1 + u2), cy = 0.5 * (v1 + v2);
-                const r = isWater ? Math.max(seg.diameterMm * 0.72, 16) : Math.max(seg.diameterMm * 0.5, 28);
+                const cx = 0.5 * (uFull1 + uFull2), cy = 0.5 * (vFull1 + vFull2);
+                const r = isWater
+                    ? (segLag > 0 ? (seg.diameterMm * 0.5) : Math.max(seg.diameterMm * 0.72, 16))
+                    : Math.max(seg.diameterMm * 0.5, 28);
                 const cG = svgEl('g', { opacity: String(opVal), 'data-seg-id': seg.id });
                 if (isRecup && seg.insulated) {
                     cG.appendChild(svgEl('circle', { cx, cy, r: r + 22, fill: 'rgba(51,65,85,0.55)', stroke: '#94a3b8', 'stroke-width': 8, 'pointer-events': 'none' }));
+                } else if (segLag > 0) {
+                    cG.appendChild(svgEl('circle', {
+                        cx, cy, r: segOuterDia * 0.5,
+                        fill: 'rgba(71, 85, 105, 0.72)',
+                        stroke: isSelSeg ? '#ffffff' : '#cbd5e1',
+                        'stroke-width': isSelSeg ? 10 : 4,
+                        'data-lagging-for': seg.id,
+                        'data-outer-dia': String(segOuterDia),
+                        'pointer-events': 'none'
+                    }));
                 }
                 const circ = svgEl('circle', {
                     cx, cy, r,
                     fill: isSelSeg ? sysSpec.highlightHex : sysSpec.colorHex,
                     stroke: isSelSeg ? '#ffffff' : sysSpec.borderHex,
-                    'stroke-width': isSelSeg ? 14 : 9,
+                    'stroke-width': segLag > 0 ? 4 : (isSelSeg ? 14 : 9),
                     style: 'cursor: pointer;'
                 });
                 circ.addEventListener('click', ev => {
@@ -2005,11 +2164,32 @@
                         stroke: '#475569', 'stroke-width': strokeW + 44, 'stroke-linecap': cap,
                         opacity: String(0.62 * opVal), 'pointer-events': 'none'
                     }));
+                } else if (segLag > 0) {
+                    const [lp1, lp2] = (seg.trimStartMm > 0 || seg.trimEndMm > 0)
+                        ? insetSegEndpoints3D(p1D, p2D, seg.trimStartMm > 0 ? 10 : 0, seg.trimEndMm > 0 ? 10 : 0)
+                        : [p1D, p2D];
+                    const [lu1, lv1] = worldToElevUV(lp1[0], lp1[1], lp1[2]);
+                    const [lu2, lv2] = worldToElevUV(lp2[0], lp2[1], lp2[2]);
+                    pipesG.appendChild(svgEl('line', {
+                        x1: lu1, y1: lv1, x2: lu2, y2: lv2,
+                        stroke: isSelSeg ? '#ffffff' : '#94a3b8',
+                        'stroke-width': segOuterDia + (isSelSeg ? 12 : 4), 'stroke-linecap': cap,
+                        opacity: String(0.9 * opVal), 'pointer-events': 'none'
+                    }));
+                    pipesG.appendChild(svgEl('line', {
+                        x1: lu1, y1: lv1, x2: lu2, y2: lv2,
+                        stroke: '#475569',
+                        'stroke-width': segOuterDia, 'stroke-linecap': cap,
+                        opacity: String(0.86 * opVal),
+                        'data-lagging-for': seg.id,
+                        'data-outer-dia': String(segOuterDia),
+                        'pointer-events': 'none'
+                    }));
                 }
                 pipesG.appendChild(svgEl('line', {
                     x1: u1, y1: v1, x2: u2, y2: v2,
                     stroke: isSelSeg ? '#ffffff' : sysSpec.borderHex,
-                    'stroke-width': strokeW + (isSelSeg ? 20 : 12), 'stroke-linecap': cap,
+                    'stroke-width': segLag > 0 ? (strokeW + 4) : (strokeW + (isSelSeg ? 20 : 12)), 'stroke-linecap': cap,
                     opacity: String(opVal), 'pointer-events': 'none'
                 }));
                 const mainLine = svgEl('line', {
@@ -2090,12 +2270,13 @@
             });
 
             (geom.branches || []).forEach(br => {
-                if (!br.pts || br.pts.length < 2) return;
+                const brPts = Array.isArray(br.drawPts) ? br.drawPts : br.pts;
+                if (!brPts || brPts.length < 2) return;
                 const brSpec = br.system ? PipeStore.getSystemSpec(br.system) : sysSpec;
                 const brColor = br.colorHex || (br.colorRgb
                     ? `rgb(${Math.round(br.colorRgb[0] * 255)},${Math.round(br.colorRgb[1] * 255)},${Math.round(br.colorRgb[2] * 255)})`
                     : brSpec.colorHex);
-                const uvPts = br.pts.map(p => worldToElevUV(p[0], p[1], p[2]));
+                const uvPts = brPts.map(p => worldToElevUV(p[0], p[1], p[2]));
                 if (br.isTankBody) {
                     if (br.radii && uvPts.length >= 2) {
                         const leftE = [], rightE = [];
@@ -2150,9 +2331,11 @@
                 }));
             });
 
-            // HRV Unit / Heat Pump / Storage Tank color-coded port badges
+            // HRV Unit / Heat Pump / Storage Tank color-coded port badges (open ports only; connected ports get smooth elbows!)
+            const connPortSet = new Set(Array.isArray(fit.connectedPortIds) ? fit.connectedPortIds : []);
             if (fit.type === 'recup_unit') {
                 (geom.ports || []).forEach(port => {
+                    if (connPortSet.has(port.id)) return;
                     const [pu, pv] = worldToElevUV(port.pt[0], port.pt[1], port.pt[2]);
                     fg.appendChild(svgEl('circle', {
                         cx: pu, cy: pv, r: Math.max(port.dn * 0.36, 44),
@@ -2165,8 +2348,9 @@
                     pTxt.textContent = port.id;
                     fg.appendChild(pTxt);
                 });
-            } else if (fit.type === 'hp_nibe_s1157' || fit.type === 'hp_tank_bast9030' || fit.type === 'hp_buffer_ukv100') {
+            } else if (fit.type === 'hp_nibe_s1157' || fit.type === 'hp_tank_bast9030' || fit.type === 'hp_buffer_ukv100' || fit.type === 'ws_ecowater_400_boost') {
                 (geom.ports || []).forEach(port => {
+                    if (connPortSet.has(port.id)) return;
                     const [pu, pv] = worldToElevUV(port.pt[0], port.pt[1], port.pt[2]);
                     fg.appendChild(svgEl('circle', {
                         cx: pu, cy: pv, r: 24,
@@ -2230,6 +2414,18 @@
                     isGhosted: isTradeGhosted(fit.trade) || depthDiff > 450
                 });
             });
+            (pipe.devicePortElbows || []).forEach(el => {
+                if (!isTradeVisible(el.segTrade)) return;
+                if (!isElevPointInScope(el.portPt[0], el.portPt[1], sc)) return;
+                const depthDiff = Math.abs(worldToElevDepth(el.portPt[0], el.portPt[1]) - cutDepth);
+                if (!state.elevShowAllDepth && depthDiff > 450) return;
+                const isSelEl = (pipe.id === state.selectedPipeId && el.fittingId === state.selectedFittingId)
+                    || (el.segPipeId === state.selectedPipeId && el.segId === state.selectedSegId);
+                drawDevicePortElbow2D(pipesG, el, p => worldToElevUV(p[0], p[1], p[2]), {
+                    isSelected: isSelEl,
+                    isGhosted: isTradeGhosted(el.segTrade) || depthDiff > 450
+                });
+            });
         });
 
         // 4c. Glowing Magnetic Snap Target Rings in Elevation
@@ -2241,7 +2437,8 @@
                     if (!isTradeVisible(fit.trade) || !fit.pos || !isElevPointInScope(fit.pos[0], fit.pos[1], sc)) return;
                     const showPorts = (fit.system === state.activeSystem)
                         || (state.activeTrade === 'recuperation' && fit.type === 'recup_unit')
-                        || (state.activeTrade === 'water' && (fit.type === 'hp_nibe_s1157' || fit.type === 'hp_tank_bast9030' || fit.type === 'hp_buffer_ukv100'));
+                        || (state.activeTrade === 'water' && (fit.type === 'hp_nibe_s1157' || fit.type === 'hp_tank_bast9030' || fit.type === 'hp_buffer_ukv100' || fit.type === 'ws_ecowater_400_boost'))
+                        || (state.activeTrade === 'sewage' && fit.type === 'ws_ecowater_400_boost');
                     if (!showPorts) return;
                     const near = Math.abs(worldToElevDepth(fit.pos[0], fit.pos[1]) - cutDepth) <= 450;
                     if (!state.elevShowAllDepth && !near) return;
@@ -2296,10 +2493,22 @@
                 const [au, av] = worldToElevUV(a[0], a[1], a[2]);
                 const len3D = Math.hypot(pv.x - a[0], pv.y - a[1], pv.z - a[2]);
                 const dz = pv.z - a[2];
+                const activeLag = activeSysSpec.isWater ? (Number(state.activeLaggingMm) || 0) : 0;
+                const activeOuterDia = state.activeDiameterMm + 2 * activeLag;
+                if (activeLag > 0) {
+                    prevG.appendChild(svgEl('line', {
+                        x1: au, y1: av, x2: pvu, y2: pvv,
+                        stroke: '#64748b',
+                        'stroke-width': activeOuterDia,
+                        'stroke-linecap': 'round', 'stroke-dasharray': '70,40', opacity: '0.58'
+                    }));
+                }
                 prevG.appendChild(svgEl('line', {
                     x1: au, y1: av, x2: pvu, y2: pvv,
                     stroke: activeSysSpec.colorHex,
-                    'stroke-width': activeSysSpec.isWater ? Math.max(state.activeDiameterMm * 1.15, 22) : Math.max(state.activeDiameterMm, 44),
+                    'stroke-width': activeSysSpec.isWater
+                        ? (activeLag > 0 ? state.activeDiameterMm : Math.max(state.activeDiameterMm * 1.15, 22))
+                        : Math.max(state.activeDiameterMm, 44),
                     'stroke-linecap': 'round', 'stroke-dasharray': '70,40', opacity: '0.82'
                 }));
                 const lbl = svgEl('text', {
@@ -2310,7 +2519,8 @@
                 const dirTag = Math.hypot(pv.x - a[0], pv.y - a[1]) < 15
                     ? (dz >= 0 ? '⬆ VERT UP' : '⬇ VERT DOWN')
                     : (Math.abs(dz) < 15 ? '↔ HORIZ' : `ΔZ:${dz >= 0 ? '+' : ''}${Math.round(dz)}mm`);
-                lbl.textContent = `${activeSysSpec.code} Ø${state.activeDiameterMm} • ${(len3D / 10).toFixed(1)} cm • ${dirTag} (Z=${pv.z})`;
+                const dnTxt = activeLag > 0 ? `Ø${state.activeDiameterMm}+${activeLag}mm (Ø${activeOuterDia})` : `Ø${state.activeDiameterMm}`;
+                lbl.textContent = `${activeSysSpec.code} ${dnTxt} • ${(len3D / 10).toFixed(1)} cm • ${dirTag} (Z=${pv.z})`;
                 prevG.appendChild(lbl);
             }
             prevG.appendChild(svgEl('circle', {
@@ -2415,13 +2625,25 @@
         }
         svg.appendChild(gridG);
 
-        // 2. Concrete Slab Outline (FLOOR_UPPER_CONCRETE)
+        // 2. Concrete Slab Outline (FLOOR_UPPER_CONCRETE on First Floor / FLOOR_LOWER_CONCRETE excl. basement on Ground Floor)
         const slabG = svgEl('g');
+        if (planFloor === 'ground') {
+            const lowerConc = WallService.getFloor3DById('FLOOR_LOWER_CONCRETE');
+            if (lowerConc && Array.isArray(lowerConc.footprint2D) && lowerConc.footprint2D.length >= 3) {
+                slabG.appendChild(svgEl('polygon', {
+                    points: lowerConc.footprint2D.map(p => `${toSvgX(p[0])},${p[1]}`).join(' '),
+                    fill: 'rgba(100, 116, 139, 0.10)',
+                    stroke: 'rgba(148, 163, 184, 0.42)',
+                    'stroke-width': 14,
+                    'stroke-dasharray': '70,40'
+                }));
+            }
+        }
         const ptsAttr = PipeStore.UPPER_SLAB_FOOTPRINT.map(p => `${toSvgX(p[0])},${p[1]}`).join(' ');
         slabG.appendChild(svgEl('polygon', {
             points: ptsAttr,
-            fill: planFloor === 'first' ? 'rgba(148, 163, 184, 0.10)' : 'rgba(148, 163, 184, 0.03)',
-            stroke: 'rgba(148, 163, 184, 0.45)',
+            fill: planFloor === 'first' ? 'rgba(148, 163, 184, 0.10)' : 'rgba(148, 163, 184, 0.02)',
+            stroke: planFloor === 'first' ? 'rgba(148, 163, 184, 0.45)' : 'rgba(148, 163, 184, 0.22)',
             'stroke-width': 14,
             'stroke-dasharray': '70,40'
         }));
@@ -2772,9 +2994,13 @@
                 const isFlat = (seg.profile === 'oval' || seg.profile === 'rect');
                 const isGhosted = isTradeGhosted(seg.trade);
                 const baseOp = isGhosted ? 0.22 : 1;
+                const segLag = (isWater && seg.laggingMm > 0) ? seg.laggingMm : 0;
+                const segOuterDia = segLag > 0 ? (seg.outerDiameterMm || (seg.diameterMm + 2 * segLag)) : seg.diameterMm;
                 const strokeW = isFlat
                     ? Math.max(seg.widthMm || seg.diameterMm, 60)
-                    : (isWater ? Math.max(seg.diameterMm * 1.15, 22) : Math.max(seg.diameterMm, 44));
+                    : (isWater
+                        ? (segLag > 0 ? seg.diameterMm : Math.max(seg.diameterMm * 1.15, 22))
+                        : Math.max(seg.diameterMm, 44));
                 const isBelowSlab = Math.max(seg.p1[2], seg.p2[2]) <= PipeStore.CONCRETE_Z_BOT + 10;
                 const isCeilingZone = (planFloor === 'first' && Math.min(seg.p1[2], seg.p2[2]) >= 5650)
                     || (planFloor === 'ground' && Math.min(seg.p1[2], seg.p2[2]) >= 2450 && Math.max(seg.p1[2], seg.p2[2]) <= PipeStore.CONCRETE_Z_BOT + 20);
@@ -2783,12 +3009,13 @@
                     const cx = toSvgX(seg.p1[0]);
                     const cy = seg.p1[1];
                     const r = isWater
-                        ? Math.max(seg.diameterMm * 0.72, 16)
+                        ? (segLag > 0 ? (seg.diameterMm * 0.5) : Math.max(seg.diameterMm * 0.72, 16))
                         : Math.max(seg.diameterMm * 0.5, 28);
+                    const outerRDraw = segLag > 0 ? (segOuterDia * 0.5) : r;
                     const vG = svgEl('g', { opacity: String(baseOp), 'data-seg-id': seg.id });
                     if (seg.penetratesUpperConcrete && !seg.slotGroupId) {
                         vG.appendChild(svgEl('circle', {
-                            cx, cy, r: r + (isWater ? 18 : 26),
+                            cx, cy, r: outerRDraw + (isWater ? 18 : 26),
                             fill: 'rgba(225, 29, 72, 0.25)',
                             stroke: '#fb7185',
                             'stroke-width': 12,
@@ -2820,12 +3047,22 @@
                                 fill: 'rgba(51, 65, 85, 0.55)',
                                 stroke: '#94a3b8', 'stroke-width': 8, 'pointer-events': 'none'
                             }));
+                        } else if (segLag > 0) {
+                            vG.appendChild(svgEl('circle', {
+                                cx, cy, r: outerRDraw,
+                                fill: 'rgba(71, 85, 105, 0.72)',
+                                stroke: isSelSeg ? '#ffffff' : '#cbd5e1',
+                                'stroke-width': isSelSeg ? 10 : 4,
+                                'data-lagging-for': seg.id,
+                                'data-outer-dia': String(segOuterDia),
+                                'pointer-events': 'none'
+                            }));
                         }
                         const circ = svgEl('circle', {
                             cx, cy, r,
                             fill: isSelSeg ? sysSpec.highlightHex : sysSpec.colorHex,
                             stroke: isSelSeg ? '#ffffff' : sysSpec.borderHex,
-                            'stroke-width': isSelSeg ? 14 : (isWater ? 7 : 10),
+                            'stroke-width': segLag > 0 ? 4 : (isSelSeg ? 14 : (isWater ? 7 : 10)),
                             style: 'cursor: pointer;'
                         });
                         circ.addEventListener('click', ev => {
@@ -2862,14 +3099,16 @@
                     }
                     pipesG.appendChild(vG);
                 } else {
-                    const sx1 = toSvgX(seg.p1[0]), sy1 = seg.p1[1];
-                    const sx2 = toSvgX(seg.p2[0]), sy2 = seg.p2[1];
+                    const p1D = seg.drawP1 || seg.p1;
+                    const p2D = seg.drawP2 || seg.p2;
+                    const sx1 = toSvgX(p1D[0]), sy1 = p1D[1];
+                    const sx2 = toSvgX(p2D[0]), sy2 = p2D[1];
                     const hasArc = Array.isArray(seg.crossovers) && seg.crossovers.length > 0;
                     const pathD = build2DPathWithCrossovers(sx1, sy1, sx2, sy2, seg.crossovers);
                     const lineCap = isFlat ? 'butt' : 'round';
                     const segOp = String((isBelowSlab && planFloor === 'first' ? 0.65 : 1) * baseOp);
 
-                    // Insulated outer thermal/acoustic jacket halo in 2D
+                    // Insulated outer thermal/acoustic jacket halo (Recuperation) OR exact Pipe Lagging (Water) in 2D
                     if (isRecup && seg.insulated) {
                         pipesG.appendChild(svgEl('line', {
                             x1: sx1, y1: sy1, x2: sx2, y2: sy2,
@@ -2879,6 +3118,54 @@
                             opacity: String(0.65 * baseOp),
                             'pointer-events': 'none'
                         }));
+                    } else if (segLag > 0) {
+                        // Outer lagging contour + exact drawn width = diameterMm + 2 * laggingMm (trimmed 10 mm back from device elbows)
+                        const [lp1, lp2] = (seg.trimStartMm > 0 || seg.trimEndMm > 0)
+                            ? insetSegEndpoints3D(p1D, p2D, seg.trimStartMm > 0 ? 10 : 0, seg.trimEndMm > 0 ? 10 : 0)
+                            : [p1D, p2D];
+                        const lsx1 = toSvgX(lp1[0]), lsy1 = lp1[1];
+                        const lsx2 = toSvgX(lp2[0]), lsy2 = lp2[1];
+                        const lagPathD = hasArc ? build2DPathWithCrossovers(lsx1, lsy1, lsx2, lsy2, seg.crossovers) : '';
+                        pipesG.appendChild(svgEl(hasArc ? 'path' : 'line', hasArc ? {
+                            d: lagPathD,
+                            fill: 'none',
+                            stroke: isSelSeg ? '#ffffff' : '#94a3b8',
+                            'stroke-width': segOuterDia + (isSelSeg ? 14 : 5),
+                            'stroke-linecap': lineCap,
+                            'stroke-linejoin': 'round',
+                            opacity: segOp,
+                            'pointer-events': 'none'
+                        } : {
+                            x1: lsx1, y1: lsy1,
+                            x2: lsx2, y2: lsy2,
+                            stroke: isSelSeg ? '#ffffff' : '#94a3b8',
+                            'stroke-width': segOuterDia + (isSelSeg ? 14 : 5),
+                            'stroke-linecap': lineCap,
+                            opacity: segOp,
+                            'pointer-events': 'none'
+                        }));
+                        pipesG.appendChild(svgEl(hasArc ? 'path' : 'line', hasArc ? {
+                            d: lagPathD,
+                            fill: 'none',
+                            stroke: '#475569',
+                            'stroke-width': segOuterDia,
+                            'stroke-linecap': lineCap,
+                            'stroke-linejoin': 'round',
+                            opacity: String((isBelowSlab && planFloor === 'first' ? 0.58 : 0.88) * baseOp),
+                            'data-lagging-for': seg.id,
+                            'data-outer-dia': String(segOuterDia),
+                            'pointer-events': 'none'
+                        } : {
+                            x1: lsx1, y1: lsy1,
+                            x2: lsx2, y2: lsy2,
+                            stroke: '#475569',
+                            'stroke-width': segOuterDia,
+                            'stroke-linecap': lineCap,
+                            opacity: String((isBelowSlab && planFloor === 'first' ? 0.58 : 0.88) * baseOp),
+                            'data-lagging-for': seg.id,
+                            'data-outer-dia': String(segOuterDia),
+                            'pointer-events': 'none'
+                        }));
                     }
 
                     // Outer border for crisp pipe/duct contrast
@@ -2886,7 +3173,7 @@
                         d: pathD,
                         fill: 'none',
                         stroke: isSelSeg ? '#ffffff' : '#070b14',
-                        'stroke-width': strokeW + (isSelSeg ? 22 : (isWater ? 14 : 16)),
+                        'stroke-width': segLag > 0 ? (strokeW + 4) : (strokeW + (isSelSeg ? 22 : (isWater ? 14 : 16))),
                         'stroke-linecap': lineCap,
                         'stroke-linejoin': 'round',
                         opacity: segOp
@@ -2894,7 +3181,7 @@
                         x1: sx1, y1: sy1,
                         x2: sx2, y2: sy2,
                         stroke: isSelSeg ? '#ffffff' : sysSpec.borderHex,
-                        'stroke-width': strokeW + (isSelSeg ? 20 : (isWater ? 10 : 14)),
+                        'stroke-width': segLag > 0 ? (strokeW + 4) : (strokeW + (isSelSeg ? 20 : (isWater ? 10 : 14))),
                         'stroke-linecap': lineCap,
                         opacity: segOp
                     }));
@@ -3022,9 +3309,10 @@
             });
 
             // Draw curved / straight branches & spigots
-            const isHpEquip = (fit.type === 'hp_nibe_s1157' || fit.type === 'hp_tank_bast9030' || fit.type === 'hp_buffer_ukv100');
+            const isHpEquip = (fit.type === 'hp_nibe_s1157' || fit.type === 'hp_tank_bast9030' || fit.type === 'hp_buffer_ukv100' || fit.type === 'ws_ecowater_400_boost');
             (geom.branches || []).forEach(br => {
-                if (!br.pts || br.pts.length < 2) return;
+                const brPts = Array.isArray(br.drawPts) ? br.drawPts : br.pts;
+                if (!brPts || brPts.length < 2) return;
                 if (isHpEquip && br.isEquipDetail) return;
                 if (br.isTankBody && !br.isMainTank) return;
                 const brSpec = br.system ? PipeStore.getSystemSpec(br.system) : sysSpec;
@@ -3035,7 +3323,7 @@
                 const sw = isFlatBr
                     ? Math.max(br.widthMm || br.dn, 60)
                     : (isWater ? Math.max(br.dn * 1.15, 22) : Math.max(br.dn, 44));
-                const p0 = br.pts[0], pLast = br.pts[br.pts.length - 1];
+                const p0 = brPts[0], pLast = brPts[brPts.length - 1];
                 const planarSpan = Math.hypot(pLast[0] - p0[0], pLast[1] - p0[1]);
 
                 if (planarSpan < 8) {
@@ -3080,13 +3368,13 @@
                     return;
                 }
 
-                const dStr = br.pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${toSvgX(p[0]).toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
-                if (br.radii && br.pts.length >= 2) {
+                const dStr = brPts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${toSvgX(p[0]).toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+                if (br.radii && brPts.length >= 2) {
                     const leftEdge = [], rightEdge = [];
-                    for (let k = 0; k < br.pts.length; k++) {
-                        const pCur = [toSvgX(br.pts[k][0]), br.pts[k][1]];
-                        const pPrev = k > 0 ? [toSvgX(br.pts[k - 1][0]), br.pts[k - 1][1]] : pCur;
-                        const pNext = k + 1 < br.pts.length ? [toSvgX(br.pts[k + 1][0]), br.pts[k + 1][1]] : pCur;
+                    for (let k = 0; k < brPts.length; k++) {
+                        const pCur = [toSvgX(brPts[k][0]), brPts[k][1]];
+                        const pPrev = k > 0 ? [toSvgX(brPts[k - 1][0]), brPts[k - 1][1]] : pCur;
+                        const pNext = k + 1 < brPts.length ? [toSvgX(brPts[k + 1][0]), brPts[k + 1][1]] : pCur;
                         const tx = pNext[0] - pPrev[0], ty = pNext[1] - pPrev[1];
                         const tl = Math.hypot(tx, ty) || 1;
                         const nx = -ty / tl, ny = tx / tl;
@@ -3192,9 +3480,11 @@
                 }));
             });
 
-            // Compact architectural glyph inside HRV Unit (ODA/EHA/SUP/ETA) & Heat Pump / Tank
+            // Compact architectural glyph inside HRV Unit (ODA/EHA/SUP/ETA) & Heat Pump / Tank (open ports only; connected ports get smooth elbows!)
+            const connPortSet2D = new Set(Array.isArray(fit.connectedPortIds) ? fit.connectedPortIds : []);
             if (fit.type === 'recup_unit') {
                 (geom.ports || []).forEach(port => {
+                    if (connPortSet2D.has(port.id)) return;
                     const pCol = port.colorHex || '#38bdf8';
                     const px = toSvgX(port.pt[0]), py = port.pt[1];
                     fg.appendChild(svgEl('circle', {
@@ -3219,6 +3509,7 @@
                 nbLbl.textContent = 'NIBE S1157-13';
                 fg.appendChild(nbLbl);
                 (geom.ports || []).forEach(port => {
+                    if (connPortSet2D.has(port.id)) return;
                     const px = toSvgX(port.pt[0]), py = port.pt[1];
                     fg.appendChild(svgEl('circle', {
                         cx: px, cy: py, r: 24,
@@ -3231,12 +3522,35 @@
                     pTxt.textContent = port.id;
                     fg.appendChild(pTxt);
                 });
+            } else if (fit.type === 'ws_ecowater_400_boost') {
+                const wsLbl = svgEl('text', {
+                    x: toSvgX(fit.pos[0]), y: fit.pos[1] + 28,
+                    fill: '#cffafe', stroke: '#070b14', 'stroke-width': 20, 'paint-order': 'stroke fill',
+                    'font-size': 48, 'font-weight': 800, 'text-anchor': 'middle',
+                    'font-family': 'JetBrains Mono, monospace', 'pointer-events': 'none'
+                });
+                wsLbl.textContent = 'EcoWater 400';
+                fg.appendChild(wsLbl);
+                (geom.ports || []).forEach(port => {
+                    if (connPortSet2D.has(port.id)) return;
+                    const px = toSvgX(port.pt[0]), py = port.pt[1];
+                    fg.appendChild(svgEl('circle', {
+                        cx: px, cy: py, r: 22,
+                        fill: port.colorHex || '#06b6d4', stroke: '#ffffff', 'stroke-width': 5, 'pointer-events': 'none'
+                    }));
+                    const pTxt = svgEl('text', {
+                        x: px, y: py + 8, fill: '#ffffff', 'font-size': 20, 'font-weight': 800,
+                        'text-anchor': 'middle', 'font-family': 'JetBrains Mono, monospace', 'pointer-events': 'none'
+                    });
+                    pTxt.textContent = port.id;
+                    fg.appendChild(pTxt);
+                });
             }
 
             // Port connection snap dots (visible during preview, route mode, wall riser mode, or when selected)
             if (isPrev || isSel || state.toolMode === 'route' || state.toolMode === 'elbow' || state.toolMode === 'wall_riser') {
                 (geom.ports || []).forEach((port, pIdx) => {
-                    if (fit.type === 'recup_unit' || fit.type === 'hp_nibe_s1157') return; // Already have color-coded labeled port circles above
+                    if (fit.type === 'recup_unit' || fit.type === 'hp_nibe_s1157' || fit.type === 'ws_ecowater_400_boost') return; // Already have color-coded labeled port circles above
                     fg.appendChild(svgEl('circle', {
                         cx: toSvgX(port.pt[0]), cy: port.pt[1],
                         r: isWater ? 14 : 22,
@@ -3289,6 +3603,17 @@
                     isGhosted: isTradeGhosted(fit.trade)
                 });
             });
+            // Automatic smooth curved elbows connecting device ports to terminating pipes
+            (pipe.devicePortElbows || []).forEach(el => {
+                if (!isTradeVisible(el.segTrade)) return;
+                if (!isPointZOnPlanFloor(el.portPt[2], planFloor)) return;
+                const isSelEl = (pipe.id === state.selectedPipeId && el.fittingId === state.selectedFittingId)
+                    || (el.segPipeId === state.selectedPipeId && el.segId === state.selectedSegId);
+                drawDevicePortElbow2D(pipesG, el, p => [toSvgX(p[0]), p[1]], {
+                    isSelected: isSelEl,
+                    isGhosted: isTradeGhosted(el.segTrade)
+                });
+            });
         });
 
         // Glowing magnetic snap target rings on active-floor, active-trade pipe endpoints, HRV spigots & manifold ports
@@ -3300,7 +3625,8 @@
                     if (!isTradeVisible(fit.trade) || !isFittingOnPlanFloor(fit, planFloor)) return;
                     const showPorts = (fit.system === state.activeSystem)
                         || (state.activeTrade === 'recuperation' && fit.type === 'recup_unit')
-                        || (state.activeTrade === 'water' && (fit.type === 'hp_nibe_s1157' || fit.type === 'hp_tank_bast9030' || fit.type === 'hp_buffer_ukv100'));
+                        || (state.activeTrade === 'water' && (fit.type === 'hp_nibe_s1157' || fit.type === 'hp_tank_bast9030' || fit.type === 'hp_buffer_ukv100' || fit.type === 'ws_ecowater_400_boost'))
+                        || (state.activeTrade === 'sewage' && fit.type === 'ws_ecowater_400_boost');
                     if (!showPorts) return;
                     (fit.ports || []).forEach(port => {
                         snapTargetsG.appendChild(svgEl('circle', {
@@ -3419,8 +3745,10 @@
             svg.appendChild(epG);
         } else if (state.snappedPreview2D && state.toolMode === 'route') {
             const pv = state.snappedPreview2D;
+            const activeLag = activeSysSpec.isWater ? (Number(state.activeLaggingMm) || 0) : 0;
             const effW = (state.activeTrade === 'recuperation' && state.activeProfile !== 'round')
-                ? state.activeWidthMm : state.activeDiameterMm;
+                ? state.activeWidthMm
+                : (state.activeDiameterMm + 2 * activeLag);
             drawWallDistanceRulers2D(svg, pv.x, pv.y, effW, slice);
             const pvx = toSvgX(pv.x);
             const prevG = svgEl('g', { 'pointer-events': 'none' });
@@ -3434,10 +3762,22 @@
                 const a = state.activeChain.pt;
                 const ax = toSvgX(a[0]);
                 const dist = Math.hypot(pv.x - a[0], pv.y - a[1]);
+                if (activeLag > 0) {
+                    prevG.appendChild(svgEl('line', {
+                        x1: ax, y1: a[1], x2: pvx, y2: pv.y,
+                        stroke: '#64748b',
+                        'stroke-width': effW,
+                        'stroke-linecap': 'round',
+                        'stroke-dasharray': '70,40',
+                        opacity: '0.58'
+                    }));
+                }
                 prevG.appendChild(svgEl('line', {
                     x1: ax, y1: a[1], x2: pvx, y2: pv.y,
                     stroke: activeSysSpec.colorHex,
-                    'stroke-width': activeSysSpec.isWater ? Math.max(effW * 1.15, 22) : Math.max(effW, 44),
+                    'stroke-width': activeSysSpec.isWater
+                        ? (activeLag > 0 ? state.activeDiameterMm : Math.max(state.activeDiameterMm * 1.15, 22))
+                        : Math.max(effW, 44),
                     'stroke-linecap': (state.activeTrade === 'recuperation' && state.activeProfile !== 'round') ? 'butt' : 'round',
                     'stroke-dasharray': '70,40',
                     opacity: '0.78'
@@ -3463,7 +3803,7 @@
                     : ` • Z:${a[2]}mm`;
                 const sizeTxt = (state.activeTrade === 'recuperation' && state.activeProfile !== 'round')
                     ? `${state.activeHeightMm}×${state.activeWidthMm}`
-                    : `Ø${state.activeDiameterMm}`;
+                    : (activeLag > 0 ? `Ø${state.activeDiameterMm}+${activeLag}mm (Ø${effW})` : `Ø${state.activeDiameterMm}`);
                 const lbl = svgEl('text', {
                     x: 0.5 * (ax + pvx),
                     y: 0.5 * (a[1] + pv.y) - 82,

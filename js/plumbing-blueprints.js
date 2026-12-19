@@ -24,7 +24,7 @@
         const useSideView = !!(spec && (
             spec.isVertical || type === 'cleanout' || type === 'reducer' || type === 'recup_unit'
         )) && type !== 'recup_anemostat_1' && type !== 'recup_anemostat_2' && type !== 'recup_wall_diffuser' && type !== 'recup_wall_grille';
-        const sampleDn = (type === 'recup_unit' || type === 'recup_manifold' || type === 'recup_silencer_h' || type === 'recup_silencer_v' || type === 'recup_wall_grille') ? 160 : (type === 'hp_nibe_s1157' ? 28 : ((type === 'hp_tank_bast9030' || type === 'hp_buffer_ukv100') ? 25 : 24));
+        const sampleDn = (type === 'recup_unit' || type === 'recup_manifold' || type === 'recup_silencer_h' || type === 'recup_silencer_v' || type === 'recup_wall_grille') ? 160 : (type === 'hp_nibe_s1157' ? 28 : ((type === 'hp_tank_bast9030' || type === 'hp_buffer_ukv100' || type === 'ws_ecowater_400_boost') ? 25 : 24));
         const secDn = (type === 'reducer' || type === 'recup_wye_y') ? Math.round(sampleDn * 0.65) : sampleDn;
         const sampleOpts = type === 'recup_manifold'
             ? { branchCount: 6, branchDn: 75, inletStyle: 'end', boxRows: 1 }
@@ -36,9 +36,11 @@
                         ? { deviceModelId: 'biawar_bast_9030_1fedc' }
                         : (type === 'hp_buffer_ukv100'
                             ? { deviceModelId: 'nibe_ukv_100' }
-                            : (type === 'recup_silencer_h' || type === 'recup_silencer_v'
-                                ? { silencerLengthMm: 600 }
-                                : { widthMm: 117, heightMm: 52, branchDn: 75 })))));
+                            : (type === 'ws_ecowater_400_boost'
+                                ? { deviceModelId: 'ecowater_evolution_400_boost' }
+                                : (type === 'recup_silencer_h' || type === 'recup_silencer_v'
+                                    ? { silencerLengthMm: 600 }
+                                    : { widthMm: 117, heightMm: 52, branchDn: 75 }))))));
         const local = PipeStore.computeFittingLocalGeom(type, sampleDn, secDn, false, sampleOpts);
 
         // Project 3D local coordinates to 2D thumbnail plane
@@ -49,7 +51,7 @@
             if (type === 'recup_unit' || type === 'hp_nibe_s1157' || type === 'hp_buffer_ukv100') {
                 return [p[0], -p[2]];
             }
-            if (type === 'hp_tank_bast9030') {
+            if (type === 'hp_tank_bast9030' || type === 'ws_ecowater_400_boost') {
                 return [p[1], -p[2]];
             }
             return useSideView ? [p[0], -p[2]] : [p[0], -p[1]];
@@ -126,7 +128,7 @@
 
         // Draw Branches / Spigots
         (local.branches || []).forEach(br => {
-            if ((type === 'hp_nibe_s1157' || type === 'hp_tank_bast9030' || type === 'hp_buffer_ukv100') && br.isEquipDetail && br.pts.length === 2 && br.pts[0][2] === 0) {
+            if ((type === 'hp_nibe_s1157' || type === 'hp_tank_bast9030' || type === 'hp_buffer_ukv100' || type === 'ws_ecowater_400_boost') && br.isEquipDetail && br.pts.length === 2 && br.pts[0][2] === 0) {
                 return;
             }
             const mapped = br.pts.map(mapPt);
@@ -181,12 +183,13 @@
             } else {
                 const dStr = mapped.map((pt, idx) => `${idx === 0 ? 'M' : 'L'} ${pt[0].toFixed(1)} ${pt[1].toFixed(1)}`).join(' ');
                 const effW = (br.profile === 'oval' || br.profile === 'rect') ? (br.widthMm || br.dn) : br.dn;
-                const sw = (type === 'hp_nibe_s1157' || type === 'hp_tank_bast9030' || type === 'hp_buffer_ukv100')
+                const isEquipThumb = (type === 'hp_nibe_s1157' || type === 'hp_tank_bast9030' || type === 'hp_buffer_ukv100' || type === 'ws_ecowater_400_boost');
+                const sw = isEquipThumb
                     ? Math.max(1.4, Math.min(5.2, effW * scale * 0.85))
                     : Math.max(3.6, Math.min(10.5, effW * scale * 0.56));
                 svg.appendChild(svgEl('path', {
                     d: dStr, fill: 'none', stroke: brBorder,
-                    'stroke-width': sw + ((type === 'hp_nibe_s1157' || type === 'hp_tank_bast9030' || type === 'hp_buffer_ukv100') ? 0.9 : 2.4), 'stroke-linecap': br.profile === 'rect' ? 'butt' : 'round', 'stroke-linejoin': 'round'
+                    'stroke-width': sw + (isEquipThumb ? 0.9 : 2.4), 'stroke-linecap': br.profile === 'rect' ? 'butt' : 'round', 'stroke-linejoin': 'round'
                 }));
                 svg.appendChild(svgEl('path', {
                     d: dStr, fill: 'none', stroke: brCol,
@@ -201,7 +204,7 @@
         });
 
         // Flared socket bells + seal rings at ports (skip clutter on dense manifold / HRV / Heat Pump thumbnails)
-        if (type !== 'recup_manifold' && type !== 'recup_unit' && type !== 'hp_nibe_s1157' && type !== 'hp_tank_bast9030' && type !== 'hp_buffer_ukv100') {
+        if (type !== 'recup_manifold' && type !== 'recup_unit' && type !== 'hp_nibe_s1157' && type !== 'hp_tank_bast9030' && type !== 'hp_buffer_ukv100' && type !== 'ws_ecowater_400_boost') {
             (local.sockets || []).forEach(sk => {
                 const pA = mapPt(sk.pt);
                 const pB = mapPt([sk.pt[0] + sk.dir[0] * 10, sk.pt[1] + sk.dir[1] * 10, sk.pt[2] + sk.dir[2] * 10]);
@@ -1067,6 +1070,253 @@
         return svg;
     }
 
+    function buildWaterSoftenerTopBlueprintSvg(model) {
+        const W = model.widthMm || 355;
+        const D = model.depthMm || 510;
+        const bypassD = model.bypassDepthMm || 100;
+        const padL = 175, padR = 175, padT = 185, padB = 135;
+        const svg = svgEl('svg', {
+            viewBox: `${-padL} ${-padT - bypassD} ${W + padL + padR} ${D + bypassD + padT + padB}`,
+            preserveAspectRatio: 'xMidYMid meet'
+        });
+
+        // Wall line directly behind rear bypass ports
+        svg.appendChild(svgEl('line', {
+            x1: -120, y1: -bypassD - 10, x2: W + 120, y2: -bypassD - 10,
+            stroke: '#475569', 'stroke-width': 10, 'stroke-dasharray': '22,14'
+        }));
+        const wLbl = svgEl('text', {
+            x: W * 0.5, y: -bypassD - 28, fill: '#94a3b8', 'font-size': 36, 'font-weight': 700,
+            'text-anchor': 'middle', 'font-family': 'JetBrains Mono, monospace'
+        });
+        wLbl.textContent = 'WALL (REAR 1" SDV BYPASS)';
+        svg.appendChild(wLbl);
+
+        // Rear 1" SDV Bypass Valve block
+        svg.appendChild(svgEl('rect', {
+            x: W * 0.5 - 82, y: -68, width: 164, height: 72, rx: 6,
+            fill: '#1e293b', stroke: '#94a3b8', 'stroke-width': 7
+        }));
+        // Red bypass shuttle handle
+        svg.appendChild(svgEl('rect', {
+            x: W * 0.5 + 82, y: -50, width: 24, height: 28, rx: 4,
+            fill: '#ef4444', stroke: '#fca5a5', 'stroke-width': 4
+        }));
+
+        // All 4 rear ports (IN, OUT, DRAIN, OVFL)
+        (model.ports || []).forEach(pt => {
+            const px = W * 0.5 + (pt.xOffsetMm || 0);
+            const reach = pt.reachMm || bypassD;
+            const pw = (pt.id === 'IN' || pt.id === 'OUT') ? 26 : 18;
+            svg.appendChild(svgEl('rect', {
+                x: px - pw * 0.5, y: -reach, width: pw, height: reach + 6, rx: 4,
+                fill: pt.colorHex, stroke: '#ffffff', 'stroke-width': 4
+            }));
+            const lblY = (pt.id === 'IN' || pt.id === 'OUT') ? -reach - 16 : -reach - 50;
+            const t = svgEl('text', {
+                x: px, y: lblY, fill: pt.colorHex, 'font-size': 34, 'font-weight': 800,
+                'text-anchor': 'middle', 'font-family': 'JetBrains Mono, monospace'
+            });
+            t.textContent = pt.id;
+            svg.appendChild(t);
+        });
+
+        // 95 mm IN <-> OUT spacing callout
+        const inX = W * 0.5 - 47.5, outX = W * 0.5 + 47.5;
+        svg.appendChild(svgEl('line', { x1: inX, y1: -bypassD + 14, x2: outX, y2: -bypassD + 14, stroke: '#fde047', 'stroke-width': 5 }));
+        const spTxt = svgEl('text', {
+            x: W * 0.5, y: -bypassD - 70, fill: '#fde047', 'font-size': 34, 'font-weight': 800,
+            'text-anchor': 'middle', 'font-family': 'JetBrains Mono, monospace'
+        });
+        spTxt.textContent = `IN↔OUT: ${model.portSpacingMm || 95} mm`;
+        svg.appendChild(spTxt);
+
+        // Main pearl-grey cabinet outline (355 x 510 mm)
+        svg.appendChild(svgEl('rect', {
+            x: 0, y: 0, width: W, height: D, rx: 14,
+            fill: 'rgba(203, 213, 225, 0.20)', stroke: '#38bdf8', 'stroke-width': 10
+        }));
+        // Rear obsidian-black ABS control hood (top half)
+        svg.appendChild(svgEl('rect', {
+            x: 6, y: 6, width: W - 12, height: Math.round(D * 0.54), rx: 10,
+            fill: '#0f172a', stroke: '#475569', 'stroke-width': 7
+        }));
+        // Backlit LCD display + Wi-Fi indicator
+        svg.appendChild(svgEl('rect', {
+            x: W * 0.5 - 86, y: Math.round(D * 0.34), width: 138, height: 52, rx: 8,
+            fill: '#0ea5e9', stroke: '#7dd3fc', 'stroke-width': 5
+        }));
+        svg.appendChild(svgEl('circle', {
+            cx: W * 0.5 + 78, cy: Math.round(D * 0.34) + 26, r: 12,
+            fill: '#10b981', stroke: '#a7f3d0', 'stroke-width': 4
+        }));
+        // Front sloped black soft-closing salt lid
+        svg.appendChild(svgEl('rect', {
+            x: 8, y: Math.round(D * 0.56), width: W - 16, height: Math.round(D * 0.42), rx: 10,
+            fill: '#1e293b', stroke: '#64748b', 'stroke-width': 6
+        }));
+        const lidTxt = svgEl('text', {
+            x: W * 0.5, y: Math.round(D * 0.78), fill: '#cbd5e1', 'font-size': 34, 'font-weight': 700,
+            'text-anchor': 'middle', 'font-family': 'JetBrains Mono, monospace'
+        });
+        lidTxt.textContent = '110 kg SALT LID';
+        svg.appendChild(lidTxt);
+
+        // Right Depth Dimension (510 mm cabinet + 100 mm bypass = 610 mm)
+        svg.appendChild(svgEl('line', { x1: W + 48, y1: 0, x2: W + 48, y2: D, stroke: '#94a3b8', 'stroke-width': 6 }));
+        svg.appendChild(svgEl('line', { x1: W + 32, y1: 0, x2: W + 64, y2: 0, stroke: '#94a3b8', 'stroke-width': 6 }));
+        svg.appendChild(svgEl('line', { x1: W + 32, y1: D, x2: W + 64, y2: D, stroke: '#94a3b8', 'stroke-width': 6 }));
+        const dTxt = svgEl('text', {
+            x: W + 72, y: D * 0.5 + 14, fill: '#bae6fd', 'font-size': 42, 'font-weight': 800,
+            'text-anchor': 'start', 'font-family': 'JetBrains Mono, monospace'
+        });
+        dTxt.textContent = `${D}`;
+        svg.appendChild(dTxt);
+
+        // Bottom Width Dimension (355 mm)
+        svg.appendChild(svgEl('line', { x1: 0, y1: D + 44, x2: W, y2: D + 44, stroke: '#94a3b8', 'stroke-width': 6 }));
+        svg.appendChild(svgEl('line', { x1: 0, y1: D + 28, x2: 0, y2: D + 60, stroke: '#94a3b8', 'stroke-width': 6 }));
+        svg.appendChild(svgEl('line', { x1: W, y1: D + 28, x2: W, y2: D + 60, stroke: '#94a3b8', 'stroke-width': 6 }));
+        const bTxt = svgEl('text', {
+            x: W * 0.5, y: D + 104, fill: '#67e8f9', 'font-size': 42, 'font-weight': 800,
+            'text-anchor': 'middle', 'font-family': 'JetBrains Mono, monospace'
+        });
+        bTxt.textContent = `W: ${W} × D: ${D} (${D + bypassD} w/ bypass)`;
+        svg.appendChild(bTxt);
+        return svg;
+    }
+
+    function buildWaterSoftenerSideBlueprintSvg(model) {
+        const D = model.depthMm || 510;
+        const bypassD = model.bypassDepthMm || 100;
+        const H = model.heightMm || 1140;
+        const saltH = model.saltTankHeightMm || 870;
+        const padL = 290, padR = 200, padT = 100, padB = 140;
+        const yOfZ = z => H - z;
+        const svg = svgEl('svg', {
+            viewBox: `${-padL} ${-padT} ${D + padL + padR} ${H + padT + padB}`,
+            preserveAspectRatio: 'xMidYMid meet'
+        });
+
+        // Finished floor line Z = 0 mm
+        svg.appendChild(svgEl('line', { x1: -240, y1: yOfZ(0), x2: D + 160, y2: yOfZ(0), stroke: '#64748b', 'stroke-width': 10 }));
+
+        // Base plinth (0..42)
+        svg.appendChild(svgEl('rect', {
+            x: 8, y: yOfZ(42), width: D - 16, height: 42, rx: 4,
+            fill: '#1e293b', stroke: '#475569', 'stroke-width': 6
+        }));
+        // Main satin pearl-grey cabinet body (42..870 full depth + 870..1015 rear neck)
+        svg.appendChild(svgEl('rect', {
+            x: 0, y: yOfZ(saltH), width: D, height: saltH - 42, rx: 8,
+            fill: 'rgba(203, 213, 225, 0.28)', stroke: '#38bdf8', 'stroke-width': 10
+        }));
+        svg.appendChild(svgEl('rect', {
+            x: 0, y: yOfZ(1015), width: Math.round(D * 0.52), height: 1015 - saltH, rx: 6,
+            fill: 'rgba(203, 213, 225, 0.24)', stroke: '#64748b', 'stroke-width': 8
+        }));
+        // Sloped obsidian-black soft-closing ABS front salt lid (870..985)
+        svg.appendChild(svgEl('polygon', {
+            points: `${Math.round(D * 0.52)},${yOfZ(990)} ${D + 4},${yOfZ(saltH)} ${D + 4},${yOfZ(saltH - 16)} ${Math.round(D * 0.52)},${yOfZ(saltH - 16)}`,
+            fill: '#0f172a', stroke: '#64748b', 'stroke-width': 7
+        }));
+        // Top obsidian-black ABS control hood (1015..1140)
+        svg.appendChild(svgEl('rect', {
+            x: 2, y: yOfZ(H), width: Math.round(D * 0.56), height: H - 1015, rx: 10,
+            fill: '#0f172a', stroke: '#38bdf8', 'stroke-width': 8
+        }));
+        // Glowing LCD strip on front of control hood
+        svg.appendChild(svgEl('rect', {
+            x: Math.round(D * 0.54), y: yOfZ(1108), width: 16, height: 54, rx: 4,
+            fill: '#0ea5e9', stroke: '#7dd3fc', 'stroke-width': 4
+        }));
+        // Internal monospheric resin tank silhouette (dashed reference)
+        svg.appendChild(svgEl('rect', {
+            x: 42, y: yOfZ(940), width: 185, height: 830, rx: 64,
+            fill: 'rgba(6, 182, 212, 0.14)', stroke: '#22d3ee', 'stroke-width': 7, 'stroke-dasharray': '22,14'
+        }));
+        const resTxt = svgEl('text', {
+            x: 134, y: yOfZ(480), fill: '#67e8f9', 'font-size': 38, 'font-weight': 800,
+            'text-anchor': 'middle', 'font-family': 'JetBrains Mono, monospace'
+        });
+        resTxt.textContent = '17.6 L';
+        svg.appendChild(resTxt);
+        const resTxt2 = svgEl('text', {
+            x: 134, y: yOfZ(425), fill: '#bae6fd', 'font-size': 32, 'font-weight': 700,
+            'text-anchor': 'middle', 'font-family': 'JetBrains Mono, monospace'
+        });
+        resTxt2.textContent = 'RESIN';
+        svg.appendChild(resTxt2);
+
+        // Rear 1" SDV Bypass + Drain + Gravity Overflow ports on LEFT (-X) side
+        svg.appendChild(svgEl('rect', {
+            x: -bypassD, y: yOfZ(998), width: bypassD + 4, height: 56, rx: 6,
+            fill: '#1e293b', stroke: '#38bdf8', 'stroke-width': 6
+        }));
+        svg.appendChild(svgEl('circle', {
+            cx: -bypassD + 16, cy: yOfZ(970), r: 16,
+            fill: '#06b6d4', stroke: '#ffffff', 'stroke-width': 4
+        }));
+        const pInOut = svgEl('text', {
+            x: -bypassD - 18, y: yOfZ(970) + 12, fill: '#7dd3fc', 'font-size': 38, 'font-weight': 800,
+            'text-anchor': 'end', 'font-family': 'JetBrains Mono, monospace'
+        });
+        pInOut.textContent = '1" 970';
+        svg.appendChild(pInOut);
+
+        // Regeneration Drain elbow @ 935
+        svg.appendChild(svgEl('rect', {
+            x: -65, y: yOfZ(944), width: 68, height: 20, rx: 4,
+            fill: '#ea580c', stroke: '#fed7aa', 'stroke-width': 4
+        }));
+        const pDr = svgEl('text', {
+            x: -82, y: yOfZ(905), fill: '#fdba74', 'font-size': 34, 'font-weight': 700,
+            'text-anchor': 'end', 'font-family': 'JetBrains Mono, monospace'
+        });
+        pDr.textContent = 'DRAIN 935';
+        svg.appendChild(pDr);
+
+        // Gravity Safety Overflow elbow @ 660
+        svg.appendChild(svgEl('rect', {
+            x: -55, y: yOfZ(670), width: 58, height: 20, rx: 4,
+            fill: '#f59e0b', stroke: '#fef08a', 'stroke-width': 4
+        }));
+        const pOv = svgEl('text', {
+            x: -72, y: yOfZ(650), fill: '#fde047', 'font-size': 34, 'font-weight': 700,
+            'text-anchor': 'end', 'font-family': 'JetBrains Mono, monospace'
+        });
+        pOv.textContent = 'OVFL 660';
+        svg.appendChild(pOv);
+
+        // Right Height Dimensions (Total 1,140 mm & Salt Rim 870 mm)
+        svg.appendChild(svgEl('line', { x1: D + 54, y1: yOfZ(H), x2: D + 54, y2: yOfZ(0), stroke: '#94a3b8', 'stroke-width': 7 }));
+        svg.appendChild(svgEl('line', { x1: D + 36, y1: yOfZ(H), x2: D + 72, y2: yOfZ(H), stroke: '#94a3b8', 'stroke-width': 7 }));
+        svg.appendChild(svgEl('line', { x1: D + 36, y1: yOfZ(0), x2: D + 72, y2: yOfZ(0), stroke: '#94a3b8', 'stroke-width': 7 }));
+        const hTxt = svgEl('text', {
+            x: D + 78, y: yOfZ(H * 0.5) + 14, fill: '#67e8f9', 'font-size': 44, 'font-weight': 800,
+            'text-anchor': 'start', 'font-family': 'JetBrains Mono, monospace'
+        });
+        hTxt.textContent = `${H}`;
+        svg.appendChild(hTxt);
+
+        // Front salt tank height mark (870 mm)
+        svg.appendChild(svgEl('line', { x1: D + 8, y1: yOfZ(saltH), x2: D + 44, y2: yOfZ(saltH), stroke: '#fde047', 'stroke-width': 5 }));
+        const sTxt = svgEl('text', {
+            x: D + 78, y: yOfZ(saltH) + 12, fill: '#fde047', 'font-size': 36, 'font-weight': 700,
+            'text-anchor': 'start', 'font-family': 'JetBrains Mono, monospace'
+        });
+        sTxt.textContent = `Salt ${saltH}`;
+        svg.appendChild(sTxt);
+
+        const bTxt = svgEl('text', {
+            x: D * 0.5, y: H + 96, fill: '#67e8f9', 'font-size': 42, 'font-weight': 700,
+            'text-anchor': 'middle', 'font-family': 'JetBrains Mono, monospace'
+        });
+        bTxt.textContent = `H: ${H} mm • Ports @ 970 mm`;
+        svg.appendChild(bTxt);
+        return svg;
+    }
+
     global.PlumbingBlueprints = {
         createEl,
         svgEl,
@@ -1074,6 +1324,8 @@
         buildRecuperatorTopBlueprintSvg,
         buildRecuperatorFrontBlueprintSvg,
         buildHeatPumpTopBlueprintSvg,
-        buildHeatPumpFrontBlueprintSvg
+        buildHeatPumpFrontBlueprintSvg,
+        buildWaterSoftenerTopBlueprintSvg,
+        buildWaterSoftenerSideBlueprintSvg
     };
 })(typeof window !== 'undefined' ? window : globalThis);

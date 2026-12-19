@@ -254,18 +254,26 @@
 
         const sc = getActiveScope();
 
-        // A. FLOOR SLABS (Concrete solid by default; optional solid insulation/screed/flooring)
+        // A. FLOOR SLABS (Concrete solid by default on both Upper & Lower floors; optional solid insulation/screed/flooring)
         const activeLayerVis = {
             FLOOR_UPPER_CONCRETE: state.showConcreteSolid,
             FLOOR_UPPER_INSULATION: state.showInsulationSolid,
             FLOOR_UPPER_SCREED: state.showScreedSolid,
-            FLOOR_UPPER_FLOORING: state.showFlooringSolid
+            FLOOR_UPPER_FLOORING: state.showFlooringSolid,
+            FLOOR_LOWER_CONCRETE: state.showConcreteSolid,
+            FLOOR_LOWER_INSULATION: state.showInsulationSolid,
+            FLOOR_LOWER_SCREED: state.showScreedSolid,
+            FLOOR_LOWER_FLOORING: state.showFlooringSolid
         };
         const layerColors = {
             FLOOR_UPPER_CONCRETE: { top: [0.54, 0.58, 0.64, 0.94], side: [0.44, 0.48, 0.55, 0.95], wire: [0.70, 0.76, 0.86, 0.95] },
             FLOOR_UPPER_INSULATION: { top: [0.96, 0.80, 0.24, 0.52], side: [0.90, 0.72, 0.18, 0.65], wire: [0.98, 0.88, 0.30, 0.95] },
             FLOOR_UPPER_SCREED: { top: [0.76, 0.77, 0.74, 0.50], side: [0.68, 0.70, 0.66, 0.65], wire: [0.88, 0.90, 0.86, 0.95] },
-            FLOOR_UPPER_FLOORING: { top: [0.78, 0.60, 0.40, 0.55], side: [0.68, 0.51, 0.33, 0.72], wire: [0.98, 0.78, 0.38, 0.95] }
+            FLOOR_UPPER_FLOORING: { top: [0.78, 0.60, 0.40, 0.55], side: [0.68, 0.51, 0.33, 0.72], wire: [0.98, 0.78, 0.38, 0.95] },
+            FLOOR_LOWER_CONCRETE: { top: [0.48, 0.54, 0.62, 0.94], side: [0.38, 0.44, 0.52, 0.95], wire: [0.64, 0.74, 0.86, 0.95] },
+            FLOOR_LOWER_INSULATION: { top: [0.96, 0.80, 0.24, 0.46], side: [0.90, 0.72, 0.18, 0.60], wire: [0.98, 0.88, 0.30, 0.95] },
+            FLOOR_LOWER_SCREED: { top: [0.76, 0.77, 0.74, 0.48], side: [0.68, 0.70, 0.66, 0.62], wire: [0.88, 0.90, 0.86, 0.95] },
+            FLOOR_LOWER_FLOORING: { top: [0.78, 0.60, 0.40, 0.52], side: [0.68, 0.51, 0.33, 0.68], wire: [0.98, 0.78, 0.38, 0.95] }
         };
 
         ALL_FLOORS.forEach(fl => {
@@ -309,8 +317,23 @@
                         pushLoopLines([[cx0, cy0, fl.zBottom], [cx1, cy0, fl.zBottom], [cx1, cy1, fl.zBottom], [cx0, cy1, fl.zBottom]], groundCeilingGhost ? [0.45, 0.62, 0.80, 0.55] : [0.45, 0.52, 0.62, 0.8]);
                     }
                 });
-            } else if (fl.id === 'FLOOR_LOWER' && (sc.floor !== 'first' || state.showFloorBelow)) {
-                // Ground slab cutaway using exact L-shaped building footprint quads (no phantom slab outside exterior walls!)
+            } else if ((fl.parentGroup === 'FLOOR_LOWER' || fl.id === 'FLOOR_LOWER') && (sc.floor !== 'first' || state.showFloorBelow)) {
+                const isFirstFloorBelow = (sc.floor === 'first');
+                const isConcrete = (fl.id === 'FLOOR_LOWER_CONCRETE');
+                const isFlooring = (fl.id === 'FLOOR_LOWER_FLOORING' || fl.id === 'FLOOR_LOWER');
+                if (isFirstFloorBelow) {
+                    // When viewing Upper Floor with "Floor Below" ON, draw only a single muted finished ground surface at Z=0
+                    if (!isFlooring) return;
+                } else {
+                    if (fl.parentGroup === 'FLOOR_LOWER' && !activeLayerVis[fl.id]) return;
+                    if (sc.floor === 'basement' && isConcrete) return; // Concrete excludes basement
+                }
+                const col = layerColors[fl.id] || { top: [0.22, 0.27, 0.34, 0.92], side: [0.18, 0.23, 0.30, 0.92], wire: [0.36, 0.46, 0.60, 0.55] };
+                const targetBuf = (isFirstFloorBelow || isConcrete) ? opaqueVerts : transVerts;
+                const topCol = isFirstFloorBelow ? [0.22, 0.27, 0.34, 0.92] : col.top;
+                const sideCol = col.side;
+                const wireCol = isFirstFloorBelow ? [0.36, 0.46, 0.60, 0.42] : col.wire;
+
                 const quads = Array.isArray(fl.topCellQuads3D) && fl.topCellQuads3D.length > 0 ? fl.topCellQuads3D : null;
                 if (quads) {
                     quads.forEach(q => {
@@ -322,24 +345,38 @@
                         const cx0 = Math.max(qx0, sc.xMin - 180), cx1 = Math.min(qx1, sc.xMax + 180);
                         const cy0 = Math.max(qy0, sc.yMin - 180), cy1 = Math.min(qy1, sc.yMax + 180);
                         if (cx1 - cx0 < 10 || cy1 - cy0 < 10) return;
-                        pushQuad(opaqueVerts, [cx0, cy0, 0], [cx1, cy0, 0], [cx1, cy1, 0], [cx0, cy1, 0], [0, 0, 1], [0.22, 0.27, 0.34, 0.92]);
-                        pushLoopLines([[cx0, cy0, 0], [cx1, cy0, 0], [cx1, cy1, 0], [cx0, cy1, 0]], [0.36, 0.46, 0.60, 0.42]);
+                        pushQuad(targetBuf, [cx0, cy0, fl.zTop], [cx1, cy0, fl.zTop], [cx1, cy1, fl.zTop], [cx0, cy1, fl.zTop], [0, 0, 1], topCol);
+                        if (isConcrete && !isFirstFloorBelow) {
+                            pushQuad(targetBuf, [cx0, cy1, fl.zBottom], [cx1, cy1, fl.zBottom], [cx1, cy0, fl.zBottom], [cx0, cy0, fl.zBottom], [0, 0, -1], sideCol);
+                            pushQuad(targetBuf, [cx0, cy0, fl.zBottom], [cx1, cy0, fl.zBottom], [cx1, cy0, fl.zTop], [cx0, cy0, fl.zTop], [0, -1, 0], sideCol);
+                            pushQuad(targetBuf, [cx1, cy1, fl.zBottom], [cx0, cy1, fl.zBottom], [cx0, cy1, fl.zTop], [cx1, cy1, fl.zTop], [0, 1, 0], sideCol);
+                            pushQuad(targetBuf, [cx0, cy1, fl.zBottom], [cx0, cy0, fl.zBottom], [cx0, cy0, fl.zTop], [cx0, cy1, fl.zTop], [-1, 0, 0], sideCol);
+                            pushQuad(targetBuf, [cx1, cy0, fl.zBottom], [cx1, cy1, fl.zBottom], [cx1, cy1, fl.zTop], [cx1, cy0, fl.zTop], [1, 0, 0], sideCol);
+                            pushLoopLines([[cx0, cy0, fl.zBottom], [cx1, cy0, fl.zBottom], [cx1, cy1, fl.zBottom], [cx0, cy1, fl.zBottom]], [0.42, 0.50, 0.62, 0.78]);
+                        }
+                        pushLoopLines([[cx0, cy0, fl.zTop], [cx1, cy0, fl.zTop], [cx1, cy1, fl.zTop], [cx0, cy1, fl.zTop]], wireCol);
                     });
-                } else {
-                    const cx0 = Math.max(fl.xMin, sc.xMin - 180), cx1 = Math.min(fl.xMax, sc.xMax + 180);
-                    const cy0 = Math.max(fl.yMin, sc.yMin - 180), cy1 = Math.min(fl.yMax, sc.yMax + 180);
-                    if (cx1 > cx0 && cy1 > cy0) {
-                        pushQuad(opaqueVerts, [cx0, cy0, 0], [cx1, cy0, 0], [cx1, cy1, 0], [cx0, cy1, 0], [0, 0, 1], [0.22, 0.27, 0.34, 0.92]);
-                        pushLoopLines([[cx0, cy0, 0], [cx1, cy0, 0], [cx1, cy1, 0], [cx0, cy1, 0]], [0.38, 0.50, 0.65, 0.7]);
-                    }
                 }
             } else if (fl.id === 'FLOOR_BASEMENT' && sc.floor === 'basement') {
                 pushQuad(opaqueVerts, [95, 3170, -2470], [6980, 3170, -2470], [6980, 6070, -2470], [95, 6070, -2470], [0, 0, 1], [0.16, 0.56, 0.52, 0.92]);
             }
         });
 
+        // Subtle ceiling reference plane over -1 Piwnica (Z = -220 mm) on Ground Floor when Insulation is hidden,
+        // since FLOOR_LOWER_CONCRETE intentionally stops outside the basement walls!
+        if ((sc.floor === 'ground' || sc.floor === 'all') && !state.showInsulationSolid) {
+            const bx0 = Math.max(95, sc.xMin - 180), bx1 = Math.min(6980, sc.xMax + 180);
+            const by0 = Math.max(3170, sc.yMin - 180), by1 = Math.min(6070, sc.yMax + 180);
+            if (bx1 - bx0 > 20 && by1 - by0 > 20) {
+                const zBaseTop = PipeStore.LOWER_CONCRETE_Z_TOP;
+                pushQuad(transVerts, [bx0, by0, zBaseTop], [bx1, by0, zBaseTop], [bx1, by1, zBaseTop], [bx0, by1, zBaseTop], [0, 0, 1], [0.16, 0.45, 0.44, 0.22]);
+                pushLoopLines([[bx0, by0, zBaseTop], [bx1, by0, zBaseTop], [bx1, by1, zBaseTop], [bx0, by1, zBaseTop]], [0.22, 0.78, 0.72, 0.65]);
+            }
+        }
+
         // B. ROOM WALLS (WITH TRUE DOOR & WINDOW OPENING CUTOUTS) + WALL-PROJECTED FLOOR BUILDUP HIGHLIGHTS
-        let labelAnchorPt = null;
+        let labelAnchorPtUpper = null;
+        let labelAnchorPtLower = null;
         ALL_WALLS.forEach(w => {
             if (w.id === 'WALL_BAND') return;
             if (!wallOverlapsScope(w, sc)) return;
@@ -355,8 +392,9 @@
             const isXAxis = (w.axis === 'x');
             const rawWallZBot = (w.zBottom !== undefined ? w.zBottom : 0);
             let zBot = rawWallZBot;
-            // Extend upper interior walls visually down to Z = 3,160 mm (top of concrete!) so wall layer guides sit cleanly on the wall
+            // Extend interior walls visually down to top of concrete (+3,160 mm upper / -220 mm lower) so wall layer guides sit cleanly on the wall
             if (isUpper && zBot >= 3330) zBot = PipeStore.CONCRETE_Z_TOP;
+            if (isGround && sc.floor !== 'first' && zBot >= 0) zBot = PipeStore.LOWER_CONCRETE_Z_TOP;
             let zTop = (w.zTop !== undefined ? w.zTop : 2960);
             if (state.cutWallsLow) {
                 if (isUpper) zTop = Math.min(zTop, 4850);
@@ -380,9 +418,10 @@
                     const os1 = Math.min(sMax, Math.max(op.start, op.end));
                     if (os1 - os0 < 15) return;
                     const isDoor = (op.kind !== 'window');
-                    // Doorways on first floor open all the way down to concrete slab (+3.16 m) so pipes route through floor buildup under doors
+                    // Doorways open all the way down to concrete slab (+3.16 m upper / -0.22 m lower) so pipes route through floor buildup under doors
                     let oz0 = (op.zMin !== undefined) ? op.zMin : zBot;
                     if (isDoor && isUpper && oz0 <= 3335) oz0 = zBot;
+                    if (isDoor && isGround && sc.floor !== 'first' && oz0 <= 5) oz0 = zBot;
                     let oz1 = (op.zMax !== undefined) ? op.zMax : zTop;
                     oz0 = Math.max(zBot, oz0);
                     oz1 = Math.min(zTop, oz1);
@@ -436,18 +475,26 @@
                     pushQuad(targetBuf, p00, p10, p11, p01, n, wallCol);
                     pushLoopLines([p00, p10, p11, p01], wallEdgeCol);
 
-                    // Highlight the 3 non-concrete upper floor layers DIRECTLY ON THE INTERIOR WALLS!
-                    if (isUpper && state.showWallLayerGuides && side.role === 'interior') {
+                    // Highlight the 3 non-concrete floor buildup layers DIRECTLY ON THE INTERIOR WALLS (Upper 8+7+2 & Lower 13+7+2)!
+                    const showUpperWallBands = (isUpper && state.showWallLayerGuides && side.role === 'interior');
+                    const showLowerWallBands = (isGround && sc.floor !== 'first' && state.showWallLayerGuides && side.role === 'interior');
+                    if (showUpperWallBands || showLowerWallBands) {
                         const off = 5; // 5 mm inward along face normal -> zero Z-fighting
                         const ptOff = (s, z) => (isXAxis
                             ? [s + n[0] * off, fixedOrtho + n[1] * off, z]
                             : [fixedOrtho + n[0] * off, s + n[1] * off, z]);
 
-                        const bands = [
-                            { z0: 3160, z1: 3240, fill: [0.98, 0.82, 0.16, 0.34], line: [0.99, 0.88, 0.28, 0.95] },
-                            { z0: 3240, z1: 3310, fill: [0.80, 0.84, 0.88, 0.30], line: [0.90, 0.93, 0.96, 0.95] },
-                            { z0: 3310, z1: 3330, fill: [0.96, 0.62, 0.12, 0.48], line: [0.99, 0.76, 0.24, 1.0] }
-                        ];
+                        const bands = showUpperWallBands
+                            ? [
+                                { z0: 3160, z1: 3240, fill: [0.98, 0.82, 0.16, 0.34], line: [0.99, 0.88, 0.28, 0.95] },
+                                { z0: 3240, z1: 3310, fill: [0.80, 0.84, 0.88, 0.30], line: [0.90, 0.93, 0.96, 0.95] },
+                                { z0: 3310, z1: 3330, fill: [0.96, 0.62, 0.12, 0.48], line: [0.99, 0.76, 0.24, 1.0] }
+                            ]
+                            : [
+                                { z0: -220, z1: -90, fill: [0.98, 0.82, 0.16, 0.34], line: [0.99, 0.88, 0.28, 0.95] },
+                                { z0: -90, z1: -20, fill: [0.80, 0.84, 0.88, 0.30], line: [0.90, 0.93, 0.96, 0.95] },
+                                { z0: -20, z1: 0, fill: [0.96, 0.62, 0.12, 0.48], line: [0.99, 0.76, 0.24, 1.0] }
+                            ];
                         bands.forEach(bd => {
                             const cz0 = Math.max(bandZ0, bd.z0);
                             const cz1 = Math.min(bandZ1, bd.z1);
@@ -458,9 +505,13 @@
                             }
                         });
 
-                        if (!labelAnchorPt && (u1 - u0) > 850 && bandZ0 <= 3165 && bandZ1 >= 3330) {
+                        if (showUpperWallBands && !labelAnchorPtUpper && (u1 - u0) > 850 && bandZ0 <= 3165 && bandZ1 >= 3330) {
                             const mid = ptOff(0.5 * (u0 + u1), 3240);
-                            labelAnchorPt = [mid[0], mid[1]];
+                            labelAnchorPtUpper = [mid[0], mid[1]];
+                        }
+                        if (showLowerWallBands && !labelAnchorPtLower && (u1 - u0) > 850 && bandZ0 <= -215 && bandZ1 >= 0) {
+                            const mid = ptOff(0.5 * (u0 + u1), -120);
+                            labelAnchorPtLower = [mid[0], mid[1]];
                         }
                     }
                 }
@@ -581,10 +632,15 @@
             });
         });
 
-        if (state.showDrawingLabels && labelAnchorPt && state.showWallLayerGuides && sc.floor !== 'ground' && sc.floor !== 'basement') {
-            hudLabels.push({ pt: [labelAnchorPt[0], labelAnchorPt[1], 3330], text: '+3.33m Flooring (2 cm)', color: '#fbbf24' });
-            hudLabels.push({ pt: [labelAnchorPt[0], labelAnchorPt[1], 3275], text: '+3.24..3.31m Screed (7 cm)', color: '#e2e8f0' });
-            hudLabels.push({ pt: [labelAnchorPt[0], labelAnchorPt[1], 3200], text: '+3.16..3.24m Insulation (8 cm)', color: '#fde047' });
+        if (state.showDrawingLabels && labelAnchorPtUpper && state.showWallLayerGuides && sc.floor !== 'ground' && sc.floor !== 'basement') {
+            hudLabels.push({ pt: [labelAnchorPtUpper[0], labelAnchorPtUpper[1], 3330], text: '+3.33m Flooring (2 cm)', color: '#fbbf24' });
+            hudLabels.push({ pt: [labelAnchorPtUpper[0], labelAnchorPtUpper[1], 3275], text: '+3.24..3.31m Screed (7 cm)', color: '#e2e8f0' });
+            hudLabels.push({ pt: [labelAnchorPtUpper[0], labelAnchorPtUpper[1], 3200], text: '+3.16..3.24m Insulation (8 cm)', color: '#fde047' });
+        }
+        if (state.showDrawingLabels && labelAnchorPtLower && state.showWallLayerGuides && (sc.floor === 'ground' || sc.floor === 'all')) {
+            hudLabels.push({ pt: [labelAnchorPtLower[0], labelAnchorPtLower[1], 0], text: '±0.00m Flooring (2 cm)', color: '#fbbf24' });
+            hudLabels.push({ pt: [labelAnchorPtLower[0], labelAnchorPtLower[1], -55], text: '-0.09..-0.02m Screed (7 cm)', color: '#e2e8f0' });
+            hudLabels.push({ pt: [labelAnchorPtLower[0], labelAnchorPtLower[1], -155], text: '-0.22..-0.09m Insulation (13 cm)', color: '#fde047' });
         }
 
         // B2. Optional Ceiling Reference Plane Grid (+6.30 m on First Floor / +2.96 m on Ground Floor)
@@ -620,7 +676,7 @@
                     (part.fittingId && part.fittingId === state.selectedFittingId)
                 );
                 let rgb = part.colorRgb || [0.92, 0.35, 0.05];
-                if (isSelPart && (part.role === 'pipe_pvc_barrel' || part.role === 'pipe_equipment_box')) {
+                if (isSelPart && (part.role === 'pipe_pvc_barrel' || part.role === 'pipe_equipment_box' || part.role === 'pipe_device_elbow')) {
                     rgb = [Math.min(1, rgb[0] + 0.20), Math.min(1, rgb[1] + 0.20), Math.min(1, rgb[2] + 0.20)];
                 }
                 const col = [rgb[0], rgb[1], rgb[2], isGhosted ? 0.22 : 1.0];

@@ -15,7 +15,9 @@
         buildRecuperatorTopBlueprintSvg,
         buildRecuperatorFrontBlueprintSvg,
         buildHeatPumpTopBlueprintSvg,
-        buildHeatPumpFrontBlueprintSvg
+        buildHeatPumpFrontBlueprintSvg,
+        buildWaterSoftenerTopBlueprintSvg,
+        buildWaterSoftenerSideBlueprintSvg
     } = _bp;
 
     const catalog = PipeStore.getCatalog();
@@ -25,6 +27,7 @@
     const DUCT_PRESETS = catalog.ductPresets || PipeStore.getDuctPresets() || [];
     const RECUPERATOR_MODELS = catalog.recuperatorModels || (PipeStore.getRecuperatorModels ? PipeStore.getRecuperatorModels() : []);
     const HEATPUMP_MODELS = catalog.heatPumpModels || (PipeStore.getHeatPumpModels ? PipeStore.getHeatPumpModels() : []);
+    const WATERSOFTENER_MODELS = catalog.waterSoftenerModels || (PipeStore.getWaterSoftenerModels ? PipeStore.getWaterSoftenerModels() : []);
     const ALL_WALLS = WallService.getWalls();
     const ALL_FLOORS = WallService.getFloors3D();
 
@@ -57,6 +60,7 @@
         toolMode: 'route', // 'route' | 'elbow' | 'wall_riser' | 'penetrate' | 'triple_drop' | 'select' | 'measure'
         activeSystem: 'sewage',
         activeDiameterMm: 110,
+        activeLaggingMm: 0, // Water pipe thermal lagging wall thickness on each side (outer Ø = diameterMm + 2 * laggingMm)
         // Recuperation duct profile state
         activeDuctGroup: 'peflex', // 'peflex' | 'spiro' | 'oval' | 'rect'
         activeDuctPresetId: 'peflex_75',
@@ -109,6 +113,7 @@
         silencerLengthMm: 600,
         recuperatorsTabOpen: false,
         heatPumpTabOpen: false,
+        waterSoftenerTabOpen: false,
 
         // 2-Point Distance Check state (snaps to pipe center, wall face ⊥, or room corner)
         measure: {
@@ -191,6 +196,9 @@
         if (t === 'hp_buffer_ukv100') {
             return { deviceModelId: 'nibe_ukv_100' };
         }
+        if (t === 'ws_ecowater_400_boost') {
+            return { deviceModelId: 'ecowater_evolution_400_boost' };
+        }
         if (t === 'recup_silencer_h' || t === 'recup_silencer_v') {
             return { silencerLengthMm: state.silencerLengthMm };
         }
@@ -213,7 +221,7 @@
             return devModel ? devModel.primarySpigotDn : (state.hrvSpigotDn || 200);
         }
         if (type === 'hp_nibe_s1157') return 28;
-        if (type === 'hp_tank_bast9030' || type === 'hp_buffer_ukv100') return 25;
+        if (type === 'hp_tank_bast9030' || type === 'hp_buffer_ukv100' || type === 'ws_ecowater_400_boost') return 25;
         if (type === 'recup_manifold') return state.manifoldTrunkDn || 200;
         if (type === 'recup_silencer_h' || type === 'recup_silencer_v' || type === 'recup_wall_grille') {
             return Math.max(125, state.activeDiameterMm);
@@ -367,17 +375,31 @@
         render2DPlan
     } = engine2D;
 
+    function getActiveEffectiveHalfHeightMm() {
+        if (state.activeTrade === 'recuperation') {
+            const base = state.activeProfile !== 'round' ? (state.activeHeightMm * 0.5) : (state.activeDiameterMm * 0.5);
+            return base + (state.activeInsulated ? 22 : 0);
+        }
+        if (state.activeTrade === 'water') {
+            return state.activeDiameterMm * 0.5 + (Number(state.activeLaggingMm) || 0);
+        }
+        return state.activeDiameterMm * 0.5;
+    }
+
     function getUnattachedStartZMm() {
         if (state.customZOverride) return state.routeZMm;
         const sc = getActiveScope();
         const isFirstLike = !sc || sc.floor === 'first' || sc.floor === 'all';
-        if (state.toolMode === 'elbow' && (state.activeFittingType === 'hp_nibe_s1157' || state.activeFittingType === 'hp_tank_bast9030')) {
-            if (sc && sc.floor === 'basement') return -2470;
-            if (sc && sc.floor === 'ground') return 0;
-            return isFirstLike ? PipeStore.FLOORING_Z_TOP : 0;
+        const isBasement = sc && sc.floor === 'basement';
+        // Floor-standing equipment (Heat Pump, Tanks, Water Softener) ALWAYS stands directly on the finished flooring!
+        if (state.toolMode === 'elbow' && (state.activeFittingType === 'hp_nibe_s1157' || state.activeFittingType === 'hp_tank_bast9030' || state.activeFittingType === 'ws_ecowater_400_boost')) {
+            if (isBasement) return -2470;
+            if (sc && sc.floor === 'ground') return PipeStore.LOWER_FLOORING_Z_TOP; // 0 mm (on FLOOR_LOWER_FLOORING)
+            return isFirstLike ? PipeStore.FLOORING_Z_TOP : PipeStore.LOWER_FLOORING_Z_TOP;
         }
+        // Wall-mounted buffer tank
         if (state.toolMode === 'elbow' && state.activeFittingType === 'hp_buffer_ukv100') {
-            if (sc && sc.floor === 'basement') return -1050;
+            if (isBasement) return -1050;
             if (sc && sc.floor === 'ground') return 1750; // Wall-mounted center height (+1.75 m -> 1.24..2.26 m on wall!)
             return isFirstLike ? 4980 : 1750;
         }
@@ -397,13 +419,23 @@
             }
             return 2820; // Ground floor ceiling void
         }
+        const effHalfMm = getActiveEffectiveHalfHeightMm();
         if (isFirstLike) {
             if (state.activeSystem === 'sewage') {
                 return PipeStore.SCREED_Z_TOP; // Jastrych / screed (+3,310 mm)
             }
-            return 3200; // Water lines inside 8 cm thermal insulation
+            // Water lines inside 8 cm thermal insulation (respecting lagging so outer lagging never clips into concrete below +3,160 mm)
+            return Math.max(3200, Math.round(PipeStore.CONCRETE_Z_TOP + effHalfMm));
         }
-        return 150;
+        if (isBasement) {
+            return Math.round(-2470 + effHalfMm);
+        }
+        // Ground Floor (Parter): Water and Sewage pipes rest directly on FLOOR_LOWER_CONCRETE (Z = -220 mm)!
+        // (88° vertical floor stub elbow starts at Lower Jastrych Z = -20 mm and curves down onto FLOOR_LOWER_CONCRETE)
+        if (state.activeSystem === 'sewage' && state.toolMode === 'elbow' && state.activeFittingType === 'elbow_88_floor') {
+            return PipeStore.LOWER_SCREED_Z_TOP; // Lower Jastrych (-20 mm)
+        }
+        return Math.round(PipeStore.LOWER_CONCRETE_Z_TOP + effHalfMm);
     }
 
     function syncDefaultRouteZForUnattached() {
@@ -412,8 +444,49 @@
         state.routeZMm = defZ;
         const inp = document.getElementById('route-z-input');
         if (inp) inp.value = String(defZ);
+        const fl = getActivePlanFloor();
         const jBtn = document.getElementById('z-preset-jastrych');
-        if (jBtn) jBtn.classList.toggle('active', defZ === PipeStore.SCREED_Z_TOP);
+        if (jBtn) {
+            const jTarget = fl === 'ground' ? PipeStore.LOWER_SCREED_Z_TOP : PipeStore.SCREED_Z_TOP;
+            jBtn.classList.toggle('active', defZ === jTarget);
+        }
+    }
+
+    function syncFloorLayerSidebarUI() {
+        const fl = getActivePlanFloor();
+        const isGround = (fl === 'ground');
+
+        const secTitle = document.getElementById('layer-section-title');
+        const secRatio = document.getElementById('layer-section-ratio');
+        const concLabel = document.getElementById('layer-concrete-label');
+        const concRange = document.getElementById('layer-concrete-range');
+        const insulLabel = document.getElementById('layer-insul-label');
+        const insulRange = document.getElementById('layer-insul-range');
+        const screedRange = document.getElementById('layer-screed-range');
+        const flooringRange = document.getElementById('layer-flooring-range');
+
+        if (secTitle) secTitle.textContent = isGround ? '4. Lower Floor Layers (42 cm)' : '4. Upper Floor Layers (37 cm)';
+        if (secRatio) secRatio.textContent = isGround ? '20+13+7+2' : '20+8+7+2';
+        if (concLabel) concLabel.textContent = isGround ? 'Concrete Slab (20 cm, excl. basement)' : 'Concrete Block (20 cm, Solid)';
+        if (concRange) concRange.textContent = isGround ? '-42..-22' : '296..316';
+        if (insulLabel) insulLabel.textContent = isGround ? 'Solid Thermal Insulation (13 cm)' : 'Solid Thermal Insulation (8 cm)';
+        if (insulRange) insulRange.textContent = isGround ? '-22..-9' : '316..324';
+        if (screedRange) screedRange.textContent = isGround ? '-9..-2' : '324..331';
+        if (flooringRange) flooringRange.textContent = isGround ? '-2..0' : '331..333';
+
+        const jBtn = document.getElementById('z-preset-jastrych');
+        const insBtn = document.getElementById('z-preset-insulation');
+        const concBtn = document.getElementById('z-preset-concrete');
+        const wallBtn = document.getElementById('z-preset-wall');
+        const ceilBtn = document.getElementById('z-preset-ceiling');
+        const gndBtn = document.getElementById('z-preset-ground');
+
+        if (jBtn) jBtn.textContent = isGround ? '🟨 Jastrych (-0.02m)' : '🟨 Jastrych (+3.31m)';
+        if (insBtn) insBtn.textContent = isGround ? '🧱 Floor Insul (-0.16m)' : '🧱 Floor Insul (+3.20m)';
+        if (concBtn) concBtn.textContent = isGround ? '⬜ On Concrete (-0.22m)' : '⬜ On Concrete (+3.16m)';
+        if (wallBtn) wallBtn.textContent = isGround ? '🧱 Wall/HRV (+1.55m)' : '🧱 Wall Mid (+4.50m)';
+        if (ceilBtn) ceilBtn.textContent = isGround ? '⬆️ Ceiling (+2.82m)' : '⬆️ Ceiling (+6.10m)';
+        if (gndBtn) gndBtn.textContent = isGround ? '🏠 Finished Floor (±0.00m)' : '🏠 Lower Concrete (-0.22m)';
     }
 
     function getEffectiveSecondaryDn() {
@@ -620,6 +693,9 @@
     }
 
     function buildActiveDuctProps() {
+        if (state.activeTrade === 'water') {
+            return (Number(state.activeLaggingMm) > 0) ? { laggingMm: Number(state.activeLaggingMm) } : {};
+        }
         if (state.activeTrade !== 'recuperation') return {};
         const p = {
             profile: state.activeProfile || 'round',
@@ -683,7 +759,7 @@
         const targetPipeId = pipeIdOpt || getOrCreateTargetPipeId();
         const segId = nextUid('SEG');
         const passesConcrete = (Math.min(zTop, zBot) < PipeStore.CONCRETE_Z_TOP && Math.max(zTop, zBot) > PipeStore.CONCRETE_Z_BOT);
-        const seg = appendSegmentToPipe(targetPipeId, {
+        const segPayload = {
             id: segId,
             system: segSys,
             p1: [Math.round(x), Math.round(y), zTop],
@@ -693,7 +769,11 @@
             label: passesConcrete
                 ? `${sysSpec.shortName} Ø${dn} floor drop (${(zTop / 1000).toFixed(2)}m → ${(zBot / 1000).toFixed(2)}m)`
                 : `${sysSpec.shortName} Ø${dn} vertical riser`
-        });
+        };
+        if (sysSpec.isWater && Number(state.activeLaggingMm) > 0) {
+            segPayload.laggingMm = Number(state.activeLaggingMm);
+        }
+        const seg = appendSegmentToPipe(targetPipeId, segPayload);
         if (seg) {
             state.activeChain = { pipeId: targetPipeId, pt: [Math.round(x), Math.round(y), zBot] };
             state.routeZMm = zBot;
@@ -719,6 +799,7 @@
             coldDn: state.tripleColdDn,
             hotDn: state.tripleHotDn,
             recircDn: state.tripleRecircDn,
+            laggingMm: state.activeLaggingMm,
             roomId: sc.id,
             roomName: sc.code,
             floor: sc.floor === 'all' ? 'first' : sc.floor
@@ -905,6 +986,9 @@
         const hpModel = (ep.fitting.type === 'hp_nibe_s1157' || ep.fitting.type === 'hp_tank_bast9030' || ep.fitting.type === 'hp_buffer_ukv100') && PipeStore.getHeatPumpModel
             ? PipeStore.getHeatPumpModel(ep.fitting.deviceModelId || (ep.fitting.type === 'hp_nibe_s1157' ? 'nibe_s1157_13' : (ep.fitting.type === 'hp_buffer_ukv100' ? 'nibe_ukv_100' : 'biawar_bast_9030_1fedc')))
             : null;
+        const wsModel = ep.fitting.type === 'ws_ecowater_400_boost' && PipeStore.getWaterSoftenerModel
+            ? PipeStore.getWaterSoftenerModel(ep.fitting.deviceModelId || 'ecowater_evolution_400_boost')
+            : null;
         const payload = Object.assign({}, ep.fitting, {
             id: fitId,
             label: ep.fitting.type === 'recup_manifold'
@@ -917,7 +1001,9 @@
                         ? ((hpModel.kind === 'storage_tank' || hpModel.kind === 'buffer_tank')
                             ? `${hpModel.name} (Ø${hpModel.diameterMm}×${hpModel.heightMm})`
                             : `${hpModel.name} (${hpModel.widthMm}×${hpModel.depthMm}×${hpModel.heightMm})`)
-                        : `${spec.name} Ø${ep.fitting.diameterMm}`))
+                        : (wsModel
+                            ? `${wsModel.name} (${wsModel.widthMm}×${wsModel.depthMm}×${wsModel.heightMm})`
+                            : `${spec.name} Ø${ep.fitting.diameterMm}`)))
         });
         const res = PipeStore.addFitting(targetPipeId, payload, {
             roomId: sc.id,
@@ -927,13 +1013,17 @@
         if (res && res.fitting) {
             const topExtra = hpModel
                 ? (hpModel.wallMounted ? Math.round(hpModel.heightMm * 0.5 + 80) : (hpModel.heightMm + 80))
-                : (ep.fitting.type === 'recup_unit' ? 420 : 100);
+                : (wsModel ? (wsModel.heightMm + 80) : (ep.fitting.type === 'recup_unit' ? 420 : 100));
             ensureWallsVisibleForZ(res.fitting.pos[2] + topExtra);
             state.lastPlacedFitting = { pipeId: res.pipeId, fittingId: res.fitting.id };
             selectFitting(res.pipeId, res.fitting.id);
             const snapNote = ep.snappedToWall
                 ? ` (mounted on ${ep.snappedToWall.wallId})`
-                : (ep.snappedToPipe ? ' (attached to port)' : (res.fitting.pos[2] === PipeStore.SCREED_Z_TOP ? ' @ Jastrych +3.31m' : ''));
+                : (ep.snappedToPipe
+                    ? ' (attached to port)'
+                    : (res.fitting.pos[2] === PipeStore.SCREED_Z_TOP
+                        ? ' @ Jastrych +3.31m'
+                        : (res.fitting.pos[2] === PipeStore.LOWER_SCREED_Z_TOP ? ' @ Lower Jastrych -0.02m' : '')));
             showToast(`Placed ${payload.label}${snapNote}!`);
         }
     }
@@ -1023,14 +1113,16 @@
                                 ? 'Ø673×1655 • 3.85m²'
                                 : (fit.type === 'hp_buffer_ukv100'
                                     ? 'Ø450×1012 • Wall 100L'
-                                    : (fit.hasSecondaryDn && fit.secondaryDiameterMm !== fit.diameterMm
-                                        ? `Ø${fit.diameterMm}→${fit.secondaryDiameterMm}`
-                                        : `Ø${fit.diameterMm}`)))));
+                                    : (fit.type === 'ws_ecowater_400_boost'
+                                        ? '355×510×1140 • 110kg Salt'
+                                        : (fit.hasSecondaryDn && fit.secondaryDiameterMm !== fit.diameterMm
+                                            ? `Ø${fit.diameterMm}→${fit.secondaryDiameterMm}`
+                                            : `Ø${fit.diameterMm}`))))));
                 const fIcon = fit.type === 'recup_unit'
                     ? '🌀'
                     : (fit.type === 'recup_manifold'
                         ? '📦'
-                        : (fit.type === 'hp_nibe_s1157' ? '🔥' : (fit.type === 'hp_tank_bast9030' ? '🛢️' : (fit.type === 'hp_buffer_ukv100' ? '🌡️' : '↪️'))));
+                        : (fit.type === 'hp_nibe_s1157' ? '🔥' : (fit.type === 'hp_tank_bast9030' ? '🛢️' : (fit.type === 'hp_buffer_ukv100' ? '🌡️' : (fit.type === 'ws_ecowater_400_boost' ? '💧' : '↪️')))));
                 row.appendChild(createEl('span', '', `${fit.systemIcon || '🟠'} ${fIcon} ${fit.typeName} ${dnTxt}`));
                 row.appendChild(createEl('span', 'meta-tag', `${Math.round(fit.yawDeg)}° Z:${fit.pos[2]}`));
                 row.addEventListener('click', ev => {
@@ -1081,7 +1173,7 @@
                 ? '🌀'
                 : (fSpec.id === 'recup_manifold'
                     ? '📦'
-                    : (fSpec.id === 'hp_nibe_s1157' ? '🔥' : (fSpec.id === 'hp_tank_bast9030' ? '🛢️' : (fSpec.id === 'hp_buffer_ukv100' ? '🌡️' : '↪️'))));
+                    : (fSpec.id === 'hp_nibe_s1157' ? '🔥' : (fSpec.id === 'hp_tank_bast9030' ? '🛢️' : (fSpec.id === 'hp_buffer_ukv100' ? '🌡️' : (fSpec.id === 'ws_ecowater_400_boost' ? '💧' : '↪️')))));
             r.appendChild(createEl('span', '', `${sp.icon} ${icon} ${fSpec.name} ${dn}`));
             r.appendChild(createEl('span', 'meta-tag', `${bomFittings[k]} pcs`));
             bomEl.appendChild(r);
@@ -1116,6 +1208,7 @@
             const fitSysSpec = PipeStore.getSystemSpec(selFit.system);
             const isHRV = selFit.type === 'recup_unit';
             const isHeatPumpEquip = (selFit.type === 'hp_nibe_s1157' || selFit.type === 'hp_tank_bast9030' || selFit.type === 'hp_buffer_ukv100');
+            const isWaterSoftenerEquip = (selFit.type === 'ws_ecowater_400_boost');
             const isManifold = selFit.type === 'recup_manifold';
             const isSilencer = selFit.type === 'recup_silencer_h' || selFit.type === 'recup_silencer_v';
             badge.textContent = selFit.type === 'hp_nibe_s1157'
@@ -1124,7 +1217,9 @@
                     ? '🛢️ BA-ST 9030-1FEDC • Ø673×1655'
                     : (selFit.type === 'hp_buffer_ukv100'
                         ? '🌡️ NIBE UKV 100 • Ø450×1012 (Wall)'
-                        : `${fitSysSpec.icon} ${selFit.typeShortName} • Ø${selFit.diameterMm}`));
+                        : (isWaterSoftenerEquip
+                            ? '💧 EcoWater 400 Boost • 355×510×1140'
+                            : `${fitSysSpec.icon} ${selFit.typeShortName} • Ø${selFit.diameterMm}`)));
 
             // Summary & outer Z box
             const clr = createEl('div', 'clearance-box ok');
@@ -1134,6 +1229,9 @@
             const selHpModel = isHeatPumpEquip && PipeStore.getHeatPumpModel
                 ? PipeStore.getHeatPumpModel(selFit.deviceModelId || (selFit.type === 'hp_nibe_s1157' ? 'nibe_s1157_13' : (selFit.type === 'hp_buffer_ukv100' ? 'nibe_ukv_100' : 'biawar_bast_9030_1fedc')))
                 : null;
+            const selWsModel = isWaterSoftenerEquip && PipeStore.getWaterSoftenerModel
+                ? PipeStore.getWaterSoftenerModel(selFit.deviceModelId || 'ecowater_evolution_400_boost')
+                : null;
             const tEl = createEl('div', '', isHRV
                 ? (selDevModel
                     ? `${selDevModel.name} (${selDevModel.widthMm}×${selDevModel.depthMm}×${selDevModel.heightMm} mm)`
@@ -1142,9 +1240,11 @@
                     ? ((selHpModel.kind === 'storage_tank' || selHpModel.kind === 'buffer_tank')
                         ? `${selHpModel.name} (Ø${selHpModel.diameterMm}×${selHpModel.heightMm} mm)`
                         : `${selHpModel.name} (${selHpModel.widthMm}×${selHpModel.depthMm}×${selHpModel.heightMm} mm)`)
-                    : (isManifold
-                        ? `Distribution Manifold (1×Ø${selFit.diameterMm} → ${selFit.branchCount || 8}×Ø${selFit.branchDn || 75})`
-                        : `${selFit.typeName} (${fitSysSpec.shortName})`)));
+                    : (selWsModel
+                        ? `${selWsModel.name} (${selWsModel.widthMm}×${selWsModel.depthMm}×${selWsModel.heightMm} mm)`
+                        : (isManifold
+                            ? `Distribution Manifold (1×Ø${selFit.diameterMm} → ${selFit.branchCount || 8}×Ø${selFit.branchDn || 75})`
+                            : `${selFit.typeName} (${fitSysSpec.shortName})`))));
             tEl.style.fontWeight = '700';
             clr.appendChild(tEl);
             clr.appendChild(createEl(
@@ -1402,8 +1502,34 @@
                 body.appendChild(hpBox);
             }
 
+            // Dedicated Water Softener Actions Box
+            if (isWaterSoftenerEquip) {
+                const wsBox = createEl('div', 'sub-config-box');
+                wsBox.style.marginTop = '6px';
+                wsBox.style.borderColor = 'rgba(34, 211, 238, 0.48)';
+                wsBox.appendChild(createEl('div', 'meta-tag', '💧 ECOWATER eVOLUTION 400 BOOST CONTROLS'));
+                const snapWsWallBtn = createEl('button', 'ctrl-btn wall-riser-tool', '🧲 Re-Snap Flush Against Nearest Wall');
+                snapWsWallBtn.type = 'button';
+                snapWsWallBtn.addEventListener('click', () => {
+                    const wh = findNearestWallFace2D(selFit.pos[0], selFit.pos[1], getActivePlanSlice(planFloor), 1800, selFit.mountDepthHalfMm || 355);
+                    if (wh) {
+                        PipeStore.updateFitting(selPipe.id, selFit.id, { pos: [wh.mountPt[0], wh.mountPt[1], selFit.pos[2]], yawDeg: wh.yawDeg });
+                        showToast(`Aligned ${selFit.typeShortName} flush against wall ${wh.wallId} (${wh.yawDeg}°)`);
+                    } else {
+                        showToast('No wall found within 1.8 m');
+                    }
+                });
+                wsBox.appendChild(snapWsWallBtn);
+
+                const openWsDocsBtn = createEl('button', 'ctrl-btn blue', '💧 Open Water Softening Specs & Blueprints (6)');
+                openWsDocsBtn.type = 'button';
+                openWsDocsBtn.addEventListener('click', () => openWaterSofteningTab());
+                wsBox.appendChild(openWsDocsBtn);
+                body.appendChild(wsBox);
+            }
+
             // Fitting Type dropdown (filtered to same trade)
-            if (!isHRV && !isManifold && !isHeatPumpEquip) {
+            if (!isHRV && !isManifold && !isHeatPumpEquip && !isWaterSoftenerEquip) {
                 const typeWrap = createEl('div');
                 typeWrap.style.marginTop = '6px';
                 typeWrap.appendChild(createEl('div', 'meta-tag', 'FITTING / COMPONENT TYPE'));
@@ -1427,7 +1553,7 @@
             }
 
             // System / Air Stream selector (trade-appropriate)
-            if (!isHRV && !isHeatPumpEquip) {
+            if (!isHRV && !isHeatPumpEquip && !isWaterSoftenerEquip) {
                 const sysWrap = createEl('div');
                 sysWrap.style.marginTop = '6px';
                 sysWrap.appendChild(createEl('div', 'meta-tag', selFit.isRecuperation ? 'AIR STREAM' : 'PIPE SYSTEM'));
@@ -1451,8 +1577,8 @@
                 body.appendChild(sysWrap);
             }
 
-            // Primary Diameter selector (when not HRV/Manifold/HeatPump which have fixed equipment specs)
-            if (!isHRV && !isManifold && !isHeatPumpEquip) {
+            // Primary Diameter selector (when not HRV/Manifold/HeatPump/WaterSoftener which have fixed equipment specs)
+            if (!isHRV && !isManifold && !isHeatPumpEquip && !isWaterSoftenerEquip) {
                 const dnWrap = createEl('div');
                 dnWrap.style.marginTop = '6px';
                 dnWrap.appendChild(createEl('div', 'meta-tag', `DIAMETER (${fitSysSpec.code}, MM)`));
@@ -1495,7 +1621,7 @@
                 ? 'HRV UNIT CENTER / WALL HEIGHT (MM)'
                 : (selFit.type === 'hp_buffer_ukv100'
                     ? 'WALL-MOUNT CENTER / HEIGHT Z (MM)'
-                    : (isHeatPumpEquip ? 'FLOOR BASE POSITION (MM)' : 'CENTER POSITION (MM)'))));
+                    : ((isHeatPumpEquip || isWaterSoftenerEquip) ? 'FLOOR BASE POSITION (MM)' : 'CENTER POSITION (MM)'))));
             const posGrid = createEl('div', 'coord-grid');
             posGrid.style.marginTop = '3px';
             ['X', 'Y', 'Z'].forEach((axisLbl, idx) => {
@@ -1611,7 +1737,7 @@
         clr.appendChild(createEl(
             'div',
             'meta-tag',
-            `${selSysSpec.name} • Outer Z: ${selSeg.zOuterMin}..${selSeg.zOuterMax} mm • Len: ${(selSeg.totalLenMm / 10).toFixed(1)} cm`
+            `${selSysSpec.name} • ${selSeg.isWater && selSeg.laggingMm > 0 ? `Pipe Ø${selSeg.diameterMm} + ${selSeg.laggingMm}mm lag = Drawn Ø${selSeg.outerDiameterMm} mm • ` : ''}Outer Z: ${selSeg.zOuterMin}..${selSeg.zOuterMax} mm • Len: ${(selSeg.totalLenMm / 10).toFixed(1)} cm`
         ));
         if (!selSeg.isVertical) {
             const dzSeg = selSeg.p2[2] - selSeg.p1[2];
@@ -1643,7 +1769,7 @@
             const sc = getActiveScope();
             const planFloor = sc.floor === 'ground' ? 'ground' : (sc.floor === 'basement' ? 'basement' : 'first');
             const wd = computeNearbyWallDistances(selSeg.p1[0], selSeg.p1[1], getActivePlanSlice(planFloor), 6000);
-            const halfD = selSeg.diameterMm * 0.5;
+            const halfD = (selSeg.outerDiameterMm || selSeg.diameterMm) * 0.5;
             const wdBox = createEl('div', 'wall-dist-grid');
             [['W (Left)', wd.west], ['E (Right)', wd.east], ['N (Top)', wd.north], ['S (Bottom)', wd.south]].forEach(([lbl, hit]) => {
                 const txt = hit
@@ -1724,7 +1850,7 @@
         } else {
             const dnWrap = createEl('div');
             dnWrap.style.marginTop = '6px';
-            dnWrap.appendChild(createEl('div', 'meta-tag', `SEGMENT DIAMETER (${selSysSpec.code}, MM)`));
+            dnWrap.appendChild(createEl('div', 'meta-tag', `SEGMENT PIPE DIAMETER (${selSysSpec.code}, MM)`));
             const dnGrid = createEl('div', 'btn-grid-4');
             dnGrid.style.marginTop = '4px';
             (selSysSpec.diameters || [50, 75, 110, 160]).forEach(dn => {
@@ -1737,6 +1863,61 @@
                 dnGrid.appendChild(b);
             });
             dnWrap.appendChild(dnGrid);
+
+            if (selSeg.isWater) {
+                const curLag = Number(selSeg.laggingMm) || 0;
+                const curOuter = Math.round((selSeg.diameterMm + 2 * curLag) * 10) / 10;
+
+                const dimRow = createEl('div', 'btn-grid-2');
+                dimRow.style.marginTop = '6px';
+
+                const fPipe = createEl('div', 'coord-field');
+                fPipe.appendChild(createEl('label', '', 'Pipe Ø (mm)'));
+                const inpPipe = createEl('input', 'form-input mono');
+                inpPipe.type = 'number'; inpPipe.min = '10'; inpPipe.max = '110'; inpPipe.step = '1';
+                inpPipe.value = String(selSeg.diameterMm);
+                inpPipe.addEventListener('change', () => {
+                    const nextDn = Math.max(10, Math.min(110, Math.round(Number(inpPipe.value) || selSeg.diameterMm)));
+                    PipeStore.updateSegment(selPipe.id, selSeg.id, { diameterMm: nextDn });
+                    showToast(`${selSeg.id}: Pipe Ø${nextDn} + ${curLag}mm lag = Drawn Ø${nextDn + 2 * curLag} mm`);
+                });
+                fPipe.appendChild(inpPipe);
+
+                const fLag = createEl('div', 'coord-field');
+                fLag.appendChild(createEl('label', '', 'Lagging Wall (mm)'));
+                const inpLag = createEl('input', 'form-input mono');
+                inpLag.type = 'number'; inpLag.min = '0'; inpLag.max = '50'; inpLag.step = '1';
+                inpLag.value = String(curLag);
+                inpLag.addEventListener('change', () => {
+                    const rawLag = Number(inpLag.value);
+                    const nextLag = Number.isFinite(rawLag) ? Math.max(0, Math.min(50, Math.round(rawLag * 10) / 10)) : 0;
+                    PipeStore.updateSegment(selPipe.id, selSeg.id, { laggingMm: nextLag });
+                    showToast(`${selSeg.id}: Pipe Ø${selSeg.diameterMm} + ${nextLag}mm lag = Drawn Ø${selSeg.diameterMm + 2 * nextLag} mm`);
+                });
+                fLag.appendChild(inpLag);
+
+                dimRow.appendChild(fPipe);
+                dimRow.appendChild(fLag);
+                dnWrap.appendChild(dimRow);
+
+                const lagMeta = createEl('div', 'meta-tag', `PIPE LAGGING • FINAL DRAWN Ø = ${curOuter} MM (${selSeg.diameterMm} + 2×${curLag})`);
+                lagMeta.style.marginTop = '6px';
+                lagMeta.style.color = '#fde047';
+                dnWrap.appendChild(lagMeta);
+
+                const lagGrid = createEl('div', 'btn-grid-3');
+                lagGrid.style.marginTop = '4px';
+                [0, 4, 6, 9, 13, 20].forEach(lagVal => {
+                    const lb = createEl('button', 'ctrl-btn' + (Math.abs(curLag - lagVal) < 0.05 ? ' active' : ''), `${lagVal} mm`);
+                    lb.type = 'button';
+                    lb.addEventListener('click', () => {
+                        PipeStore.updateSegment(selPipe.id, selSeg.id, { laggingMm: lagVal });
+                        showToast(`${selSeg.id}: Lagging ${lagVal} mm → Drawn Ø${selSeg.diameterMm + 2 * lagVal} mm`);
+                    });
+                    lagGrid.appendChild(lb);
+                });
+                dnWrap.appendChild(lagGrid);
+            }
             body.appendChild(dnWrap);
         }
 
@@ -1775,14 +1956,17 @@
             const restBtn = createEl('button', 'ctrl-btn', 'Rest on Concrete');
             restBtn.type = 'button';
             restBtn.addEventListener('click', () => {
-                const zBase = Math.round(PipeStore.CONCRETE_Z_TOP + selSeg.diameterMm * 0.5);
+                const isLowerSeg = Math.min(selSeg.p1[2], selSeg.p2[2]) < PipeStore.CONCRETE_Z_BOT;
+                const concTop = isLowerSeg ? PipeStore.LOWER_CONCRETE_Z_TOP : PipeStore.CONCRETE_Z_TOP;
+                const outerDia = selSeg.outerDiameterMm || (selSeg.diameterMm + 2 * (Number(selSeg.laggingMm) || 0));
+                const zBase = Math.round(concTop + outerDia * 0.5);
                 const zRise = Math.round(zBase + (selSeg.horizLenMm * (state.routeSlopePct / 100)));
                 const isUp = state.routeSlopeDir === 'up';
                 PipeStore.updateSegment(selPipe.id, selSeg.id, {
                     p1: [selSeg.p1[0], selSeg.p1[1], isUp ? zBase : zRise],
                     p2: [selSeg.p2[0], selSeg.p2[1], isUp ? zRise : zBase]
                 });
-                showToast(`Set ${selSeg.id} flush on concrete (+3.16 m)`);
+                showToast(`Set ${selSeg.id} (Ø${outerDia} mm outer) flush on ${isLowerSeg ? 'Lower Concrete (-0.22 m)' : 'Upper Concrete (+3.16 m)'}`);
             });
             actGrid.appendChild(restBtn);
         }
@@ -1814,6 +1998,10 @@
             const segTrade = PipeStore.getTradeForSystem(selSeg.system);
             if (segTrade !== state.activeTrade) setActiveTrade(segTrade, true);
             setActiveSystem(selSeg.system || 'sewage', selSeg.diameterMm);
+            if (selSeg.isWater) {
+                state.activeLaggingMm = Number(selSeg.laggingMm) || 0;
+                syncWaterDimensionsUI();
+            }
             setToolMode('route');
             state.routeZMm = selSeg.p2[2];
             state.customZOverride = true;
@@ -1835,7 +2023,7 @@
                 heightMm: selSeg.heightMm,
                 ductType: selSeg.ductType,
                 insulated: !!selSeg.insulated
-            } : {};
+            } : (selSeg.isWater && selSeg.laggingMm > 0 ? { laggingMm: selSeg.laggingMm } : {});
             const created = appendSegmentToPipe(selPipe.id, Object.assign({
                 id: nextUid('SEG'),
                 system: selSeg.system,
@@ -1863,7 +2051,7 @@
             const segTrade = PipeStore.getTradeForSystem(selSeg.system);
             if (segTrade !== state.activeTrade) setActiveTrade(segTrade, true);
             setActiveSystem(selSeg.system || 'sewage', selSeg.diameterMm);
-            if (state.activeFittingType === 'elbow_88_floor' || state.activeFittingType === 'recup_unit' || state.activeFittingType === 'hp_nibe_s1157' || state.activeFittingType === 'hp_tank_bast9030' || state.activeFittingType === 'hp_buffer_ukv100') {
+            if (state.activeFittingType === 'elbow_88_floor' || state.activeFittingType === 'recup_unit' || state.activeFittingType === 'hp_nibe_s1157' || state.activeFittingType === 'hp_tank_bast9030' || state.activeFittingType === 'hp_buffer_ukv100' || state.activeFittingType === 'ws_ecowater_400_boost') {
                 state.activeFittingType = 'elbow_45';
                 renderElbowCatalogMenu();
             }
@@ -1925,6 +2113,59 @@
         });
     }
 
+    function syncWaterDimensionsUI() {
+        const lagMm = Math.max(0, Math.min(50, Number(state.activeLaggingMm) || 0));
+        const pipeDn = Math.max(10, Number(state.activeDiameterMm) || 20);
+        const outerDia = Math.round((pipeDn + 2 * lagMm) * 10) / 10;
+
+        const dnInp = document.getElementById('water-diameter-input');
+        if (dnInp) dnInp.value = String(pipeDn);
+        const lagInp = document.getElementById('water-lagging-input');
+        if (lagInp) lagInp.value = String(lagMm);
+        const readout = document.getElementById('water-final-dia-readout');
+        if (readout) {
+            readout.textContent = lagMm > 0
+                ? `Drawn Ø${outerDia} mm (${pipeDn}+2×${lagMm})`
+                : `Drawn Ø${pipeDn} mm (bare)`;
+        }
+        document.querySelectorAll('#water-lagging-btn-group .ctrl-btn').forEach(btn => {
+            const val = Number(btn.getAttribute('data-lag'));
+            btn.classList.toggle('active', Math.abs(val - lagMm) < 0.05);
+        });
+    }
+
+    function applyActivePipeDimensions(nextDn, nextLagOpt) {
+        const prevHalf = getActiveEffectiveHalfHeightMm();
+        if (nextDn !== undefined && nextDn !== null) {
+            state.activeDiameterMm = nextDn;
+        }
+        if (nextLagOpt !== undefined && nextLagOpt !== null) {
+            const rawLag = Number(nextLagOpt);
+            state.activeLaggingMm = Number.isFinite(rawLag) ? Math.max(0, Math.min(50, Math.round(rawLag * 10) / 10)) : 0;
+        }
+        state.fittingSecondaryDn = PipeStore.getDefaultSecondaryDn(state.activeDiameterMm, state.activeSystem, state.activeFittingType);
+        const nextHalf = getActiveEffectiveHalfHeightMm();
+        if (state.customZOverride) {
+            if (Math.abs(state.routeZMm - (PipeStore.CONCRETE_Z_TOP + prevHalf)) <= 8) {
+                state.routeZMm = Math.round(PipeStore.CONCRETE_Z_TOP + nextHalf);
+                document.getElementById('route-z-input').value = String(state.routeZMm);
+            } else if (Math.abs(state.routeZMm - (PipeStore.LOWER_CONCRETE_Z_TOP + prevHalf)) <= 8) {
+                state.routeZMm = Math.round(PipeStore.LOWER_CONCRETE_Z_TOP + nextHalf);
+                document.getElementById('route-z-input').value = String(state.routeZMm);
+            }
+        } else if (!state.activeChain) {
+            syncDefaultRouteZForUnattached();
+        }
+        syncDiameterButtons();
+        syncWaterDimensionsUI();
+        syncView2DSubbarUI();
+        syncElbowOrientationUI();
+        if (state.hoverWorld2D && state.toolMode === 'elbow') {
+            state.elbowPreview = computeElbowPreviewAt(state.hoverWorld2D[0], state.hoverWorld2D[1]);
+        }
+        render2DPlan();
+    }
+
     function syncDiameterButtons() {
         const sysSpec = PipeStore.getSystemSpec(state.activeSystem);
         const dns = sysSpec.diameters || [50, 75, 110, 160];
@@ -1940,23 +2181,12 @@
                 btn.type = 'button';
                 btn.setAttribute('data-dn', String(dn));
                 btn.addEventListener('click', () => {
-                    const prevHalf = state.activeDiameterMm * 0.5;
-                    state.activeDiameterMm = dn;
-                    state.fittingSecondaryDn = PipeStore.getDefaultSecondaryDn(dn, state.activeSystem, state.activeFittingType);
-                    if (state.customZOverride && Math.abs(state.routeZMm - (PipeStore.CONCRETE_Z_TOP + prevHalf)) <= 8) {
-                        state.routeZMm = Math.round(PipeStore.CONCRETE_Z_TOP + state.activeDiameterMm * 0.5);
-                        document.getElementById('route-z-input').value = String(state.routeZMm);
-                    }
-                    syncDiameterButtons();
-                    syncElbowOrientationUI();
-                    if (state.hoverWorld2D && state.toolMode === 'elbow') {
-                        state.elbowPreview = computeElbowPreviewAt(state.hoverWorld2D[0], state.hoverWorld2D[1]);
-                    }
-                    render2DPlan();
+                    applyActivePipeDimensions(dn, undefined);
                 });
                 grp.appendChild(btn);
             });
         }
+        if (sysSpec.isWater) syncWaterDimensionsUI();
     }
 
     function renderDuctPresetButtons() {
@@ -2299,6 +2529,11 @@
             const hpViewEl = document.getElementById('heatpump-devices-view');
             if (hpViewEl) hpViewEl.classList.add('trade-hidden');
         }
+        if (state.waterSoftenerTabOpen) {
+            state.waterSoftenerTabOpen = false;
+            const wsViewEl = document.getElementById('watersoftener-devices-view');
+            if (wsViewEl) wsViewEl.classList.add('trade-hidden');
+        }
         state.recuperatorsTabOpen = true;
         const viewEl = document.getElementById('recup-devices-view');
         const wsEl = document.getElementById('mep-workspace');
@@ -2316,7 +2551,7 @@
         const viewEl = document.getElementById('recup-devices-view');
         const wsEl = document.getElementById('mep-workspace');
         if (viewEl) viewEl.classList.add('trade-hidden');
-        if (wsEl && !state.heatPumpTabOpen) wsEl.classList.remove('trade-hidden');
+        if (wsEl && !state.heatPumpTabOpen && !state.waterSoftenerTabOpen) wsEl.classList.remove('trade-hidden');
         syncTradeUI();
         setTimeout(() => render3D(), 20);
     }
@@ -2350,6 +2585,8 @@
                 const cutEl = document.getElementById('toggle-cut-walls');
                 if (cutEl) cutEl.checked = false;
                 syncWallRiserPresetsForFloor();
+                syncFloorLayerSidebarUI();
+                syncView2DSubbarUI();
                 fit2DToScope();
                 fit3DToScope('iso');
             }
@@ -2579,6 +2816,11 @@
             const recViewEl = document.getElementById('recup-devices-view');
             if (recViewEl) recViewEl.classList.add('trade-hidden');
         }
+        if (state.waterSoftenerTabOpen) {
+            state.waterSoftenerTabOpen = false;
+            const wsViewEl = document.getElementById('watersoftener-devices-view');
+            if (wsViewEl) wsViewEl.classList.add('trade-hidden');
+        }
         state.heatPumpTabOpen = true;
         const viewEl = document.getElementById('heatpump-devices-view');
         const wsEl = document.getElementById('mep-workspace');
@@ -2596,7 +2838,230 @@
         const viewEl = document.getElementById('heatpump-devices-view');
         const wsEl = document.getElementById('mep-workspace');
         if (viewEl) viewEl.classList.add('trade-hidden');
-        if (wsEl && !state.recuperatorsTabOpen) wsEl.classList.remove('trade-hidden');
+        if (wsEl && !state.recuperatorsTabOpen && !state.waterSoftenerTabOpen) wsEl.classList.remove('trade-hidden');
+        syncTradeUI();
+        setTimeout(() => render3D(), 20);
+    }
+
+    function countPlacedWaterSofteners() {
+        let count = 0;
+        compiledPipes.forEach(p => {
+            (p.fittings || []).forEach(f => {
+                if (f.type === 'ws_ecowater_400_boost') count += 1;
+            });
+        });
+        return count;
+    }
+
+    function startPlacingWaterSoftener(model, focusBoilerRoom) {
+        if (!model) return;
+        closeWaterSofteningTab();
+        if (focusBoilerRoom) {
+            const boilerScope = ROOM_SCOPES.find(r => r.id === '0.03_0.06') || ROOM_SCOPES.find(r => r.floor === 'ground');
+            if (boilerScope) {
+                state.roomScopeId = boilerScope.id;
+                const rSel = document.getElementById('room-scope-select');
+                if (rSel) rSel.value = boilerScope.id;
+                const belowTag = document.getElementById('room-below-tag');
+                if (belowTag) belowTag.textContent = boilerScope.belowRooms || '';
+                state.cutWallsLow = false;
+                const cutEl = document.getElementById('toggle-cut-walls');
+                if (cutEl) cutEl.checked = false;
+                syncWallRiserPresetsForFloor();
+                syncFloorLayerSidebarUI();
+                syncView2DSubbarUI();
+                fit2DToScope();
+                fit3DToScope('iso');
+            }
+        }
+        setActiveTrade('water', true);
+        state.activeFittingType = model.fittingType;
+        state.lastFittingByTrade.water = model.fittingType;
+        state.fittingCategoryFilter = 'equipment';
+        state.customZOverride = false;
+        setToolMode('elbow');
+        syncDefaultRouteZForUnattached();
+        renderCatalogFilterBar();
+        renderElbowCatalogMenu();
+        render2DPlan();
+        render3D();
+        showToast(`Ready to place ${model.name} (${model.widthMm}×${model.depthMm}×${model.heightMm} mm) — click any wall/floor in 2D plan!`);
+    }
+
+    function renderWaterSofteningCatalogView() {
+        const grid = document.getElementById('watersoftener-devices-grid');
+        const guideWrap = document.getElementById('watersoftener-guide-container');
+        const pill = document.getElementById('watersoftener-placed-pill');
+        if (!grid || !guideWrap) return;
+        grid.replaceChildren();
+        guideWrap.replaceChildren();
+
+        const placedTotal = countPlacedWaterSofteners();
+        if (pill) {
+            pill.textContent = `Placed: ${placedTotal} Water Softener${placedTotal === 1 ? '' : 's'}`;
+        }
+
+        WATERSOFTENER_MODELS.forEach(model => {
+            const card = createEl('article', 'recup-device-card ws-accent-cyan');
+            card.setAttribute('data-ws-model-id', model.id);
+
+            const top = createEl('div', 'recup-card-top');
+            const titleCol = createEl('div');
+            const subTop = createEl('div', '', `${model.brand.toUpperCase()} • COMPACT WATER SOFTENER`);
+            subTop.style.cssText = `font-size: 11px; font-weight: 700; color: ${model.accentHex}; letter-spacing: 0.05em;`;
+            titleCol.appendChild(subTop);
+            titleCol.appendChild(createEl('div', 'recup-card-title', model.name));
+            titleCol.appendChild(createEl('div', 'meta-tag', model.subtitle));
+            top.appendChild(titleCol);
+
+            const badgeCol = createEl('div');
+            badgeCol.style.cssText = 'display: flex; flex-direction: column; align-items: flex-end; gap: 5px;';
+            badgeCol.appendChild(createEl('span', 'recup-badge', model.badge || model.model));
+            if (placedTotal > 0) {
+                badgeCol.appendChild(createEl('span', 'recup-badge active-pill', `✓ ${placedTotal} Placed`));
+            }
+            if (typeof model.url === 'string' && model.url.startsWith('https://')) {
+                const lnk = createEl('a', 'mini-btn', '🔗 Official Docs ↗');
+                lnk.href = model.url;
+                lnk.target = '_blank';
+                lnk.rel = 'noopener noreferrer';
+                lnk.style.textDecoration = 'none';
+                badgeCol.appendChild(lnk);
+            }
+            top.appendChild(badgeCol);
+            card.appendChild(top);
+
+            // True-to-scale Blueprint SVGs (Top Footprint + Side Elevation)
+            const bpRow = createEl('div', 'recup-blueprints-row');
+            const topBox = createEl('div', 'recup-bp-box');
+            topBox.appendChild(createEl('span', 'meta-tag', `TOP VIEW (${model.widthMm}×${model.depthMm} mm + ${model.bypassDepthMm} mm 1" SDV BYPASS)`));
+            topBox.appendChild(buildWaterSoftenerTopBlueprintSvg(model));
+            bpRow.appendChild(topBox);
+
+            const sideBox = createEl('div', 'recup-bp-box');
+            sideBox.appendChild(createEl('span', 'meta-tag', `SIDE ELEVATION (H ${model.heightMm} / SALT ${model.saltTankHeightMm} / PORTS ${model.connectionHeightMm} mm)`));
+            sideBox.appendChild(buildWaterSoftenerSideBlueprintSvg(model));
+            bpRow.appendChild(sideBox);
+            card.appendChild(bpRow);
+
+            // Key KPI Chips
+            const kpis = createEl('div', 'recup-kpi-strip');
+            [
+                ['W × D × H', `${model.widthMm}×${model.depthMm}×${model.heightMm}`],
+                ['Resin / Cap.', '17.6 L • 82 m³°dH'],
+                ['Flow Rate', '1.8 / 2.6 m³/h'],
+                ['Salt Tank', '110 kg • 38 kg dry']
+            ].forEach(([k, v]) => {
+                const cell = createEl('div', 'recup-kpi');
+                cell.appendChild(createEl('span', 'recup-kpi-lbl', k));
+                cell.appendChild(createEl('span', 'recup-kpi-val', v));
+                kpis.appendChild(cell);
+            });
+            card.appendChild(kpis);
+
+            // Full Technical Spec Table
+            const tbl = createEl('table', 'recup-spec-table');
+            const tb = document.createElement('tbody');
+            [
+                ['Dimensions (W×D×H)', model.specs.dimensions],
+                ['Mounting & Floor Z', model.specs.mounting],
+                ['Ion-Exchange Resin', model.specs.resinVolume],
+                ['Capacity / Household', model.specs.exchangeCapacity],
+                ['Flow & Pressure', model.specs.flowRate],
+                ['Salt & Regeneration', model.specs.saltTank],
+                ['Smart Features', model.specs.smartFeatures],
+                ['Weight & Power', model.specs.weightPower],
+                ['Hydraulic Ports', model.specs.connections]
+            ].forEach(([k, v]) => {
+                const tr = document.createElement('tr');
+                tr.appendChild(createEl('td', '', k));
+                tr.appendChild(createEl('td', '', v));
+                tb.appendChild(tr);
+            });
+            tbl.appendChild(tb);
+            card.appendChild(tbl);
+
+            // Action Buttons (Place on current floor OR Jump straight into 0.03 Kotłownia)
+            const actRow = createEl('div', 'recup-card-actions');
+            const placeBtn = createEl('button', 'ctrl-btn primary', `💧 Place ${model.shortName} in Current View`);
+            placeBtn.type = 'button';
+            placeBtn.setAttribute('data-action', 'place-ws-model');
+            placeBtn.addEventListener('click', () => startPlacingWaterSoftener(model, false));
+            actRow.appendChild(placeBtn);
+
+            const boilerBtn = createEl('button', 'ctrl-btn blue', '🏠 Focus 0.03 Kotłownia & Place');
+            boilerBtn.type = 'button';
+            boilerBtn.setAttribute('data-action', 'place-ws-kotlownia');
+            boilerBtn.addEventListener('click', () => startPlacingWaterSoftener(model, true));
+            actRow.appendChild(boilerBtn);
+            card.appendChild(actRow);
+            grid.appendChild(card);
+        });
+
+        // Utility Room Hookup Guide Table
+        const gTbl = createEl('table', 'recup-compare-table');
+        const gHead = document.createElement('thead');
+        const gHr = document.createElement('tr');
+        ['Connection / Requirement', 'Port / Elevation', 'Recommended Pipe & Installation Notes'].forEach(txt => {
+            gHr.appendChild(createEl('th', '', txt));
+        });
+        gHead.appendChild(gHr);
+        gTbl.appendChild(gHead);
+        const gBody = document.createElement('tbody');
+        [
+            ['🔵 Raw Hard Water Main (IN)', 'IN • 1" (DN 25) @ Z = 970 mm', 'Install mechanical sediment pre-filter + shutoff valve upstream of IN; rear 1" SDV bypass allows servicing without shutting off house water'],
+            ['🩵 Softened House Water (OUT)', 'OUT • 1" (DN 25) @ Z = 970 mm', '95 mm center-to-center from IN • Feeds house cold-water manifold & DHW tank (BA-ST 9030); tee off garden tap upstream of softener'],
+            ['🟠 Regeneration Brine Drain', 'DRAIN • 1/2" @ Z = 935 mm', 'Route flexible drain line to DN 50 utility sewage trap via mandatory air-gap siphon (prevents back-siphonage)'],
+            ['🟡 Gravity Safety Overflow', 'OVFL • 1/2" @ Z = 660 mm', 'Gravity-fed emergency brine overflow — MUST slope continuously down to floor drain / low siphon (never elevate above 660 mm!)'],
+            ['⚡ Power & Floor Load', 'Z = 0 mm (Flooring)', '230 V AC socket (28 V AC adapter) • Keep ≥355 mm clear width + ≥610 mm depth + top lid swing clearance (~1,500 mm) for pouring 25 kg salt bags']
+        ].forEach(rowVals => {
+            const tr = document.createElement('tr');
+            rowVals.forEach((v, idx) => {
+                const td = createEl('td', '', v);
+                if (idx === 0) {
+                    td.style.color = '#67e8f9';
+                    td.style.fontWeight = '700';
+                } else if (idx === 1) {
+                    td.style.fontFamily = 'JetBrains Mono, monospace';
+                    td.style.fontSize = '11.5px';
+                }
+                tr.appendChild(td);
+            });
+            gBody.appendChild(tr);
+        });
+        gTbl.appendChild(gBody);
+        guideWrap.appendChild(gTbl);
+    }
+
+    function openWaterSofteningTab() {
+        if (state.recuperatorsTabOpen) {
+            state.recuperatorsTabOpen = false;
+            const recViewEl = document.getElementById('recup-devices-view');
+            if (recViewEl) recViewEl.classList.add('trade-hidden');
+        }
+        if (state.heatPumpTabOpen) {
+            state.heatPumpTabOpen = false;
+            const hpViewEl = document.getElementById('heatpump-devices-view');
+            if (hpViewEl) hpViewEl.classList.add('trade-hidden');
+        }
+        state.waterSoftenerTabOpen = true;
+        const viewEl = document.getElementById('watersoftener-devices-view');
+        const wsEl = document.getElementById('mep-workspace');
+        if (viewEl) viewEl.classList.remove('trade-hidden');
+        if (wsEl) wsEl.classList.add('trade-hidden');
+        document.querySelectorAll('.trade-tab-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-trade') === 'watersoftening');
+        });
+        renderWaterSofteningCatalogView();
+    }
+
+    function closeWaterSofteningTab() {
+        if (!state.waterSoftenerTabOpen) return;
+        state.waterSoftenerTabOpen = false;
+        const viewEl = document.getElementById('watersoftener-devices-view');
+        const wsEl = document.getElementById('mep-workspace');
+        if (viewEl) viewEl.classList.add('trade-hidden');
+        if (wsEl && !state.recuperatorsTabOpen && !state.heatPumpTabOpen) wsEl.classList.remove('trade-hidden');
         syncTradeUI();
         setTimeout(() => render3D(), 20);
     }
@@ -2607,7 +3072,9 @@
             const dTr = btn.getAttribute('data-trade');
             const isActive = state.recuperatorsTabOpen
                 ? (dTr === 'recuperators')
-                : (state.heatPumpTabOpen ? (dTr === 'heatpump') : (dTr === tr));
+                : (state.heatPumpTabOpen
+                    ? (dTr === 'heatpump')
+                    : (state.waterSoftenerTabOpen ? (dTr === 'watersoftening') : (dTr === tr)));
             btn.classList.toggle('active', isActive);
         });
         const heading = document.getElementById('trade-panel-heading');
@@ -2629,6 +3096,7 @@
 
         // Contextually show ONLY relevant trade controls!
         const waterSys = document.getElementById('water-system-block');
+        const waterLagBox = document.getElementById('water-lagging-block');
         const triBtn = document.getElementById('tool-triple-drop-btn');
         const triBox = document.getElementById('triple-drop-config-box');
         const recupSys = document.getElementById('recup-system-block');
@@ -2638,6 +3106,7 @@
         const jBtn = document.getElementById('z-preset-jastrych');
 
         if (waterSys) waterSys.classList.toggle('trade-hidden', tr !== 'water');
+        if (waterLagBox) waterLagBox.classList.toggle('trade-hidden', tr !== 'water');
         if (triBtn) triBtn.classList.toggle('trade-hidden', tr !== 'water');
         if (triBox) triBox.classList.toggle('trade-hidden', tr !== 'water');
         if (recupSys) recupSys.classList.toggle('trade-hidden', tr !== 'recuperation');
@@ -2680,9 +3149,14 @@
             openHeatPumpTab();
             return;
         }
+        if (tradeId === 'watersoftening') {
+            openWaterSofteningTab();
+            return;
+        }
         if (!['sewage', 'water', 'recuperation'].includes(tradeId)) return;
         closeRecuperatorsTab();
         closeHeatPumpTab();
+        closeWaterSofteningTab();
         state.activeTrade = tradeId;
         state.visibleTrades[tradeId] = true; // Auto-ensure active trade is visible
         state.activeChain = null;
@@ -2711,9 +3185,12 @@
         const tr = PipeStore.getTradeForSystem(sp.id);
         state.lastSystemByTrade[tr] = sp.id;
         const dns = sp.diameters || [50, 75, 110, 160];
-        state.activeDiameterMm = (preferredDn && dns.includes(preferredDn))
+        const isValidCustomWater = (dnVal) => sp.isWater && Number.isFinite(dnVal) && dnVal >= 10 && dnVal <= 110;
+        state.activeDiameterMm = (preferredDn && (dns.includes(preferredDn) || isValidCustomWater(preferredDn)))
             ? preferredDn
-            : (dns.includes(state.activeDiameterMm) ? state.activeDiameterMm : sp.defaultDiameterMm);
+            : ((dns.includes(state.activeDiameterMm) || isValidCustomWater(state.activeDiameterMm))
+                ? state.activeDiameterMm
+                : sp.defaultDiameterMm);
         state.routeSlopePct = sp.defaultSlopePct;
         const slopeEl = document.getElementById('route-slope-select');
         if (slopeEl) slopeEl.value = String(state.routeSlopePct);
@@ -2820,7 +3297,7 @@
     function syncWallRiserPresetsForFloor() {
         const sc = getActiveScope();
         const isGround = (sc && sc.floor === 'ground');
-        state.wallRiserZ1 = isGround ? 150 : 3200;
+        state.wallRiserZ1 = isGround ? -210 : 3200;
         state.wallRiserZ2 = isGround ? 2820 : 6080;
         const z1El = document.getElementById('wall-riser-z1');
         const z2El = document.getElementById('wall-riser-z2');
@@ -2935,6 +3412,8 @@
             syncDefaultRouteZForUnattached();
         }
         syncWallRiserPresetsForFloor();
+        syncFloorLayerSidebarUI();
+        syncView2DSubbarUI();
         if (isElevationView()) {
             const prefD = getPreferredDepthForScope(state.view2DMode);
             if (state.view2DMode === 'front_xz') state.elevCutY = prefD;
@@ -2958,8 +3437,11 @@
     });
     document.getElementById('btn-jump-vert-floor').addEventListener('click', () => {
         const fl = getActivePlanFloor();
-        const zFlr = fl === 'ground' ? 150 : (fl === 'basement' ? -2320 : 3200);
-        jumpVerticalToElevation(zFlr, 'Floor');
+        const halfH = getActiveEffectiveHalfHeightMm();
+        const zFlr = fl === 'ground'
+            ? Math.round(PipeStore.LOWER_CONCRETE_Z_TOP + halfH)
+            : (fl === 'basement' ? -2320 : Math.max(3200, Math.round(PipeStore.CONCRETE_Z_TOP + halfH)));
+        jumpVerticalToElevation(zFlr, fl === 'ground' ? 'Lower Concrete' : 'Floor');
     });
     document.getElementById('btn-jump-vert-other-floor').addEventListener('click', () => {
         const fl = getActivePlanFloor();
@@ -3087,6 +3569,30 @@
         render2DPlan();
     });
 
+    // Water Pipe Diameter (custom mm) & Pipe Lagging (otulina) controls
+    const waterDnInp = document.getElementById('water-diameter-input');
+    if (waterDnInp) {
+        waterDnInp.addEventListener('change', e => {
+            const raw = Number(e.target.value);
+            const dn = Number.isFinite(raw) ? Math.max(10, Math.min(110, Math.round(raw))) : state.activeDiameterMm;
+            applyActivePipeDimensions(dn, undefined);
+        });
+    }
+    const waterLagInp = document.getElementById('water-lagging-input');
+    if (waterLagInp) {
+        waterLagInp.addEventListener('change', e => {
+            const raw = Number(e.target.value);
+            const lag = Number.isFinite(raw) ? Math.max(0, Math.min(50, Math.round(raw * 10) / 10)) : 0;
+            applyActivePipeDimensions(undefined, lag);
+        });
+    }
+    document.querySelectorAll('#water-lagging-btn-group .ctrl-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const lag = Number(btn.getAttribute('data-lag')) || 0;
+            applyActivePipeDimensions(undefined, lag);
+        });
+    });
+
     document.getElementById('tool-route-btn').addEventListener('click', () => setToolMode('route'));
     document.getElementById('tool-elbow-btn').addEventListener('click', () => setToolMode('elbow'));
     document.getElementById('tool-wall-riser-btn').addEventListener('click', () => setToolMode('wall_riser'));
@@ -3173,6 +3679,14 @@
         render2DPlan();
         render3D();
     });
+    const wsBackBtn = document.getElementById('btn-ws-back-planner');
+    if (wsBackBtn) {
+        wsBackBtn.addEventListener('click', () => {
+            closeWaterSofteningTab();
+            render2DPlan();
+            render3D();
+        });
+    }
     document.getElementById('hrv-size-preset').addEventListener('change', e => {
         state.hrvDeviceModelId = 'custom';
         const parts = String(e.target.value || '720x560x840').split('x').map(Number);
@@ -3241,10 +3755,15 @@
     });
 
     document.getElementById('route-z-input').addEventListener('change', e => {
-        state.routeZMm = Math.round(Number(e.target.value) || PipeStore.SCREED_Z_TOP);
+        const parsedZ = Number(e.target.value);
+        state.routeZMm = Number.isFinite(parsedZ) ? Math.round(parsedZ) : PipeStore.SCREED_Z_TOP;
         state.customZOverride = true;
+        const fl = getActivePlanFloor();
         const jBtn = document.getElementById('z-preset-jastrych');
-        if (jBtn) jBtn.classList.toggle('active', state.routeZMm === PipeStore.SCREED_Z_TOP);
+        if (jBtn) {
+            const jTarget = fl === 'ground' ? PipeStore.LOWER_SCREED_Z_TOP : PipeStore.SCREED_Z_TOP;
+            jBtn.classList.toggle('active', state.routeZMm === jTarget);
+        }
         syncView2DSubbarUI();
         if (state.hoverWorld2D && state.toolMode === 'elbow') {
             state.elbowPreview = computeElbowPreviewAt(state.hoverWorld2D[0], state.hoverWorld2D[1]);
@@ -3263,25 +3782,34 @@
     });
 
     document.getElementById('z-preset-jastrych').addEventListener('click', () => {
-        setWorkingPlaneZ(PipeStore.SCREED_Z_TOP, 'Jastrych (+3.31 m)');
+        const isG = getActiveScope().floor === 'ground';
+        setWorkingPlaneZ(
+            isG ? PipeStore.LOWER_SCREED_Z_TOP : PipeStore.SCREED_Z_TOP,
+            isG ? 'Lower Jastrych (-0.02 m)' : 'Jastrych (+3.31 m)'
+        );
     });
     document.getElementById('z-preset-insulation').addEventListener('click', () => {
-        const halfH = (state.activeTrade === 'recuperation' && state.activeProfile !== 'round')
-            ? (state.activeHeightMm * 0.5)
-            : (state.activeDiameterMm * 0.5);
-        const zVal = Math.round(Math.min(3210, Math.max(3190, PipeStore.CONCRETE_Z_TOP + halfH + 6)));
-        setWorkingPlaneZ(zVal, 'Thermal Insulation (+3.16..+3.24 m)');
+        const isG = getActiveScope().floor === 'ground';
+        const halfH = getActiveEffectiveHalfHeightMm();
+        if (isG) {
+            const zVal = Math.round(Math.min(-110, Math.max(-210, PipeStore.LOWER_CONCRETE_Z_TOP + halfH + 10)));
+            setWorkingPlaneZ(zVal, 'Lower Thermal Insulation (-0.22..-0.09 m)');
+        } else {
+            const zVal = Math.round(Math.max(3190, PipeStore.CONCRETE_Z_TOP + halfH + 6));
+            setWorkingPlaneZ(zVal, 'Thermal Insulation (+3.16..+3.24 m)');
+        }
     });
     document.getElementById('z-preset-concrete').addEventListener('click', () => {
-        const halfH = (state.activeTrade === 'recuperation' && state.activeProfile !== 'round')
-            ? (state.activeHeightMm * 0.5)
-            : (state.activeDiameterMm * 0.5);
-        setWorkingPlaneZ(Math.round(PipeStore.CONCRETE_Z_TOP + halfH), 'On Concrete (+3.16 m)');
+        const isG = getActiveScope().floor === 'ground';
+        const halfH = getActiveEffectiveHalfHeightMm();
+        if (isG) {
+            setWorkingPlaneZ(Math.round(PipeStore.LOWER_CONCRETE_Z_TOP + halfH), 'On Lower Concrete (-0.22 m)');
+        } else {
+            setWorkingPlaneZ(Math.round(PipeStore.CONCRETE_Z_TOP + halfH), 'On Concrete (+3.16 m)');
+        }
     });
     document.getElementById('z-preset-under-slab').addEventListener('click', () => {
-        const halfH = (state.activeTrade === 'recuperation' && state.activeProfile !== 'round')
-            ? (state.activeHeightMm * 0.5)
-            : (state.activeDiameterMm * 0.5);
+        const halfH = getActiveEffectiveHalfHeightMm();
         setWorkingPlaneZ(Math.round(PipeStore.CONCRETE_Z_BOT - halfH - 20), 'Under Concrete Slab');
     });
     document.getElementById('z-preset-wall').addEventListener('click', () => {
@@ -3297,7 +3825,13 @@
         setWorkingPlaneZ(zVal, `Under Ceiling (${isG ? '+2.96 m' : '+6.30 m'})`);
     });
     document.getElementById('z-preset-ground').addEventListener('click', () => {
-        setWorkingPlaneZ(150, 'Ground Floor (+0.15 m)');
+        const isG = getActiveScope().floor === 'ground';
+        if (isG) {
+            setWorkingPlaneZ(PipeStore.LOWER_FLOORING_Z_TOP, 'Ground Finished Flooring (±0.00 m)');
+        } else {
+            const halfH = getActiveEffectiveHalfHeightMm();
+            setWorkingPlaneZ(Math.round(PipeStore.LOWER_CONCRETE_Z_TOP + halfH), 'Lower Concrete (-0.22 m)');
+        }
     });
 
     document.getElementById('btn-drop-through-floor').addEventListener('click', handleDropActiveNodeThroughFloor);
@@ -3440,6 +3974,9 @@
                     const elevHpModel = (ep.fitting.type === 'hp_nibe_s1157' || ep.fitting.type === 'hp_tank_bast9030' || ep.fitting.type === 'hp_buffer_ukv100') && PipeStore.getHeatPumpModel
                         ? PipeStore.getHeatPumpModel(ep.fitting.deviceModelId || (ep.fitting.type === 'hp_nibe_s1157' ? 'nibe_s1157_13' : (ep.fitting.type === 'hp_buffer_ukv100' ? 'nibe_ukv_100' : 'biawar_bast_9030_1fedc')))
                         : null;
+                    const elevWsModel = ep.fitting.type === 'ws_ecowater_400_boost' && PipeStore.getWaterSoftenerModel
+                        ? PipeStore.getWaterSoftenerModel(ep.fitting.deviceModelId || 'ecowater_evolution_400_boost')
+                        : null;
                     const payload = Object.assign({}, ep.fitting, {
                         id: nextUid('FIT'),
                         label: ep.fitting.type === 'recup_manifold'
@@ -3452,7 +3989,9 @@
                                     ? ((elevHpModel.kind === 'storage_tank' || elevHpModel.kind === 'buffer_tank')
                                         ? `${elevHpModel.name} (Ø${elevHpModel.diameterMm}×${elevHpModel.heightMm})`
                                         : `${elevHpModel.name} (${elevHpModel.widthMm}×${elevHpModel.depthMm}×${elevHpModel.heightMm})`)
-                                    : `${spec.name} Ø${ep.fitting.diameterMm}`))
+                                    : (elevWsModel
+                                        ? `${elevWsModel.name} (${elevWsModel.widthMm}×${elevWsModel.depthMm}×${elevWsModel.heightMm})`
+                                        : `${spec.name} Ø${ep.fitting.diameterMm}`)))
                     });
                     const res = PipeStore.addFitting(targetPipeId, payload, {
                         roomId: sc.id,
@@ -3460,7 +3999,7 @@
                         floor: sc.floor === 'all' ? 'first' : sc.floor
                     });
                     if (res && res.fitting) {
-                        ensureWallsVisibleForZ(res.fitting.pos[2] + (elevHpModel ? (elevHpModel.wallMounted ? Math.round(elevHpModel.heightMm * 0.5 + 80) : elevHpModel.heightMm + 80) : 300));
+                        ensureWallsVisibleForZ(res.fitting.pos[2] + (elevHpModel ? (elevHpModel.wallMounted ? Math.round(elevHpModel.heightMm * 0.5 + 80) : elevHpModel.heightMm + 80) : (elevWsModel ? elevWsModel.heightMm + 80 : 300)));
                         state.lastPlacedFitting = { pipeId: res.pipeId, fittingId: res.fitting.id };
                         selectFitting(res.pipeId, res.fitting.id);
                         showToast(`Placed ${payload.label} @ Z=${res.fitting.pos[2]} mm!`);
@@ -3879,6 +4418,12 @@
                 render3D();
                 return;
             }
+            if (state.waterSoftenerTabOpen) {
+                closeWaterSofteningTab();
+                render2DPlan();
+                render3D();
+                return;
+            }
             const hadChain = !!state.activeChain;
             const hadMeasure = !!(state.measure.pt1 || state.measure.pt2 || state.toolMode === 'measure');
             const hadLastFit = !!state.lastPlacedFitting;
@@ -3941,6 +4486,8 @@
             openRecuperatorsTab();
         } else if (keyLow === '5' && !e.shiftKey) {
             openHeatPumpTab();
+        } else if (keyLow === '6' && !e.shiftKey) {
+            openWaterSofteningTab();
         } else if (keyLow === 'v') {
             setToolMode('wall_riser');
             showToast('Mode: Vertical Wall Riser (V)');
@@ -3997,6 +4544,7 @@
     populateRoomDropdown();
     syncHrvModelSelectorUI();
     syncWallRiserPresetsForFloor();
+    syncFloorLayerSidebarUI();
     syncTradeUI();
     initWebGL();
     fit2DToScope();
@@ -4005,6 +4553,7 @@
         refreshPipesFromStore();
         if (state.recuperatorsTabOpen) renderRecuperatorsCatalogView();
         if (state.heatPumpTabOpen) renderHeatPumpCatalogView();
+        if (state.waterSoftenerTabOpen) renderWaterSofteningCatalogView();
     });
     refreshPipesFromStore();
 })();

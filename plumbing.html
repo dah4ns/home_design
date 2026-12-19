@@ -1097,6 +1097,26 @@
             box-shadow: 0 2px 12px rgba(249, 115, 22, 0.44);
         }
 
+        .trade-tab-btn.trade-watersoftening.active {
+            background: linear-gradient(135deg, #0891b2, #0284c7);
+            border-color: #22d3ee;
+            color: #ffffff;
+            box-shadow: 0 2px 12px rgba(6, 182, 212, 0.44);
+        }
+
+        .recup-devices-view.watersoftening-theme {
+            background: radial-gradient(circle at 20% 0%, rgba(6, 182, 212, 0.12), transparent 46%),
+                radial-gradient(circle at 80% 10%, rgba(37, 99, 235, 0.10), transparent 45%), #070b14;
+        }
+
+        .recup-devices-view.watersoftening-theme .recup-devices-header {
+            border-color: rgba(34, 211, 238, 0.36);
+        }
+
+        .recup-device-card.ws-accent-cyan {
+            border-color: rgba(34, 211, 238, 0.40);
+        }
+
         .recup-devices-view.heatpump-theme {
             background: radial-gradient(circle at 22% 0%, rgba(249, 115, 22, 0.10), transparent 46%),
                 radial-gradient(circle at 82% 8%, rgba(56, 189, 248, 0.08), transparent 45%), #070b14;
@@ -1477,6 +1497,7 @@
             <button type="button" class="trade-tab-btn trade-recuperation" id="trade-tab-recuperation" data-trade="recuperation" title="Switch to Recuperation / MVHR Rekuperacja (Key: 3)">🌀 Recuperation (3)</button>
             <button type="button" class="trade-tab-btn trade-recuperators" id="trade-tab-recuperators" data-trade="recuperators" title="Compare & select Recuperator (HRV/ERV) devices with exact dimensions & spigots (Key: 4)">🏭 Recuperators (4)</button>
             <button type="button" class="trade-tab-btn trade-heatpump" id="trade-tab-heatpump" data-trade="heatpump" title="NIBE S1157-13 (13 kW) Heat Pump, BA-ST 9030-1FEDC 300 L DHW Tank & NIBE UKV 100 (088207) Wall Buffer (Key: 5)">🔥 Heat Pump (5)</button>
+            <button type="button" class="trade-tab-btn trade-watersoftening" id="trade-tab-watersoftening" data-trade="watersoftening" title="Water Softening Equipment — EcoWater eVOLUTION 400 Boost (Key: 6)">💧 Water Softening (6)</button>
         </div>
         <div class="trade-vis-group" aria-label="Trade Layer Visibility">
             <span class="meta-tag" style="margin-right: 2px;">LAYERS:</span>
@@ -1528,6 +1549,28 @@
                 <span class="meta-tag">Dimensions in mm • Floor-standing Z = 0 mm on Ground Floor</span>
             </div>
             <div id="heatpump-pairing-container"></div>
+        </div>
+    </section>
+
+    <!-- DEDICATED WATER SOFTENING EQUIPMENT TAB (EcoWater eVOLUTION 400 Boost) -->
+    <section class="recup-devices-view watersoftening-theme trade-hidden" id="watersoftener-devices-view" aria-label="Water Softening Catalog">
+        <div class="recup-devices-header">
+            <div>
+                <div style="font-size: 18px; font-weight: 700; color: #f8fafc;">💧 Water Softening (Zmiękczacze Wody — Kotłownia)</div>
+                <div class="meta-tag" style="margin-top: 2px;">Official manufacturer 3D water softeners — floor-standing on finished flooring (Z = 0 mm) with rear 1" SDV bypass (IN/OUT), regeneration drain &amp; gravity safety overflow ports.</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <span class="recup-badge active-pill" id="watersoftener-placed-pill">Placed: 0 Water Softener</span>
+                <button type="button" class="ctrl-btn blue" id="btn-ws-back-planner">← Back to 2D/3D MEP Planner</button>
+            </div>
+        </div>
+        <div class="recup-devices-grid" id="watersoftener-devices-grid"></div>
+        <div class="recup-compare-card">
+            <div class="section-title blue" style="margin-bottom: 4px;">
+                <span>🔧 Water Softening Installation &amp; Hydraulic Hookup Guide (0.03 Kotłownia)</span>
+                <span class="meta-tag">Dimensions in mm • Floor-standing Z = 0 mm • Allow ≥100 mm rear bypass clearance</span>
+            </div>
+            <div id="watersoftener-guide-container"></div>
         </div>
     </section>
 
@@ -1715,6 +1758,32 @@
                     </div>
                 </div>
 
+                <!-- WATER PIPE DIMENSIONS: CUSTOM PIPE Ø + PIPE LAGGING (OTULINA) -> FINAL DRAWN Ø (shown in Water trade) -->
+                <div id="water-lagging-block" class="sub-config-box trade-hidden" style="border-color: rgba(56,189,248,0.35); background: rgba(14, 116, 144, 0.12);">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+                        <span class="meta-tag" style="color: #93c5fd; font-weight: 700;">PIPE + LAGGING (OTULINA)</span>
+                        <span class="meta-tag mono" id="water-final-dia-readout" style="color: #fde047; font-weight: 700;">Drawn Ø20 mm</span>
+                    </div>
+                    <div class="btn-grid-2">
+                        <div class="coord-field">
+                            <label for="water-diameter-input">Pipe Ø (mm)</label>
+                            <input type="number" class="form-input mono" id="water-diameter-input" value="20" min="10" max="110" step="1">
+                        </div>
+                        <div class="coord-field">
+                            <label for="water-lagging-input">Lagging Wall (mm)</label>
+                            <input type="number" class="form-input mono" id="water-lagging-input" value="0" min="0" max="50" step="1">
+                        </div>
+                    </div>
+                    <div class="btn-grid-3" id="water-lagging-btn-group">
+                        <button type="button" class="ctrl-btn active" data-lag="0" title="Bare water pipe (no lagging)">0 mm</button>
+                        <button type="button" class="ctrl-btn" data-lag="4" title="4 mm thin PE foam lagging (+8 mm to outer Ø)">4 mm</button>
+                        <button type="button" class="ctrl-btn" data-lag="6" title="6 mm PE foam lagging (+12 mm to outer Ø)">6 mm</button>
+                        <button type="button" class="ctrl-btn" data-lag="9" title="9 mm standard PE lagging (+18 mm to outer Ø)">9 mm</button>
+                        <button type="button" class="ctrl-btn" data-lag="13" title="13 mm thick hot-water lagging (+26 mm to outer Ø)">13 mm</button>
+                        <button type="button" class="ctrl-btn" data-lag="20" title="20 mm heavy thermal lagging (+40 mm to outer Ø)">20 mm</button>
+                    </div>
+                </div>
+
                 <!-- ELEVATION Z & GRAVITY SLOPE -->
                 <div class="btn-grid-2">
                     <div class="coord-field">
@@ -1746,13 +1815,13 @@
                 <div>
                     <div class="meta-tag" style="margin-bottom: 4px;">MOUNTING PLANE (FLOOR • WALL • CEILING)</div>
                     <div class="btn-grid-2">
-                        <button type="button" class="ctrl-btn active" id="z-preset-jastrych" title="Screed / Jastrych floor level (+3.31 m) — default for unattached sewage pipes & 88° floor start">🟨 Jastrych (+3.31m)</button>
-                        <button type="button" class="ctrl-btn" id="z-preset-insulation" title="Inside 8 cm thermal insulation (+3.19..+3.20 m) — ideal for PE-FLEX Ø75, Flat 52×117 & Water">🧱 Floor Insul (+3.20m)</button>
-                        <button type="button" class="ctrl-btn" id="z-preset-concrete" title="Resting flush on top of 20 cm concrete block (+3.16 m)">⬜ On Concrete (+3.16m)</button>
+                        <button type="button" class="ctrl-btn active" id="z-preset-jastrych" title="Screed / Jastrych floor level (+3.31 m upper / -0.02 m lower) — default for 88° floor start">🟨 Jastrych (+3.31m)</button>
+                        <button type="button" class="ctrl-btn" id="z-preset-insulation" title="Inside thermal insulation (+3.20 m upper / -0.16 m lower) — ideal for water, sewage & flat ducts">🧱 Floor Insul (+3.20m)</button>
+                        <button type="button" class="ctrl-btn" id="z-preset-concrete" title="Resting flush on top of 20 cm concrete slab (+3.16 m upper / -0.22 m lower)">⬜ On Concrete (+3.16m)</button>
                         <button type="button" class="ctrl-btn" id="z-preset-wall" title="Wall surface horizontal run (First +4.50 m / Ground HRV +1.55 m)">🧱 Wall Mid (+4.50m)</button>
                         <button type="button" class="ctrl-btn" id="z-preset-ceiling" title="Under Ceiling (First +6.10 m / Ground +2.82 m — auto-shows full wall height)">⬆️ Ceiling (+6.10m)</button>
                         <button type="button" class="ctrl-btn" id="z-preset-under-slab" title="Ground Floor Ceiling Void under +2.96 m concrete soffit (+2.84 m)">⬇️ Under Slab (+2.84m)</button>
-                        <button type="button" class="ctrl-btn" id="z-preset-ground" style="grid-column: span 2;" title="Ground Floor slab level (+0.15 m)">🏠 Ground Floor (+0.15m)</button>
+                        <button type="button" class="ctrl-btn" id="z-preset-ground" style="grid-column: span 2;" title="Ground Floor Lower Concrete (-0.22 m) / Finished Flooring (±0.00 m)">🏠 Lower Concrete (-0.22m)</button>
                     </div>
                 </div>
 
@@ -1763,9 +1832,9 @@
                         <option value="2840" selected>Ground Ceiling Void (+2.84 m below soffit)</option>
                         <option value="2400">Lower Floor Utility Header (+2.40 m)</option>
                         <option value="1550">Ground Wall HRV Height (+1.55 m)</option>
-                        <option value="150">Lower Floor Slab (+0.15 m)</option>
-                        <option value="0">Ground Finished Floor (+0.00 m)</option>
-                        <option value="-150">Sub-Slab Ground Collector (-0.15 m)</option>
+                        <option value="0">Ground Finished Floor (±0.00 m)</option>
+                        <option value="-165">On Lower Concrete — Ø110 Sewage (-0.17 m)</option>
+                        <option value="-210">On Lower Concrete — Ø20 Water (-0.21 m)</option>
                     </select>
                     <button type="button" class="ctrl-btn penetration" id="btn-drop-through-floor">⬇️ Drop Active Node Through Concrete Floor (Key: D)</button>
                 </div>
@@ -1934,19 +2003,19 @@
                 </div>
             </section>
 
-            <!-- 4. Upper Floor Layers (Concrete Solid + Wall Layer Highlights) -->
+            <!-- 4. Floor Layers (Concrete Solid + Wall Layer Highlights — Upper 37 cm / Lower 42 cm) -->
             <section class="panel-section">
                 <div class="section-title">
-                    <span>4. Upper Floor Layers (37 cm)</span>
-                    <span class="meta-tag">20+8+7+2</span>
+                    <span id="layer-section-title">4. Upper Floor Layers (37 cm)</span>
+                    <span class="meta-tag" id="layer-section-ratio">20+8+7+2</span>
                 </div>
                 <label class="checkbox-row">
                     <span class="checkbox-left">
                         <input type="checkbox" id="layer-concrete-solid" checked>
                         <span class="swatch-dot" style="background: #94a3b8;"></span>
-                        <span>Concrete Block (20 cm, Solid)</span>
+                        <span id="layer-concrete-label">Concrete Block (20 cm, Solid)</span>
                     </span>
-                    <span class="meta-tag">296..316</span>
+                    <span class="meta-tag" id="layer-concrete-range">296..316</span>
                 </label>
                 <label class="checkbox-row">
                     <span class="checkbox-left">
@@ -1960,9 +2029,9 @@
                     <span class="checkbox-left">
                         <input type="checkbox" id="layer-insulation-solid">
                         <span class="swatch-dot" style="background: #facc15;"></span>
-                        <span>Solid Thermal Insulation (8 cm)</span>
+                        <span id="layer-insul-label">Solid Thermal Insulation (8 cm)</span>
                     </span>
-                    <span class="meta-tag">316..324</span>
+                    <span class="meta-tag" id="layer-insul-range">316..324</span>
                 </label>
                 <label class="checkbox-row">
                     <span class="checkbox-left">
@@ -1970,7 +2039,7 @@
                         <span class="swatch-dot" style="background: #cbd5e1;"></span>
                         <span>Solid Screed (7 cm)</span>
                     </span>
-                    <span class="meta-tag">324..331</span>
+                    <span class="meta-tag" id="layer-screed-range">324..331</span>
                 </label>
                 <label class="checkbox-row">
                     <span class="checkbox-left">
@@ -1978,7 +2047,7 @@
                         <span class="swatch-dot" style="background: #f59e0b;"></span>
                         <span>Solid Flooring (2 cm)</span>
                     </span>
-                    <span class="meta-tag">331..333</span>
+                    <span class="meta-tag" id="layer-flooring-range">331..333</span>
                 </label>
             </section>
         </aside>

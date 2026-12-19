@@ -2134,19 +2134,57 @@
         floors3D.forEach(function (slab) {
           var isRoofSlab = slab.id.indexOf('ROOF_') === 0;
 
-          if (slab.id === 'FLOOR_BASEMENT' || slab.id === 'FLOOR_LOWER') {
+          if (slab.id === 'FLOOR_BASEMENT') {
             (slab.topCellQuads3D || []).forEach(function (q) {
               addQuad3D(bFloorLower, q[0], q[1], q[2], q[3], [0, 0, 1]);
             });
             (slab.bottomCellQuads3D || []).forEach(function (q) {
-              // Underside of FLOOR_LOWER at Z = -220 mm forms the white interior ceiling over -1 Piwnica
-              var targetBot = (slab.id === 'FLOOR_LOWER') ? bInteriorCeiling : bPlinth;
-              addQuad3D(targetBot, q[0], q[1], q[2], q[3], [0, 0, -1]);
+              addQuad3D(bPlinth, q[0], q[1], q[2], q[3], [0, 0, -1]);
             });
             (slab.sideQuads3D || []).forEach(function (sq) {
               var lp = sq.loop3D;
               var targetSide = sq.isHoleEdge ? bInteriorWall : bPlinth;
               if (lp && lp.length >= 4) addQuad3D(targetSide, lp[0], lp[1], lp[2], lp[3], sq.normal);
+            });
+          } else if (slab.id === 'FLOOR_LOWER' || slab.parentGroup === 'FLOOR_LOWER') {
+            // FLOOR_LOWER is split into 4 stacked layers (20 cm concrete excl. basement + 13 cm insulation + 7 cm screed + 2 cm flooring = 42 cm):
+            // - Top finished ground surface at Z = 0 mm comes from FLOOR_LOWER_FLOORING
+            // - Bottom white interior ceiling over -1 Piwnica at Z = -220 mm comes from FLOOR_LOWER_INSULATION
+            // - Bottom concrete soffit at Z = -420 mm comes from FLOOR_LOWER_CONCRETE
+            // - Stairwell void & exterior plinth vertical faces are emitted seamlessly by all layers without Z-fighting against BW_WEST / BW_SOUTH
+            var isTopLowerLayer = (slab.id === 'FLOOR_LOWER' || slab.id === 'FLOOR_LOWER_FLOORING');
+            var isInsulLowerLayer = (slab.id === 'FLOOR_LOWER' || slab.id === 'FLOOR_LOWER_INSULATION');
+            var isConcreteLowerLayer = (slab.id === 'FLOOR_LOWER_CONCRETE');
+
+            if (isTopLowerLayer) {
+              (slab.topCellQuads3D || []).forEach(function (q) {
+                addQuad3D(bFloorLower, q[0], q[1], q[2], q[3], [0, 0, 1]);
+              });
+            }
+            if (isInsulLowerLayer) {
+              (slab.bottomCellQuads3D || []).forEach(function (q) {
+                // Underside at Z = -220 mm forms the white interior ceiling over -1 Piwnica
+                addQuad3D(bInteriorCeiling, q[0], q[1], q[2], q[3], [0, 0, -1]);
+              });
+            } else if (isConcreteLowerLayer) {
+              (slab.bottomCellQuads3D || []).forEach(function (q) {
+                addQuad3D(bPlinth, q[0], q[1], q[2], q[3], [0, 0, -1]);
+              });
+            }
+            (slab.sideQuads3D || []).forEach(function (sq) {
+              var lp = sq.loop3D;
+              if (!lp || lp.length < 4) return;
+              if (isConcreteLowerLayer) {
+                // Skip the 2 inner vertical faces flush against BW_WEST_EXT (X=7360, Y=2790..6450) and BW_SOUTH_EXT (Y=6450, X=-285..7360)
+                var mx = 0.5 * (lp[0][0] + lp[1][0]);
+                var my = 0.5 * (lp[0][1] + lp[1][1]);
+                if ((Math.abs(mx - 7360) < 5 && my >= 2785 && my <= 6455) ||
+                    (Math.abs(my - 6450) < 5 && mx >= -290 && mx <= 7365)) {
+                  return;
+                }
+              }
+              var targetSide = sq.isHoleEdge ? bInteriorWall : bPlinth;
+              addQuad3D(targetSide, lp[0], lp[1], lp[2], lp[3], sq.normal);
             });
           } else if (slab.id === 'TERRACE_UPPER') {
             // TERRACE_UPPER (Z = 2,850..3,330 mm): top gres terrace tiles extend flush into balcony door D1's exterior reveal (X=6,115..6,315, Y=4,810..5,800)

@@ -3210,16 +3210,154 @@
                 ]
             },
             {
-                id: 'FLOOR_LOWER',
-                name: 'FLOOR_LOWER — Lower Floor Slab (Podłoga na gruncie -0.22..±0.00 m)',
+                id: 'FLOOR_LOWER_CONCRETE',
+                name: 'FLOOR_LOWER_CONCRETE — Lower Floor Concrete Slab (20 cm, -0.42..-0.22 m)',
                 floor: 'ground',
                 category: 'floor',
+                parentGroup: 'FLOOR_LOWER',
+                layerIndex: 1,
+                layerRole: 'concrete',
+                materialLabel: 'Concrete Block / Sub-base Slab (20 cm)',
+                zBottom: -420,
+                zTop: -220,
+                thickness: 200,
+                areaM2: 237.97,
+                rooms: 'All Ground Floor Rooms EXCEPT Basement Footprint (-1 Piwnica X = -285..7,360 mm, Y = 2,790..6,450 mm)',
+                specs: 'Layer 1/4 of FLOOR_LOWER (bottom) • Z = -420..-220 mm (200 mm = 20 cm concrete slab resting below FLOOR_LOWER_INSULATION) • Spans full building outer footprint everywhere EXCEPT the -1 Piwnica basement envelope (X = -285..7,360 mm, Y = 2,790..6,450 mm), meeting BW_WEST and BW_SOUTH flush',
+                footprint2D: [
+                    [20705, -290],
+                    [11715, -290],
+                    [11715, 2790],
+                    [7360, 2790],
+                    [7360, 6450],
+                    [-285, 6450],
+                    [-285, 11580],
+                    [14695, 11580],
+                    [14695, 21130],
+                    [20705, 21130],
+                    [20705, 11020],
+                    [19225, 11020],
+                    [19225, 8560],
+                    [20705, 8560]
+                ]
+            },
+            {
+                id: 'FLOOR_LOWER_INSULATION',
+                name: 'FLOOR_LOWER_INSULATION — Lower Floor Thermal Insulation (13 cm, -0.22..-0.09 m)',
+                floor: 'ground',
+                category: 'floor',
+                parentGroup: 'FLOOR_LOWER',
+                layerIndex: 2,
+                layerRole: 'insulation',
+                materialLabel: 'Thermal Insulation (13 cm)',
                 zBottom: -220,
-                zTop: 0,
-                thickness: 220,
-                areaM2: 263.78,
+                zTop: -90,
+                thickness: 130,
+                areaM2: 263.77,
                 rooms: 'All Ground Floor Rooms (0.01–0.16) + 38 cm External Walls Footprint (excluding Spiżarnia Basement Stairwell Opening)',
-                specs: 'Single monolithic 12-vertex orthogonal slab • Z = -220..0 mm (220 mm = 22 cm ground slab & screed structure) • Includes full building outer footprint underneath the 38 cm external walls (X = -285..20,705 mm, Y = -290..21,130 mm) minus the L-shaped basement stairwell opening in 0.14 Spiżarnia',
+                specs: 'Layer 2/4 of FLOOR_LOWER • Z = -220..-90 mm (130 mm = 13 cm thermal insulation resting directly on FLOOR_LOWER_CONCRETE and over the -1 Piwnica ceiling) • Water & sewage pipes on Ground Floor rest directly on FLOOR_LOWER_CONCRETE (Z = -220 mm) inside this 13 cm insulation zone',
+                footprint2D: [
+                    [20705, -290],
+                    [11715, -290],
+                    [11715, 2790],
+                    [-285, 2790],
+                    [-285, 11580],
+                    [14695, 11580],
+                    [14695, 21130],
+                    [20705, 21130],
+                    [20705, 11020],
+                    [19225, 11020],
+                    [19225, 8560],
+                    [20705, 8560]
+                ],
+                holes2D: [
+                    {
+                        id: 'VOID_SPIZARNIA_STAIRS',
+                        name: 'Wejście do piwnicy (0.14 Spiżarnia Basement Stairwell Opening)',
+                        polygon2D: [
+                            [6315, 4770],
+                            [5495, 4770],
+                            [5495, 5210],
+                            [4205, 5210],
+                            [4205, 6070],
+                            [6315, 6070]
+                        ]
+                    }
+                ],
+                excludedVoids: [
+                    {
+                        id: 'VOID_SPIZARNIA_STAIRS',
+                        name: 'Wejście do piwnicy (0.14 Spiżarnia Basement Stairwell Opening)',
+                        x1: 4205, y1: 4770, x2: 6315, y2: 6070
+                    }
+                ]
+            },
+            {
+                id: 'FLOOR_LOWER_SCREED',
+                name: 'FLOOR_LOWER_SCREED — Lower Floor Screed (7 cm, -0.09..-0.02 m)',
+                floor: 'ground',
+                category: 'floor',
+                parentGroup: 'FLOOR_LOWER',
+                layerIndex: 3,
+                layerRole: 'screed',
+                materialLabel: 'Cement Screed / Wylewka (7 cm)',
+                zBottom: -90,
+                zTop: -20,
+                thickness: 70,
+                areaM2: 263.77,
+                rooms: 'All Ground Floor Rooms (0.01–0.16) + 38 cm External Walls Footprint (excluding Spiżarnia Basement Stairwell Opening)',
+                specs: 'Layer 3/4 of FLOOR_LOWER • Z = -90..-20 mm (70 mm = 7 cm leveling & underfloor heating screed / jastrych over 13 cm thermal insulation) • Same 12-vertex footprint minus the L-shaped basement stairwell opening in 0.14 Spiżarnia',
+                footprint2D: [
+                    [20705, -290],
+                    [11715, -290],
+                    [11715, 2790],
+                    [-285, 2790],
+                    [-285, 11580],
+                    [14695, 11580],
+                    [14695, 21130],
+                    [20705, 21130],
+                    [20705, 11020],
+                    [19225, 11020],
+                    [19225, 8560],
+                    [20705, 8560]
+                ],
+                holes2D: [
+                    {
+                        id: 'VOID_SPIZARNIA_STAIRS',
+                        name: 'Wejście do piwnicy (0.14 Spiżarnia Basement Stairwell Opening)',
+                        polygon2D: [
+                            [6315, 4770],
+                            [5495, 4770],
+                            [5495, 5210],
+                            [4205, 5210],
+                            [4205, 6070],
+                            [6315, 6070]
+                        ]
+                    }
+                ],
+                excludedVoids: [
+                    {
+                        id: 'VOID_SPIZARNIA_STAIRS',
+                        name: 'Wejście do piwnicy (0.14 Spiżarnia Basement Stairwell Opening)',
+                        x1: 4205, y1: 4770, x2: 6315, y2: 6070
+                    }
+                ]
+            },
+            {
+                id: 'FLOOR_LOWER_FLOORING',
+                name: 'FLOOR_LOWER_FLOORING — Lower Floor Flooring (2 cm, -0.02..±0.00 m)',
+                floor: 'ground',
+                category: 'floor',
+                parentGroup: 'FLOOR_LOWER',
+                layerIndex: 4,
+                layerRole: 'flooring',
+                materialLabel: 'Finished Flooring / Posadzka (2 cm)',
+                zBottom: -20,
+                zTop: 0,
+                thickness: 20,
+                areaM2: 263.77,
+                rooms: 'All Ground Floor Rooms (0.01–0.16) + 38 cm External Walls Footprint (excluding Spiżarnia Basement Stairwell Opening)',
+                specs: 'Layer 4/4 of FLOOR_LOWER (top) • Z = -20..0 mm (20 mm = 2 cm finished flooring bringing Parter to ±0.00 m finished floor level; floor-standing equipment such as heat pump and tanks sit on Z = 0 mm)',
                 footprint2D: [
                     [20705, -290],
                     [11715, -290],
