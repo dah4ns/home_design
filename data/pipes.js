@@ -103,7 +103,7 @@
             gasketColorRgb: [0.76, 0.80, 0.86],
             sleeveColorHex: '#0284c7',
             sleeveColorRgb: [0.06, 0.56, 0.86],
-            diameters: [16, 20, 25, 32],
+            diameters: [16, 20, 25, 32, 40],
             defaultDiameterMm: 20,
             defaultSlopePct: 0
         },
@@ -128,7 +128,7 @@
             gasketColorRgb: [0.76, 0.80, 0.86],
             sleeveColorHex: '#e11d48',
             sleeveColorRgb: [0.88, 0.15, 0.28],
-            diameters: [16, 20, 25, 32],
+            diameters: [16, 20, 25, 32, 40],
             defaultDiameterMm: 20,
             defaultSlopePct: 0
         },
@@ -153,7 +153,7 @@
             gasketColorRgb: [0.76, 0.80, 0.86],
             sleeveColorHex: '#a855f7',
             sleeveColorRgb: [0.66, 0.33, 0.96],
-            diameters: [16, 20, 25, 32],
+            diameters: [16, 20, 25, 32, 40],
             defaultDiameterMm: 16,
             defaultSlopePct: 0
         },
@@ -281,9 +281,12 @@
     ];
 
     const tripleSlotSpec = {
-        pitchMm: 60,
-        marginMm: 26,
-        frameThicknessMm: 8,
+        pitchMm: 90,
+        minGapMm: 40,
+        marginMm: 42,
+        minLengthMm: 260,
+        minWidthMm: 100,
+        frameThicknessMm: 10,
         sleeveColorHex: '#db2777',
         sleeveColorRgb: [0.86, 0.20, 0.49],
         defaultColdDn: 20,
@@ -350,6 +353,17 @@
             systemGroup: 'water',
             label: 'Ø 32 mm (PEX/PP-R)',
             usage: 'Main domestic water supply trunk'
+        },
+        40: {
+            dn: 40,
+            outerMm: 40,
+            wallThicknessMm: 4.5,
+            socketOuterMm: 52,
+            socketLengthMm: 46,
+            recommendedSlopePct: 0,
+            systemGroup: 'water',
+            label: 'Ø 40 mm (PEX/PP-R / Main)',
+            usage: 'High-flow main water header / heat-pump primary supply & return'
         },
         50: {
             dn: 50,
@@ -805,13 +819,13 @@
                 {
                     id: 'W_DROP_COLD',
                     system: 'cold_water',
-                    p1: [12920, 3440, 3200],
-                    p2: [12920, 3440, 2400],
+                    p1: [12920, 3410, 3200],
+                    p2: [12920, 3410, 2400],
                     diameterMm: 20,
                     kind: 'floor_penetration',
                     slotGroupId: 'SLOT_WATER_102',
                     slotAxis: 'y',
-                    slotPitchMm: 60,
+                    slotPitchMm: 90,
                     label: 'Cold Water Ø20 vertical drop (3-pipe slot into 0.03 Kotłownia)'
                 },
                 {
@@ -823,26 +837,26 @@
                     kind: 'floor_penetration',
                     slotGroupId: 'SLOT_WATER_102',
                     slotAxis: 'y',
-                    slotPitchMm: 60,
+                    slotPitchMm: 90,
                     label: 'Hot Water Ø20 vertical drop (3-pipe slot into 0.03 Kotłownia)'
                 },
                 {
                     id: 'W_DROP_RECIRC',
                     system: 'recirculation',
-                    p1: [12920, 3560, 3200],
-                    p2: [12920, 3560, 2400],
+                    p1: [12920, 3590, 3200],
+                    p2: [12920, 3590, 2400],
                     diameterMm: 16,
                     kind: 'floor_penetration',
                     slotGroupId: 'SLOT_WATER_102',
                     slotAxis: 'y',
-                    slotPitchMm: 60,
+                    slotPitchMm: 90,
                     label: 'Recirculation Ø16 vertical return (3-pipe slot into 0.03 Kotłownia)'
                 },
                 {
                     id: 'W_BR_COLD',
                     system: 'cold_water',
-                    p1: [12920, 3440, 3200],
-                    p2: [11350, 3440, 3200],
+                    p1: [12920, 3410, 3200],
+                    p2: [11350, 3410, 3200],
                     diameterMm: 20,
                     kind: 'branch',
                     label: 'Cold Water Ø20 branch inside 8 cm insulation'
@@ -859,8 +873,8 @@
                 {
                     id: 'W_BR_RECIRC',
                     system: 'recirculation',
-                    p1: [12920, 3560, 3200],
-                    p2: [11350, 3560, 3200],
+                    p1: [12920, 3590, 3200],
+                    p2: [11350, 3590, 3200],
                     diameterMm: 16,
                     kind: 'branch',
                     label: 'Recirculation Ø16 return inside 8 cm insulation'
@@ -901,6 +915,9 @@
 
         // === WATER SOFTENING EQUIPMENT (ZMIĘKCZACZE WODY — KOTŁOWNIA) ===
         { id: 'ws_ecowater_400_boost', name: 'EcoWater 400 Boost', shortName: 'EcoWater 400', category: 'equipment', trades: ['water'], angleDeg: 0, isVertical: true, wallMountable: true, isFloorStanding: true, hasSecondaryDn: false, description: 'EcoWater eVOLUTION 400 Boost Compact Wi-Fi Water Softener (355×510×1140 mm, 17.6 L resin, 110 kg salt, 1" SDV bypass @ 970 mm, ports IN/OUT/DRAIN/OVFL)' },
+
+        // === DOMESTIC WATER VALVES & INLINE ARMATURE ===
+        { id: 'water_shutoff_valve', name: 'Shut-Off Valve', shortName: 'Shut-Off', category: 'valve', trades: ['water'], angleDeg: 0, isVertical: false, inlinePipeMountable: true, hasSecondaryDn: false, description: 'Inline brass ball shut-off valve (Zawór kulowy odcinający) — click directly onto any existing horizontal or vertical water pipe to place' },
 
         // === SANITARY & UNIVERSAL VERTICAL ELBOWS ===
         { id: 'elbow_88_floor', name: '88° Floor ↓→↘', shortName: '88° Floor', category: 'vertical', trades: ['sewage'], angleDeg: 88, isVertical: true, hasSecondaryDn: false, description: 'Starts vertical from floor (jastrych) and bends 88° into a 2% declining pipe (kolano 88° wyjście z podłogi)' },

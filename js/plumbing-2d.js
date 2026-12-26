@@ -994,12 +994,102 @@
         };
     }
 
+    function findInlinePipeSnapElev2D(uRaw, zRaw, thresholdMm, targetTrade) {
+        const sc = getActiveScope();
+        const cutDepth = getElevDepthCoord();
+        const vRaw = -zRaw;
+        let best = null;
+        let bestDist = thresholdMm || 110;
+        let bestDepthDiff = Infinity;
+
+        compiledPipes.forEach(pipe => {
+            if (!isTradeVisible(pipe.trade)) return;
+            (pipe.segments || []).forEach(seg => {
+                if (!isTradeVisible(seg.trade)) return;
+                if (targetTrade && seg.trade !== targetTrade) return;
+                if (!isElevPointInScope(seg.p1[0], seg.p1[1], sc) && !isElevPointInScope(seg.p2[0], seg.p2[1], sc)) return;
+                const dMid = 0.5 * (worldToElevDepth(seg.p1[0], seg.p1[1]) + worldToElevDepth(seg.p2[0], seg.p2[1]));
+                const depthDiff = Math.abs(dMid - cutDepth);
+                if (!state.elevShowAllDepth && depthDiff > 450) return;
+
+                const [u1, v1] = worldToElevUV(seg.p1[0], seg.p1[1], seg.p1[2]);
+                const [u2, v2] = worldToElevUV(seg.p2[0], seg.p2[1], seg.p2[2]);
+                const du = u2 - u1, dv = v2 - v1;
+                const len2 = du * du + dv * dv;
+                let t = 0.5;
+                let dist;
+                if (len2 < 4) {
+                    dist = Math.hypot(uRaw - u1, vRaw - v1);
+                } else {
+                    t = Math.max(0.02, Math.min(0.98, ((uRaw - u1) * du + (vRaw - v1) * dv) / len2));
+                    dist = Math.hypot(uRaw - (u1 + t * du), vRaw - (v1 + t * dv));
+                }
+                if (dist > thresholdMm) return;
+                const better = !best || (Math.abs(dist - bestDist) <= 14 ? (depthDiff < bestDepthDiff) : (dist < bestDist));
+                if (better) {
+                    bestDist = dist;
+                    bestDepthDiff = depthDiff;
+                    const px = Math.round(seg.p1[0] + t * (seg.p2[0] - seg.p1[0]));
+                    const py = Math.round(seg.p1[1] + t * (seg.p2[1] - seg.p1[1]));
+                    const pz = Math.round(seg.p1[2] + t * (seg.p2[2] - seg.p1[2]));
+                    const dx = seg.p2[0] - seg.p1[0], dy = seg.p2[1] - seg.p1[1];
+                    const hLen = Math.hypot(dx, dy);
+                    const isVertSeg = Boolean(seg.isVertical || hLen < 20);
+                    const yaw = isVertSeg
+                        ? state.fittingYawDeg
+                        : Math.round((((Math.atan2(dy, dx) * 180) / Math.PI) % 360 + 360) % 360);
+                    best = {
+                        kind: 'inline_pipe',
+                        pipeId: pipe.id,
+                        segmentId: seg.id,
+                        pt: [px, py, pz],
+                        yawDeg: yaw,
+                        valveVertical: isVertSeg,
+                        system: seg.system,
+                        diameterMm: seg.diameterMm,
+                        label: seg.label || `${seg.systemName || 'Water'} Ø${seg.diameterMm}`
+                    };
+                }
+            });
+        });
+        return best;
+    }
+
     function computeElbowPreviewElevAt(uRaw, vRaw, bypassSnap) {
-        const snap = computeSnappedTargetElev2D(uRaw, vRaw, bypassSnap);
+        const freeAlt = Boolean(bypassSnap || state.altFreeKey);
         const fitType = state.activeFittingType;
         const primaryDn = getEffectiveFittingPrimaryDn(fitType);
         const secDn = getEffectiveSecondaryDn();
         const fitOpts = getActiveFittingOpts();
+
+        // Inline Water Shut-Off Valve snaps anywhere along any existing horizontal or vertical water pipe!
+        if (fitType === 'water_shutoff_valve' && !freeAlt && state.pipeSnap) {
+            const inlineHit = findInlinePipeSnapElev2D(uRaw, -vRaw, 110, 'water');
+            if (inlineHit) {
+                const fittingObj = Object.assign({
+                    id: 'PREVIEW',
+                    type: fitType,
+                    system: inlineHit.system,
+                    diameterMm: inlineHit.diameterMm,
+                    secondaryDiameterMm: secDn,
+                    pos: inlineHit.pt.slice(),
+                    yawDeg: inlineHit.yawDeg,
+                    flip: state.fittingFlip,
+                    valveVertical: inlineHit.valveVertical,
+                    valveClosed: false,
+                    hostSegmentId: inlineHit.segmentId
+                }, fitOpts);
+                return {
+                    fitting: fittingObj,
+                    geom: PipeStore.computeFittingWorldGeom(fittingObj),
+                    snappedToPipe: inlineHit,
+                    snappedToWall: null,
+                    attachedPortId: null
+                };
+            }
+        }
+
+        const snap = computeSnappedTargetElev2D(uRaw, vRaw, bypassSnap);
         const yawDeg = state.fittingYawDeg;
         const fittingObj = Object.assign({
             id: 'PREVIEW',
@@ -1148,6 +1238,80 @@
         return { x, y, z1, z2, profileAngleDeg, wallHit, pipeHit, pipeId };
     }
 
+    function findInlinePipeSnap2D(wx, wy, thresholdMm, targetTrade) {
+        const planFloor = getActivePlanFloor();
+        const preferredZ = Number(state.routeZMm) || 0;
+        let best = null;
+        let bestDist = thresholdMm || 110;
+        let bestZDiff = Infinity;
+
+        compiledPipes.forEach(pipe => {
+            if (!isTradeVisible(pipe.trade)) return;
+            (pipe.segments || []).forEach(seg => {
+                if (!isTradeVisible(seg.trade)) return;
+                if (targetTrade && seg.trade !== targetTrade) return;
+                if (!isSegmentOnPlanFloor(seg, planFloor)) return;
+
+                if (seg.isVertical) {
+                    const dist = Math.hypot(wx - seg.p1[0], wy - seg.p1[1]);
+                    if (dist > thresholdMm) return;
+                    const zLo = Math.min(seg.p1[2], seg.p2[2]);
+                    const zHi = Math.max(seg.p1[2], seg.p2[2]);
+                    const zMid = (zHi - zLo >= 140)
+                        ? Math.round(Math.max(zLo + 65, Math.min(zHi - 65, preferredZ >= zLo && preferredZ <= zHi ? preferredZ : (0.5 * (zLo + zHi)))))
+                        : Math.round(0.5 * (zLo + zHi));
+                    const zDiff = Math.abs(zMid - preferredZ);
+                    const better = !best || (Math.abs(dist - bestDist) <= 16 ? (zDiff < bestZDiff) : (dist < bestDist));
+                    if (better) {
+                        bestDist = dist;
+                        bestZDiff = zDiff;
+                        best = {
+                            kind: 'inline_pipe',
+                            pipeId: pipe.id,
+                            segmentId: seg.id,
+                            pt: [Math.round(seg.p1[0]), Math.round(seg.p1[1]), zMid],
+                            yawDeg: state.fittingYawDeg,
+                            valveVertical: true,
+                            system: seg.system,
+                            diameterMm: seg.diameterMm,
+                            label: seg.label || `${seg.systemName || 'Water'} Ø${seg.diameterMm} riser`
+                        };
+                    }
+                    return;
+                }
+
+                const dx = seg.p2[0] - seg.p1[0];
+                const dy = seg.p2[1] - seg.p1[1];
+                const len2 = dx * dx + dy * dy;
+                if (len2 < 25) return;
+                const t = Math.max(0.02, Math.min(0.98, ((wx - seg.p1[0]) * dx + (wy - seg.p1[1]) * dy) / len2));
+                const px = seg.p1[0] + t * dx;
+                const py = seg.p1[1] + t * dy;
+                const pz = seg.p1[2] + t * (seg.p2[2] - seg.p1[2]);
+                const dist = Math.hypot(wx - px, wy - py);
+                if (dist > thresholdMm) return;
+                const zDiff = Math.abs(pz - preferredZ);
+                const better = !best || (Math.abs(dist - bestDist) <= 16 ? (zDiff < bestZDiff) : (dist < bestDist));
+                if (better) {
+                    bestDist = dist;
+                    bestZDiff = zDiff;
+                    best = {
+                        kind: 'inline_pipe',
+                        pipeId: pipe.id,
+                        segmentId: seg.id,
+                        pt: [Math.round(px), Math.round(py), Math.round(pz)],
+                        yawDeg: Math.round((((Math.atan2(dy, dx) * 180) / Math.PI) % 360 + 360) % 360),
+                        valveVertical: false,
+                        system: seg.system,
+                        diameterMm: seg.diameterMm,
+                        label: seg.label || `${seg.systemName || 'Water'} Ø${seg.diameterMm}`
+                    };
+                }
+            });
+        });
+        return best;
+    }
+
     function computeElbowPreviewAt(rawX, rawY, bypassSnap) {
         const freeAlt = Boolean(bypassSnap || state.altFreeKey);
         const fitType = state.activeFittingType;
@@ -1155,6 +1319,34 @@
         const primaryDn = getEffectiveFittingPrimaryDn(fitType);
         const secDn = getEffectiveSecondaryDn();
         const fitOpts = getActiveFittingOpts();
+
+        // Inline Water Shut-Off Valve snaps magnetically anywhere along ANY existing water pipe (horizontal or vertical)!
+        if (fitType === 'water_shutoff_valve' && !freeAlt && state.pipeSnap) {
+            const inlineHit = findInlinePipeSnap2D(rawX, rawY, 110, 'water');
+            if (inlineHit) {
+                const fitting = Object.assign({
+                    id: 'PREVIEW',
+                    type: fitType,
+                    system: inlineHit.system,
+                    diameterMm: inlineHit.diameterMm,
+                    secondaryDiameterMm: secDn,
+                    pos: inlineHit.pt.slice(),
+                    yawDeg: inlineHit.yawDeg,
+                    flip: state.fittingFlip,
+                    valveVertical: inlineHit.valveVertical,
+                    valveClosed: false,
+                    hostSegmentId: inlineHit.segmentId
+                }, fitOpts);
+                return {
+                    fitting,
+                    geom: PipeStore.computeFittingWorldGeom(fitting),
+                    snappedToPipe: inlineHit,
+                    snappedToWall: null,
+                    attachedPortId: null
+                };
+            }
+        }
+
         let pos = [
             freeAlt ? Math.round(rawX) : snapCoordToGrid(rawX),
             freeAlt ? Math.round(rawY) : snapCoordToGrid(rawY),
@@ -1876,6 +2068,116 @@
         parentG.appendChild(g);
     }
 
+    function drawShutoffValveSymbol2D(fg, fit, geom, projectFn, isSel, isPrev) {
+        const ports = Array.isArray(geom.ports) ? geom.ports : [];
+        const pCenter = projectFn(fit.pos);
+        const pA = ports[0] ? projectFn(ports[0].pt) : pCenter;
+        const pB = ports[1] ? projectFn(ports[1].pt) : pCenter;
+        const dx = pB[0] - pA[0];
+        const dy = pB[1] - pA[1];
+        const span = Math.hypot(dx, dy);
+        const sysSpec = PipeStore.getSystemSpec(fit.system);
+        const handleCol = fit.system === 'hot_water'
+            ? '#ef4444'
+            : (fit.system === 'recirculation' ? '#a855f7' : '#3b82f6');
+        const brassFill = isSel ? '#fde047' : '#eab308';
+        const brassStroke = isSel ? '#ffffff' : '#422006';
+        const cursorStyle = (!isPrev && state.toolMode === 'select') ? 'cursor: grab;' : '';
+        const vG = svgEl('g', {
+            'data-valve-symbol': isPrev ? 'preview' : (fit.id || 'valve'),
+            style: cursorStyle
+        });
+
+        if (span >= 14) {
+            // Standard ISO MEP Inline Shut-Off Valve Bowtie Symbol (▷◁) + Color-Coded Lever Handle!
+            const ux = dx / span, uy = dy / span;
+            const nx = -uy, ny = ux;
+            const halfLen = Math.max(span * 0.55, 36);
+            const halfW = Math.max((fit.diameterMm || 20) * 1.05, 30);
+            const ax = pCenter[0] - ux * halfLen, ay = pCenter[1] - uy * halfLen;
+            const bx = pCenter[0] + ux * halfLen, by = pCenter[1] + uy * halfLen;
+
+            const t1Pts = `${(ax - nx * halfW).toFixed(1)},${(ay - ny * halfW).toFixed(1)} ${(ax + nx * halfW).toFixed(1)},${(ay + ny * halfW).toFixed(1)} ${pCenter[0].toFixed(1)},${pCenter[1].toFixed(1)}`;
+            const t2Pts = `${(bx - nx * halfW).toFixed(1)},${(by - ny * halfW).toFixed(1)} ${(bx + nx * halfW).toFixed(1)},${(by + ny * halfW).toFixed(1)} ${pCenter[0].toFixed(1)},${pCenter[1].toFixed(1)}`;
+
+            vG.appendChild(svgEl('polygon', {
+                points: t1Pts,
+                fill: brassFill, stroke: brassStroke,
+                'stroke-width': isSel ? 12 : 8, 'stroke-linejoin': 'round'
+            }));
+            vG.appendChild(svgEl('polygon', {
+                points: t2Pts,
+                fill: brassFill, stroke: brassStroke,
+                'stroke-width': isSel ? 12 : 8, 'stroke-linejoin': 'round'
+            }));
+
+            const sSign = fit.flip ? -1 : 1;
+            const stemLen = halfW + 24;
+            const sx = pCenter[0] + nx * sSign * stemLen;
+            const sy = pCenter[1] + ny * sSign * stemLen;
+            vG.appendChild(svgEl('line', {
+                x1: pCenter[0].toFixed(1), y1: pCenter[1].toFixed(1),
+                x2: sx.toFixed(1), y2: sy.toFixed(1),
+                stroke: brassStroke, 'stroke-width': 12, 'stroke-linecap': 'round'
+            }));
+            const levHalf = Math.max(halfLen * 0.92, 34);
+            const lx1 = fit.valveClosed ? (sx - nx * sSign * 14) : (sx - ux * (levHalf * 0.28));
+            const ly1 = fit.valveClosed ? (sy - ny * sSign * 14) : (sy - uy * (levHalf * 0.28));
+            const lx2 = fit.valveClosed ? (sx + nx * sSign * levHalf) : (sx + ux * sSign * levHalf);
+            const ly2 = fit.valveClosed ? (sy + ny * sSign * levHalf) : (sy + uy * sSign * levHalf);
+            vG.appendChild(svgEl('line', {
+                x1: lx1.toFixed(1), y1: ly1.toFixed(1),
+                x2: lx2.toFixed(1), y2: ly2.toFixed(1),
+                stroke: '#070b14', 'stroke-width': 22, 'stroke-linecap': 'round'
+            }));
+            vG.appendChild(svgEl('line', {
+                x1: lx1.toFixed(1), y1: ly1.toFixed(1),
+                x2: lx2.toFixed(1), y2: ly2.toFixed(1),
+                stroke: handleCol, 'stroke-width': 13, 'stroke-linecap': 'round'
+            }));
+            vG.appendChild(svgEl('circle', {
+                cx: pCenter[0].toFixed(1), cy: pCenter[1].toFixed(1), r: 12,
+                fill: handleCol, stroke: '#ffffff', 'stroke-width': 4
+            }));
+        } else {
+            // End-on projection (vertical riser valve seen in Top-Down 2D Plan) -> crisp brass collar + protruding lever!
+            const rC = Math.max((fit.diameterMm || 20) * 0.92, 26);
+            vG.appendChild(svgEl('circle', {
+                cx: pCenter[0].toFixed(1), cy: pCenter[1].toFixed(1), r: rC.toFixed(1),
+                fill: brassFill, stroke: brassStroke, 'stroke-width': isSel ? 12 : 8
+            }));
+            const rad = ((Number(fit.yawDeg) || 0) * Math.PI) / 180;
+            const sSign = fit.flip ? -1 : 1;
+            const dirWorldX = -Math.sin(rad) * sSign;
+            const dirWorldY = Math.cos(rad) * sSign;
+            const pTip = projectFn([fit.pos[0] + dirWorldX * (rC + 42), fit.pos[1] + dirWorldY * (rC + 42), fit.pos[2]]);
+            vG.appendChild(svgEl('line', {
+                x1: pCenter[0].toFixed(1), y1: pCenter[1].toFixed(1),
+                x2: pTip[0].toFixed(1), y2: pTip[1].toFixed(1),
+                stroke: '#070b14', 'stroke-width': 22, 'stroke-linecap': 'round'
+            }));
+            vG.appendChild(svgEl('line', {
+                x1: pCenter[0].toFixed(1), y1: pCenter[1].toFixed(1),
+                x2: pTip[0].toFixed(1), y2: pTip[1].toFixed(1),
+                stroke: handleCol, 'stroke-width': 13, 'stroke-linecap': 'round'
+            }));
+            vG.appendChild(svgEl('circle', {
+                cx: pCenter[0].toFixed(1), cy: pCenter[1].toFixed(1), r: 11,
+                fill: sysSpec.colorHex, stroke: '#ffffff', 'stroke-width': 4
+            }));
+        }
+
+        if (isPrev) {
+            vG.appendChild(svgEl('circle', {
+                cx: pCenter[0].toFixed(1), cy: pCenter[1].toFixed(1),
+                r: Math.max((fit.diameterMm || 20) * 1.45, 48).toFixed(1),
+                fill: 'rgba(250, 204, 21, 0.14)', stroke: '#facc15',
+                'stroke-width': 8, 'stroke-dasharray': '18,12', 'pointer-events': 'none'
+            }));
+        }
+        fg.appendChild(vG);
+    }
+
     function render2DElevation(svg, sc, planFloor) {
         const isFront = (state.view2DMode === 'front_xz');
         const cutDepth = getElevDepthCoord();
@@ -2158,6 +2460,14 @@
                 pipesG.appendChild(cG);
             } else {
                 const cap = isFlat ? 'butt' : 'round';
+                const hasElevCurve = Array.isArray(seg.centerline3D) && seg.centerline3D.length > 2;
+                let elevPathD = '';
+                if (hasElevCurve) {
+                    elevPathD = seg.centerline3D.map((pt, pIdx) => {
+                        const [eu, ev] = worldToElevUV(pt[0], pt[1], pt[2]);
+                        return `${pIdx === 0 ? 'M' : 'L'} ${eu.toFixed(1)} ${ev.toFixed(1)}`;
+                    }).join(' ');
+                }
                 if (isRecup && seg.insulated) {
                     pipesG.appendChild(svgEl('line', {
                         x1: u1, y1: v1, x2: u2, y2: v2,
@@ -2170,13 +2480,26 @@
                         : [p1D, p2D];
                     const [lu1, lv1] = worldToElevUV(lp1[0], lp1[1], lp1[2]);
                     const [lu2, lv2] = worldToElevUV(lp2[0], lp2[1], lp2[2]);
-                    pipesG.appendChild(svgEl('line', {
+                    pipesG.appendChild(svgEl(hasElevCurve ? 'path' : 'line', hasElevCurve ? {
+                        d: elevPathD, fill: 'none',
+                        stroke: isSelSeg ? '#ffffff' : '#94a3b8',
+                        'stroke-width': segOuterDia + (isSelSeg ? 12 : 4), 'stroke-linecap': cap, 'stroke-linejoin': 'round',
+                        opacity: String(0.9 * opVal), 'pointer-events': 'none'
+                    } : {
                         x1: lu1, y1: lv1, x2: lu2, y2: lv2,
                         stroke: isSelSeg ? '#ffffff' : '#94a3b8',
                         'stroke-width': segOuterDia + (isSelSeg ? 12 : 4), 'stroke-linecap': cap,
                         opacity: String(0.9 * opVal), 'pointer-events': 'none'
                     }));
-                    pipesG.appendChild(svgEl('line', {
+                    pipesG.appendChild(svgEl(hasElevCurve ? 'path' : 'line', hasElevCurve ? {
+                        d: elevPathD, fill: 'none',
+                        stroke: '#475569',
+                        'stroke-width': segOuterDia, 'stroke-linecap': cap, 'stroke-linejoin': 'round',
+                        opacity: String(0.86 * opVal),
+                        'data-lagging-for': seg.id,
+                        'data-outer-dia': String(segOuterDia),
+                        'pointer-events': 'none'
+                    } : {
                         x1: lu1, y1: lv1, x2: lu2, y2: lv2,
                         stroke: '#475569',
                         'stroke-width': segOuterDia, 'stroke-linecap': cap,
@@ -2186,13 +2509,25 @@
                         'pointer-events': 'none'
                     }));
                 }
-                pipesG.appendChild(svgEl('line', {
+                pipesG.appendChild(svgEl(hasElevCurve ? 'path' : 'line', hasElevCurve ? {
+                    d: elevPathD, fill: 'none',
+                    stroke: isSelSeg ? '#ffffff' : sysSpec.borderHex,
+                    'stroke-width': segLag > 0 ? (strokeW + 4) : (strokeW + (isSelSeg ? 20 : 12)), 'stroke-linecap': cap, 'stroke-linejoin': 'round',
+                    opacity: String(opVal), 'pointer-events': 'none'
+                } : {
                     x1: u1, y1: v1, x2: u2, y2: v2,
                     stroke: isSelSeg ? '#ffffff' : sysSpec.borderHex,
                     'stroke-width': segLag > 0 ? (strokeW + 4) : (strokeW + (isSelSeg ? 20 : 12)), 'stroke-linecap': cap,
                     opacity: String(opVal), 'pointer-events': 'none'
                 }));
-                const mainLine = svgEl('line', {
+                const mainLine = svgEl(hasElevCurve ? 'path' : 'line', hasElevCurve ? {
+                    d: elevPathD, fill: 'none',
+                    stroke: isSelSeg ? sysSpec.highlightHex : sysSpec.colorHex,
+                    'stroke-width': strokeW, 'stroke-linecap': cap, 'stroke-linejoin': 'round',
+                    opacity: String(opVal),
+                    'data-seg-id': seg.id,
+                    style: 'cursor: pointer;'
+                } : {
                     x1: u1, y1: v1, x2: u2, y2: v2,
                     stroke: isSelSeg ? sysSpec.highlightHex : sysSpec.colorHex,
                     'stroke-width': strokeW, 'stroke-linecap': cap,
@@ -2246,6 +2581,9 @@
                 'data-fit-id': isPrev ? 'preview' : (fit.id || '')
             });
 
+            if (fit.type === 'water_shutoff_valve') {
+                drawShutoffValveSymbol2D(fg, fit, geom, p => worldToElevUV(p[0], p[1], p[2]), isSel, isPrev);
+            } else {
             (geom.boxes || []).forEach(bx => {
                 if (!Array.isArray(bx.poly2D) || bx.poly2D.length < 3) return;
                 let uMin = Infinity, uMax = -Infinity;
@@ -2330,6 +2668,7 @@
                     style: (!isPrev && state.toolMode === 'select') ? 'cursor: grab;' : ''
                 }));
             });
+            }
 
             // HRV Unit / Heat Pump / Storage Tank color-coded port badges (open ports only; connected ports get smooth elbows!)
             const connPortSet = new Set(Array.isArray(fit.connectedPortIds) ? fit.connectedPortIds : []);
@@ -2907,9 +3246,29 @@
             let d = `M ${sx1.toFixed(1)} ${sy1.toFixed(1)}`;
             let curS = 0;
             crossovers.forEach(cr => {
+                const items = Array.isArray(cr.crossedItems) && cr.crossedItems.length > 0 ? cr.crossedItems : null;
+                const baseDia = cr.crossedOuterDiaMm || cr.coldDiameterMm || 20;
+                if (items && items.length >= 2) {
+                    // Wide smooth overpass bridge spanning across ALL side-by-side crossed pipes (e.g. Cold + Hot)
+                    const sVals = items.map(it => (toSvgX(it.x) - sx1) * ux + (it.y - sy1) * uy).sort((a, b) => a - b);
+                    const pad = Math.max(baseDia * 1.1, 26);
+                    const sA = Math.max(curS, sVals[0] - pad);
+                    const sB = Math.min(len, sVals[sVals.length - 1] + pad);
+                    if (sB - sA < 16) return;
+                    const hopH = Math.min(Math.max(baseDia * 1.45, 42), 78);
+                    const ax = sx1 + ux * sA, ay = sy1 + uy * sA;
+                    const bx = sx1 + ux * sB, by = sy1 + uy * sB;
+                    const c1x = sx1 + ux * sVals[0] + px * hopH * 1.35;
+                    const c1y = sy1 + uy * sVals[0] + py * hopH * 1.35;
+                    const c2x = sx1 + ux * sVals[sVals.length - 1] + px * hopH * 1.35;
+                    const c2y = sy1 + uy * sVals[sVals.length - 1] + py * hopH * 1.35;
+                    d += ` L ${ax.toFixed(1)} ${ay.toFixed(1)} C ${c1x.toFixed(1)} ${c1y.toFixed(1)} ${c2x.toFixed(1)} ${c2y.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`;
+                    curS = sB;
+                    return;
+                }
                 const scx = toSvgX(cr.x), scy = cr.y;
                 const sMid = (scx - sx1) * ux + (scy - sy1) * uy;
-                const hopR = Math.min(Math.max((cr.coldDiameterMm || 20) * 1.25, 28), Math.max(12, Math.min(sMid - curS, len - sMid) * 0.92));
+                const hopR = Math.min(Math.max(baseDia * 1.25, 28), Math.max(12, Math.min(sMid - curS, len - sMid) * 0.92));
                 if (hopR < 8) return;
                 const sA = Math.max(curS, sMid - hopR);
                 const sB = Math.min(len, sMid + hopR);
@@ -3291,6 +3650,10 @@
                 'data-fit-id': isPrev ? 'preview' : (fit.id || '')
             });
 
+            const isHpEquip = (fit.type === 'hp_nibe_s1157' || fit.type === 'hp_tank_bast9030' || fit.type === 'hp_buffer_ukv100' || fit.type === 'ws_ecowater_400_boost');
+            if (fit.type === 'water_shutoff_valve') {
+                drawShutoffValveSymbol2D(fg, fit, geom, p => [toSvgX(p[0]), p[1]], isSel, isPrev);
+            } else {
             // Draw Equipment Cabinets / Manifold Plenums / Diffuser Boxes first
             (geom.boxes || []).forEach(bx => {
                 if (!Array.isArray(bx.poly2D) || bx.poly2D.length < 3) return;
@@ -3309,7 +3672,6 @@
             });
 
             // Draw curved / straight branches & spigots
-            const isHpEquip = (fit.type === 'hp_nibe_s1157' || fit.type === 'hp_tank_bast9030' || fit.type === 'hp_buffer_ukv100' || fit.type === 'ws_ecowater_400_boost');
             (geom.branches || []).forEach(br => {
                 const brPts = Array.isArray(br.drawPts) ? br.drawPts : br.pts;
                 if (!brPts || brPts.length < 2) return;
@@ -3416,6 +3778,7 @@
                     }));
                 }
             });
+            }
 
             // Flared Socket Bell collars & dark EPDM rings at horizontal ports; vertical drop/rise ring at vertical ports
             if (fit.type !== 'recup_unit' && !isHpEquip) {
@@ -3855,10 +4218,18 @@
             svg.appendChild(penG);
         } else if (state.snappedPreview2D && state.toolMode === 'triple_drop') {
             const pv = state.snappedPreview2D;
-            const pitch = (catalog.tripleSlotSpec && catalog.tripleSlotSpec.pitchMm) || 60;
+            const slotSpec = catalog.tripleSlotSpec || {};
+            const basePitch = Number(state.tripleSlotPitchMm) || slotSpec.pitchMm || 90;
+            const minGap = slotSpec.minGapMm || 40;
+            const margin = slotSpec.marginMm || 42;
+            const minLong = slotSpec.minLengthMm || 260;
+            const minShort = slotSpec.minWidthMm || 100;
+            const lagMm = Number(state.activeLaggingMm) || 0;
             const maxDn = Math.max(state.tripleColdDn, state.tripleHotDn, state.tripleRecircDn);
-            const longSpan = Math.ceil((pitch * 2 + maxDn + 52) / 10) * 10;
-            const shortSpan = Math.max(76, Math.ceil((maxDn + 52) / 10) * 10);
+            const maxOuter = maxDn + 2 * lagMm;
+            const pitch = Math.max(basePitch, Math.ceil((maxOuter + minGap) / 5) * 5);
+            const longSpan = Math.max(minLong, Math.ceil((pitch * 2 + maxOuter + margin * 2) / 10) * 10);
+            const shortSpan = Math.max(minShort, Math.ceil((maxOuter + margin * 2) / 10) * 10);
             const xSpan = state.tripleSlotAxis === 'x' ? longSpan : shortSpan;
             const ySpan = state.tripleSlotAxis === 'y' ? longSpan : shortSpan;
 
@@ -3882,9 +4253,15 @@
             triPipes.forEach(tp => {
                 const tx = state.tripleSlotAxis === 'x' ? toSvgX(pv.x + tp.off) : pvx;
                 const ty = state.tripleSlotAxis === 'y' ? (pvy + tp.off) : pvy;
+                if (lagMm > 0) {
+                    slotG.appendChild(svgEl('circle', {
+                        cx: tx, cy: ty, r: (tp.dn * 0.5 + lagMm),
+                        fill: 'rgba(71, 85, 105, 0.72)', stroke: '#cbd5e1', 'stroke-width': 4
+                    }));
+                }
                 slotG.appendChild(svgEl('circle', {
-                    cx: tx, cy: ty, r: Math.max(tp.dn * 0.72, 16),
-                    fill: tp.col, stroke: '#ffffff', 'stroke-width': 7
+                    cx: tx, cy: ty, r: lagMm > 0 ? (tp.dn * 0.5) : Math.max(tp.dn * 0.72, 16),
+                    fill: tp.col, stroke: '#ffffff', 'stroke-width': lagMm > 0 ? 4 : 7
                 }));
             });
 
@@ -3982,6 +4359,8 @@
             isFittingOnPlanFloor,
             findPipeSnap2D,
             findPipeSnapElev2D,
+            findInlinePipeSnap2D,
+            findInlinePipeSnapElev2D,
             computeSnappedTargetElev2D,
             computeElbowPreviewElevAt,
             resolveMeasureSnapElev2D,

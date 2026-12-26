@@ -238,6 +238,17 @@
             gap: 5px;
         }
 
+        .btn-grid-5 {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 4px;
+        }
+
+        .btn-grid-5 .ctrl-btn {
+            padding: 6px 4px;
+            font-size: 11px;
+        }
+
         .ctrl-btn {
             border: 1px solid rgba(148, 163, 184, 0.26);
             background: rgba(15, 23, 42, 0.85);
@@ -354,6 +365,19 @@
             border-color: #f0abfc;
             color: #ffffff;
             box-shadow: 0 2px 12px rgba(219, 39, 119, 0.38);
+        }
+
+        .ctrl-btn.valve-tool {
+            border-color: rgba(234, 179, 8, 0.55);
+            color: #fde68a;
+            background: rgba(113, 63, 18, 0.28);
+        }
+
+        .ctrl-btn.valve-tool:hover, .ctrl-btn.valve-tool.active {
+            background: linear-gradient(135deg, #ca8a04, #a16207);
+            border-color: #fde047;
+            color: #ffffff;
+            box-shadow: 0 2px 10px rgba(234, 179, 8, 0.35);
         }
 
         .ctrl-btn.sys-sewage.active {
@@ -1467,6 +1491,152 @@
         .port-btn-grid.compact {
             grid-template-columns: repeat(4, 1fr);
         }
+
+        /* Top-Bar Plumbing Setup Version Switcher & Modal */
+        .version-bar {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 6px;
+            border-radius: 9px;
+            background: rgba(2, 6, 23, 0.78);
+            border: 1px solid rgba(56, 189, 248, 0.34);
+            flex-wrap: wrap;
+        }
+
+        .version-label {
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: #7dd3fc;
+            padding-left: 3px;
+            white-space: nowrap;
+        }
+
+        .version-select {
+            background: rgba(15, 23, 42, 0.96);
+            color: #f8fafc;
+            border: 1px solid rgba(148, 163, 184, 0.34);
+            border-radius: 6px;
+            padding: 4px 8px;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 600;
+            min-width: 165px;
+            max-width: 245px;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .version-select:focus {
+            border-color: #38bdf8;
+        }
+
+        .ver-btn {
+            border: 1px solid rgba(148, 163, 184, 0.28);
+            background: rgba(30, 41, 59, 0.85);
+            color: #e2e8f0;
+            font-family: inherit;
+            font-size: 11.5px;
+            font-weight: 600;
+            padding: 4px 8px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.14s ease;
+            white-space: nowrap;
+        }
+
+        .ver-btn:hover:not(:disabled) {
+            background: rgba(56, 189, 248, 0.20);
+            border-color: #38bdf8;
+            color: #ffffff;
+        }
+
+        .ver-btn.duplicate {
+            border-color: rgba(56, 189, 248, 0.42);
+            color: #bae6fd;
+        }
+
+        .ver-btn.new-empty {
+            border-color: rgba(16, 185, 129, 0.48);
+            color: #a7f3d0;
+        }
+
+        .ver-btn.new-empty:hover:not(:disabled) {
+            background: rgba(16, 185, 129, 0.24);
+            border-color: #34d399;
+            color: #ffffff;
+        }
+
+        .ver-btn.icon-only {
+            padding: 4px 7px;
+        }
+
+        .ver-btn.danger:hover:not(:disabled) {
+            background: rgba(244, 63, 94, 0.25);
+            border-color: #fb7185;
+            color: #ffe4e6;
+        }
+
+        .ver-btn:disabled {
+            opacity: 0.36;
+            cursor: not-allowed;
+        }
+
+        .version-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 6, 23, 0.72);
+            backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+            padding: 16px;
+        }
+
+        .version-modal {
+            width: 100%;
+            max-width: 420px;
+            background: rgba(15, 23, 42, 0.98);
+            border: 1px solid rgba(56, 189, 248, 0.42);
+            border-radius: 13px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+            box-shadow: 0 22px 55px rgba(0, 0, 0, 0.65);
+        }
+
+        .version-modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 15px;
+            font-weight: 700;
+            color: #f8fafc;
+        }
+
+        .version-modal-desc {
+            font-size: 12.5px;
+            line-height: 1.45;
+            color: #cbd5e1;
+        }
+
+        .version-modal-error {
+            font-size: 12px;
+            color: #fda4af;
+            font-weight: 600;
+        }
+
+        .version-modal-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            margin-top: 2px;
+        }
     </style>
 </head>
 
@@ -1479,6 +1649,14 @@
                 <button type="button" class="view-mode-btn active" id="mode-split-btn">Split 2D + 3D</button>
                 <button type="button" class="view-mode-btn" id="mode-2d-btn">2D Plan Only</button>
                 <button type="button" class="view-mode-btn" id="mode-3d-btn">3D Cutaway Only</button>
+            </div>
+            <div class="version-bar" id="version-bar" role="group" aria-label="Plumbing setup versions">
+                <span class="version-label">📁 Setup</span>
+                <select class="version-select" id="version-select" aria-label="Active plumbing setup version"></select>
+                <button type="button" class="ver-btn duplicate" id="btn-version-duplicate" title="Duplicate current plumbing setup into a new named version">⧉ Duplicate</button>
+                <button type="button" class="ver-btn new-empty" id="btn-version-new" title="Create a new completely empty plumbing setup">+ New Empty</button>
+                <button type="button" class="ver-btn icon-only" id="btn-version-rename" title="Rename active setup version">✎</button>
+                <button type="button" class="ver-btn icon-only danger" id="btn-version-delete" title="Delete active setup version">🗑</button>
             </div>
         </div>
         <nav class="nav-links">
@@ -1635,6 +1813,7 @@
                     <button type="button" class="ctrl-btn emerald" id="tool-measure-btn" title="2-point centerline distance tool (Key: M)">📏 Meas (M)</button>
                 </div>
                 <button type="button" class="ctrl-btn triple-drop trade-hidden" id="tool-triple-drop-btn" title="Place 3-Pipe Water Drop (Cold/Hot/Recirc) inside one concrete slot">💧 Place 3-Pipe Concrete Slot Drop (Cold + Hot + Recirc)</button>
+                <button type="button" class="ctrl-btn valve-tool trade-hidden" id="tool-shutoff-valve-btn" title="Select Brass Water Shut-Off Valve and click directly onto any existing water pipe (horizontal or vertical)">🔒 Place Water Shut-Off Valve (On Pipe)</button>
 
                 <div class="small-hint" id="tool-hint-text">
                     Click points on the 2D plan to chain pipe segments. Right-click or Esc finishes the run.
@@ -1695,6 +1874,7 @@
                                 <option value="20" selected>Ø20</option>
                                 <option value="25">Ø25</option>
                                 <option value="32">Ø32</option>
+                                <option value="40">Ø40</option>
                             </select>
                         </div>
                         <div class="coord-field">
@@ -1704,6 +1884,7 @@
                                 <option value="20" selected>Ø20</option>
                                 <option value="25">Ø25</option>
                                 <option value="32">Ø32</option>
+                                <option value="40">Ø40</option>
                             </select>
                         </div>
                         <div class="coord-field">
@@ -1713,8 +1894,13 @@
                                 <option value="20">Ø20</option>
                                 <option value="25">Ø25</option>
                                 <option value="32">Ø32</option>
+                                <option value="40">Ø40</option>
                             </select>
                         </div>
+                    </div>
+                    <div class="coord-field" style="margin-top: 5px;">
+                        <label for="triple-slot-pitch" style="color: #e9d5ff;">Pipe Spacing / Pitch (mm center-to-center)</label>
+                        <input type="number" class="form-input mono" id="triple-slot-pitch" min="60" max="180" step="5" value="90">
                     </div>
                 </div>
 
@@ -2182,6 +2368,24 @@
             </section>
         </aside>
     </main>
+
+    <div class="version-modal-backdrop trade-hidden" id="version-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="version-modal-title">
+        <div class="version-modal">
+            <div class="version-modal-header">
+                <span id="version-modal-title">New Plumbing Setup</span>
+                <button type="button" class="mini-btn" id="btn-version-modal-close" aria-label="Close">✕</button>
+            </div>
+            <div class="version-modal-desc" id="version-modal-desc"></div>
+            <div id="version-modal-input-wrap">
+                <input type="text" class="form-input" id="version-modal-name-input" maxlength="60" placeholder="e.g. Option B — Heat Pump East" autocomplete="off">
+            </div>
+            <div class="version-modal-error trade-hidden" id="version-modal-error"></div>
+            <div class="version-modal-actions">
+                <button type="button" class="ctrl-btn" id="btn-version-modal-cancel">Cancel</button>
+                <button type="button" class="ctrl-btn active" id="btn-version-modal-confirm">Confirm</button>
+            </div>
+        </div>
+    </div>
 
     <div class="status-toast" id="status-toast"></div>
 

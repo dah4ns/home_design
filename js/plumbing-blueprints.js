@@ -20,6 +20,28 @@
 
     function buildFittingThumbnailSvg(type, sysSpec) {
         const svg = svgEl('svg', { viewBox: '0 0 64 52', width: '52', height: '44' });
+        if (type === 'water_shutoff_valve') {
+            const sysId = (sysSpec && sysSpec.id) || 'cold_water';
+            const pipeCol = (sysSpec && sysSpec.colorHex) || '#2563eb';
+            const leverCol = sysId === 'hot_water'
+                ? '#ef4444'
+                : (sysId === 'recirculation' ? '#a855f7' : '#3b82f6');
+            // Incoming & outgoing pipe stubs
+            svg.appendChild(svgEl('line', { x1: '4', y1: '32', x2: '60', y2: '32', stroke: '#0f172a', 'stroke-width': 9, 'stroke-linecap': 'round' }));
+            svg.appendChild(svgEl('line', { x1: '4', y1: '32', x2: '60', y2: '32', stroke: pipeCol, 'stroke-width': 5.5, 'stroke-linecap': 'round' }));
+            // Left & right brass hex union nuts
+            svg.appendChild(svgEl('rect', { x: '13', y: '24', width: '6', height: '16', rx: '1.5', fill: '#d9b75c', stroke: '#422006', 'stroke-width': 1.4 }));
+            svg.appendChild(svgEl('rect', { x: '45', y: '24', width: '6', height: '16', rx: '1.5', fill: '#d9b75c', stroke: '#422006', 'stroke-width': 1.4 }));
+            // Brass ball-valve bowtie chamber (▷◁)
+            svg.appendChild(svgEl('polygon', { points: '19,23 19,41 32,32', fill: '#eab308', stroke: '#422006', 'stroke-width': 1.5, 'stroke-linejoin': 'round' }));
+            svg.appendChild(svgEl('polygon', { points: '45,23 45,41 32,32', fill: '#eab308', stroke: '#422006', 'stroke-width': 1.5, 'stroke-linejoin': 'round' }));
+            // Bonnet & stem
+            svg.appendChild(svgEl('rect', { x: '29', y: '14', width: '6', height: '14', rx: '1.5', fill: '#c7bc8f', stroke: '#422006', 'stroke-width': 1.4 }));
+            // Vivid PVC-coated lever handle
+            svg.appendChild(svgEl('rect', { x: '27', y: '8', width: '28', height: '6.5', rx: '3', fill: leverCol, stroke: '#0f172a', 'stroke-width': 1.5 }));
+            svg.appendChild(svgEl('circle', { cx: '32', cy: '11.2', r: '2.4', fill: '#fef08a', stroke: '#422006', 'stroke-width': 1 }));
+            return svg;
+        }
         const spec = PipeStore.getFittingSpec(type);
         const useSideView = !!(spec && (
             spec.isVertical || type === 'cleanout' || type === 'reducer' || type === 'recup_unit'

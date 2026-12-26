@@ -23,10 +23,11 @@
     'use strict';
 
     const ENTITY_TYPE = 'pipes';
+    const VERSIONS_ENTITY_TYPE = 'pipe_versions';
     const ALLOWED_SEWAGE_DIAMETERS = [50, 75, 110, 160];
-    const ALLOWED_WATER_DIAMETERS = [16, 20, 25, 32];
+    const ALLOWED_WATER_DIAMETERS = [16, 20, 25, 32, 40];
     const ALLOWED_RECUP_DIAMETERS = [75, 90, 100, 125, 160, 200, 250];
-    const ALLOWED_DIAMETERS = [16, 20, 25, 32, 50, 75, 90, 100, 110, 125, 160, 200, 250];
+    const ALLOWED_DIAMETERS = [16, 20, 25, 32, 40, 50, 75, 90, 100, 110, 125, 160, 200, 250];
     const ALLOWED_SEGMENT_SYSTEMS = [
         'sewage',
         'cold_water', 'hot_water', 'recirculation',
@@ -65,7 +66,8 @@
         { id: 'cross_90', name: '90° Cross', shortName: '90° Cross', category: 'branch', angleDeg: 90, isVertical: false, hasSecondaryDn: true, description: '4-way 90° cross fitting' },
         { id: 'p_trap', name: 'P-Trap Siphon', shortName: 'P-Trap', category: 'special', angleDeg: 180, isVertical: true, hasSecondaryDn: false, description: 'U-trap + 90° outlet siphon' },
         { id: 'cleanout', name: 'Cleanout Tee', shortName: 'Cleanout', category: 'special', angleDeg: 45, isVertical: false, hasSecondaryDn: false, description: 'Inspection access tee with cap' },
-        { id: 'reducer', name: 'Reducer', shortName: 'Reducer', category: 'special', angleDeg: 0, isVertical: false, hasSecondaryDn: true, description: 'Eccentric diameter reducer' }
+        { id: 'reducer', name: 'Reducer', shortName: 'Reducer', category: 'special', angleDeg: 0, isVertical: false, hasSecondaryDn: true, description: 'Eccentric diameter reducer' },
+        { id: 'water_shutoff_valve', name: 'Shut-Off Valve', shortName: 'Shut-Off', category: 'valve', trades: ['water'], angleDeg: 0, isVertical: false, inlinePipeMountable: true, hasSecondaryDn: false, description: 'Inline brass ball shut-off valve — click onto any existing water pipe' }
     ];
 
     // Canonical FLOOR_UPPER 12-vertex footprint (matches data/walls.js)
@@ -157,7 +159,8 @@
 
     const SYSTEM_CATALOG = (initialPipesData && initialPipesData.systems) ? initialPipesData.systems : FALLBACK_SYSTEMS;
     const TRIPLE_SLOT_SPEC = (initialPipesData && initialPipesData.tripleSlotSpec) ? initialPipesData.tripleSlotSpec : {
-        pitchMm: 60, marginMm: 26, frameThicknessMm: 8, sleeveColorHex: '#db2777', sleeveColorRgb: [0.86, 0.20, 0.49],
+        pitchMm: 90, minGapMm: 40, marginMm: 42, minLengthMm: 260, minWidthMm: 100, frameThicknessMm: 10,
+        sleeveColorHex: '#db2777', sleeveColorRgb: [0.86, 0.20, 0.49],
         defaultColdDn: 20, defaultHotDn: 20, defaultRecircDn: 16
     };
 
@@ -182,6 +185,7 @@
         20: { dn: 20, outerMm: 20, socketOuterMm: 27, socketLengthMm: 30, recommendedSlopePct: 0, systemGroup: 'water', label: 'Ø 20 mm (PEX/PP-R)' },
         25: { dn: 25, outerMm: 25, socketOuterMm: 33, socketLengthMm: 34, recommendedSlopePct: 0, systemGroup: 'water', label: 'Ø 25 mm (PEX/PP-R)' },
         32: { dn: 32, outerMm: 32, socketOuterMm: 42, socketLengthMm: 40, recommendedSlopePct: 0, systemGroup: 'water', label: 'Ø 32 mm (PEX/PP-R)' },
+        40: { dn: 40, outerMm: 40, socketOuterMm: 52, socketLengthMm: 46, recommendedSlopePct: 0, systemGroup: 'water', label: 'Ø 40 mm (PEX/PP-R / Main)' },
         50: { dn: 50, outerMm: 50, socketOuterMm: 58, socketLengthMm: 48, recommendedSlopePct: 2.0, systemGroup: 'sewage', label: 'Ø 50 mm (DN 50)' },
         75: { dn: 75, outerMm: 75, socketOuterMm: 86, socketLengthMm: 54, recommendedSlopePct: 2.0, systemGroup: 'sewage', label: 'Ø 75 mm (DN 75)' },
         110: { dn: 110, outerMm: 110, socketOuterMm: 124, socketLengthMm: 64, recommendedSlopePct: 2.0, systemGroup: 'sewage', label: 'Ø 110 mm (DN 110)' },
@@ -370,7 +374,10 @@
         if (seg.slotGroupId) {
             out.slotGroupId = sanitizeText(String(seg.slotGroupId), 48);
             out.slotAxis = (seg.slotAxis === 'x' || seg.slotAxis === 'y') ? seg.slotAxis : 'y';
-            out.slotPitchMm = clampNum(seg.slotPitchMm, 35, 120, TRIPLE_SLOT_SPEC.pitchMm);
+            out.slotPitchMm = clampNum(seg.slotPitchMm, 35, 180, TRIPLE_SLOT_SPEC.pitchMm);
+            if (seg.customSlotPitch) {
+                out.customSlotPitch = true;
+            }
         }
         return out;
     }
@@ -457,8 +464,73 @@
             out.profile = (fit.profile === 'rect') ? 'rect' : 'oval';
             out.widthMm = clampNum(fit.widthMm, 60, 400, 117);
             out.heightMm = clampNum(fit.heightMm, 40, 220, 52);
+        } else if (type === 'water_shutoff_valve') {
+            out.valveVertical = Boolean(fit.valveVertical);
+            out.valveClosed = Boolean(fit.valveClosed);
+            out.valveHandleSide = (fit.valveHandleSide === 'side') ? 'side' : 'top';
+            if (fit.hostSegmentId) {
+                out.hostSegmentId = sanitizeText(fit.hostSegmentId, 64);
+            }
         }
         return out;
+    }
+
+    function repositionSlotGroupOnSegments(hostSegments, slotGroupId, newPitchMm, allPipesOpt, markCustom) {
+        const grpSegs = (hostSegments || []).filter(s => s && s.slotGroupId === slotGroupId);
+        if (grpSegs.length < 2) return false;
+        const axis = grpSegs[0].slotAxis === 'x' ? 'x' : 'y';
+        const axisIdx = axis === 'x' ? 0 : 1;
+        const perpIdx = axis === 'x' ? 1 : 0;
+        const sorted = grpSegs.slice().sort((a, b) => a.p1[axisIdx] - b.p1[axisIdx]);
+        const midCoord = Math.round(0.5 * (sorted[0].p1[axisIdx] + sorted[sorted.length - 1].p1[axisIdx]));
+        const targetPitch = Math.round(clampNum(newPitchMm, 50, 180, TRIPLE_SLOT_SPEC.pitchMm || 90));
+        const halfCount = (sorted.length - 1) * 0.5;
+        const shifts = [];
+
+        sorted.forEach((seg, idx) => {
+            const oldX = seg.p1[0], oldY = seg.p1[1];
+            const zA = seg.p1[2], zB = seg.p2[2];
+            const nextAxisCoord = Math.round(midCoord + (idx - halfCount) * targetPitch);
+            const dx = axisIdx === 0 ? (nextAxisCoord - oldX) : 0;
+            const dy = axisIdx === 1 ? (nextAxisCoord - oldY) : 0;
+            seg.p1[0] += dx; seg.p1[1] += dy;
+            seg.p2[0] += dx; seg.p2[1] += dy;
+            seg.slotPitchMm = targetPitch;
+            if (markCustom) seg.customSlotPitch = true;
+            if (dx !== 0 || dy !== 0) {
+                shifts.push({ system: seg.system, oldX, oldY, zA, zB, dx, dy });
+            }
+        });
+
+        // Keep any connected same-system horizontal branches cleanly attached to the re-spaced vertical drop pipes
+        if (shifts.length > 0) {
+            const pipePool = Array.isArray(allPipesOpt) && allPipesOpt.length > 0
+                ? allPipesOpt
+                : [{ segments: hostSegments }];
+            pipePool.forEach(pObj => {
+                (pObj && Array.isArray(pObj.segments) ? pObj.segments : []).forEach(other => {
+                    if (!other || other.slotGroupId === slotGroupId) return;
+                    const isHorizPerp = Math.abs(other.p1[axisIdx] - other.p2[axisIdx]) < 4 && Math.abs(other.p1[perpIdx] - other.p2[perpIdx]) >= 20;
+                    shifts.forEach(sh => {
+                        if (other.system !== sh.system) return;
+                        const matchP1 = Math.hypot(other.p1[0] - sh.oldX, other.p1[1] - sh.oldY) <= 3 &&
+                            (Math.abs(other.p1[2] - sh.zA) <= 5 || Math.abs(other.p1[2] - sh.zB) <= 5);
+                        const matchP2 = Math.hypot(other.p2[0] - sh.oldX, other.p2[1] - sh.oldY) <= 3 &&
+                            (Math.abs(other.p2[2] - sh.zA) <= 5 || Math.abs(other.p2[2] - sh.zB) <= 5);
+                        if (matchP1 || matchP2) {
+                            if (isHorizPerp) {
+                                other.p1[0] += sh.dx; other.p1[1] += sh.dy;
+                                other.p2[0] += sh.dx; other.p2[1] += sh.dy;
+                            } else {
+                                if (matchP1) { other.p1[0] += sh.dx; other.p1[1] += sh.dy; }
+                                if (matchP2) { other.p2[0] += sh.dx; other.p2[1] += sh.dy; }
+                            }
+                        }
+                    });
+                });
+            });
+        }
+        return true;
     }
 
     function normalizePipeItem(item) {
@@ -471,6 +543,27 @@
             : (pipeSystem === 'recuperation' ? 'recup_supply' : pipeSystem);
         const rawSegs = Array.isArray(item.segments) ? item.segments : [];
         const segments = rawSegs.map((s, i) => normalizeSegment(s, i, fallbackSegSys)).filter(Boolean);
+        // Auto-upgrade legacy narrow 3-pipe slots (old default 60/80 mm pitch) to generous 90+ mm spacing while keeping branches attached!
+        const legacySlotIds = new Set();
+        segments.forEach(s => {
+            if (s.slotGroupId && !s.customSlotPitch) {
+                legacySlotIds.add(s.slotGroupId);
+            }
+        });
+        legacySlotIds.forEach(gid => {
+            const grp = segments.filter(s => s.slotGroupId === gid);
+            if (grp.length >= 2) {
+                const axisIdx = grp[0].slotAxis === 'x' ? 0 : 1;
+                const coords = grp.map(s => s.p1[axisIdx]).sort((a, b) => a - b);
+                const actualGeomPitch = (coords[coords.length - 1] - coords[0]) / (coords.length - 1);
+                const maxOuter = Math.max(...grp.map(s => getSegmentOuterDiameterMm(s)));
+                const targetP = Math.max(TRIPLE_SLOT_SPEC.pitchMm || 90, Math.ceil((maxOuter + (TRIPLE_SLOT_SPEC.minGapMm || 40)) / 5) * 5);
+                const curP = Math.min(actualGeomPitch, ...grp.map(s => Number(s.slotPitchMm) || actualGeomPitch));
+                if (curP < targetP - 0.5) {
+                    repositionSlotGroupOnSegments(segments, gid, targetP, null, false);
+                }
+            }
+        });
         const rawFits = Array.isArray(item.fittings) ? item.fittings : [];
         const fittings = rawFits.map((f, i) => normalizeFitting(f, i, fallbackSegSys)).filter(Boolean);
         if (segments.length === 0 && fittings.length === 0) return null;
@@ -508,6 +601,45 @@
         metadata: (initialPipesData && initialPipesData.metadata) || {
             isDefaultSeed: false,
             entityType: ENTITY_TYPE
+        }
+    });
+
+    function sanitizeVersionName(raw, fallback) {
+        const clean = String(raw === undefined || raw === null ? '' : raw)
+            .replace(/[\r\n\t\x00-\x1f]/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 60);
+        return clean || (fallback || 'Default Setup');
+    }
+
+    function normalizeVersionRecord(raw, idx) {
+        if (!raw || typeof raw !== 'object') return null;
+        const idRaw = typeof raw.id === 'string'
+            ? raw.id.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 48)
+            : '';
+        const id = idRaw || `VER_${(idx || 0) + 1}`;
+        const nowIso = new Date().toISOString();
+        const rawPipes = Array.isArray(raw.pipes) ? raw.pipes : [];
+        const pipes = rawPipes.map(normalizePipeItem).filter(Boolean);
+        return {
+            id,
+            name: sanitizeVersionName(raw.name, `Setup ${(idx || 0) + 1}`),
+            isActive: Boolean(raw.isActive),
+            createdAt: (typeof raw.createdAt === 'string' && raw.createdAt.length <= 40) ? raw.createdAt : nowIso,
+            updatedAt: (typeof raw.updatedAt === 'string' && raw.updatedAt.length <= 40) ? raw.updatedAt : nowIso,
+            pipes
+        };
+    }
+
+    PersistenceService.registerType(VERSIONS_ENTITY_TYPE, {
+        collectionKind: 'list',
+        defaults: [],
+        filePath: 'data/pipe-versions.json',
+        normalizeItem: normalizeVersionRecord,
+        metadata: {
+            isDefaultSeed: false,
+            entityType: VERSIONS_ENTITY_TYPE
         }
     });
 
@@ -2291,6 +2423,131 @@
                 { id: 'inlet', pt: [-(Rb + fStub), 0, 0], dir: [-1, 0, 0], dn: D, profile: prof, widthMm: wM, heightMm: hM },
                 { id: 'outlet', pt: outPt, dir: [0, 0, s], dn: D, profile: prof, widthMm: wM, heightMm: hM }
             );
+        } else if (type === 'water_shutoff_valve') {
+            // Inline Brass Ball Shut-Off Valve (Zawór kulowy odcinający) — mounts cleanly on horizontal or vertical water pipes!
+            const vVert = Boolean(opts.valveVertical);
+            const vClosed = Boolean(opts.valveClosed);
+            const handleSide = (opts.valveHandleSide === 'side') ? 'side' : 'top';
+            const sysId = sanitizeSegmentSystem(opts.system, 'cold_water');
+            const halfL = Math.round(Math.max(30, D * 1.28));
+            const nutL = Math.round(Math.max(11, halfL * 0.34));
+            const chHalf = Math.max(10, halfL - nutL + 2);
+            const rPipe = D * 0.5;
+            const rNut = rPipe + Math.max(6.5, D * 0.24);
+            const rBodyEnd = rPipe + Math.max(5.8, D * 0.20);
+            const rBodyMid = rPipe + Math.max(9.5, D * 0.34);
+            const stemBase = Math.max(rBodyMid - 3, 6);
+            const stemH = Math.round(rBodyMid + Math.max(18, D * 0.62));
+            const leverLen = Math.round(Math.max(64, D * 2.45));
+            const leverHalfW = Math.max(5, Math.round(D * 0.22));
+            const leverThick = Math.max(6, Math.round(D * 0.24));
+
+            const bodyBrassRgb = [0.78, 0.74, 0.56];
+            const nutBrassRgb = [0.86, 0.72, 0.36];
+            const handleRgb = sysId === 'hot_water'
+                ? [0.90, 0.16, 0.18]
+                : (sysId === 'recirculation' ? [0.60, 0.22, 0.94] : [0.12, 0.46, 0.94]);
+            const handleHex = sysId === 'hot_water'
+                ? '#dc2626'
+                : (sysId === 'recirculation' ? '#9333ea' : '#2563eb');
+            const handleStroke = sysId === 'hot_water'
+                ? '#fecaca'
+                : (sysId === 'recirculation' ? '#e9d5ff' : '#bfdbfe');
+
+            if (vVert) {
+                isVertical = true;
+                // Vertical riser inline valve along local Z (-halfL..+halfL)
+                branches.push(
+                    { pts: [[0, 0, -halfL], [0, 0, -halfL + nutL]], dn: rNut * 2, sides: 6, colorRgb: nutBrassRgb, colorHex: '#d9b75c', isValvePart: true },
+                    {
+                        pts: [[0, 0, -chHalf], [0, 0, -chHalf * 0.5], [0, 0, 0], [0, 0, chHalf * 0.5], [0, 0, chHalf]],
+                        radii: [rBodyEnd, rBodyMid * 0.95, rBodyMid, rBodyMid * 0.95, rBodyEnd],
+                        dn: rBodyMid * 2, sides: 16, colorRgb: bodyBrassRgb, colorHex: '#c7bc8f', isValvePart: true
+                    },
+                    { pts: [[0, 0, halfL - nutL], [0, 0, halfL]], dn: rNut * 2, sides: 6, colorRgb: nutBrassRgb, colorHex: '#d9b75c', isValvePart: true },
+                    // Horizontal bonnet & gland nut pointing along +s*Y (rotated around pipe by yawDeg)
+                    { pts: [[0, s * stemBase, 0], [0, s * (stemH - 5), 0]], dn: Math.max(12, D * 0.52), sides: 12, colorRgb: bodyBrassRgb, colorHex: '#c7bc8f', isValvePart: true },
+                    { pts: [[0, s * (stemH - 7), 0], [0, s * stemH, 0]], dn: Math.max(15, D * 0.64), sides: 6, colorRgb: nutBrassRgb, colorHex: '#d9b75c', isValvePart: true }
+                );
+                const ly0 = s > 0 ? stemH : -(stemH + leverThick);
+                const ly1 = s > 0 ? (stemH + leverThick) : -stemH;
+                if (vClosed) {
+                    boxes.push({
+                        x0: -12, x1: leverLen, y0: ly0, y1: ly1, z0: -leverHalfW, z1: leverHalfW,
+                        colorRgb: handleRgb, wireColorRgba: [1, 1, 1, 0.85],
+                        fillHex: handleHex, strokeHex: handleStroke, label: 'Valve Lever (Closed)'
+                    });
+                } else {
+                    boxes.push({
+                        x0: -leverHalfW, x1: leverHalfW, y0: ly0, y1: ly1, z0: -12, z1: leverLen,
+                        colorRgb: handleRgb, wireColorRgba: [1, 1, 1, 0.85],
+                        fillHex: handleHex, strokeHex: handleStroke, label: 'Valve Lever (Open)'
+                    });
+                }
+                ports.push(
+                    { id: 'inlet_bot', pt: [0, 0, -halfL], dir: [0, 0, -1], dn: D, system: sysId },
+                    { id: 'outlet_top', pt: [0, 0, halfL], dir: [0, 0, 1], dn: D, system: sysId }
+                );
+            } else {
+                // Horizontal inline valve along local X (-halfL..+halfL)
+                branches.push(
+                    { pts: [[-halfL, 0, 0], [-halfL + nutL, 0, 0]], dn: rNut * 2, sides: 6, colorRgb: nutBrassRgb, colorHex: '#d9b75c', isValvePart: true },
+                    {
+                        pts: [[-chHalf, 0, 0], [-chHalf * 0.5, 0, 0], [0, 0, 0], [chHalf * 0.5, 0, 0], [chHalf, 0, 0]],
+                        radii: [rBodyEnd, rBodyMid * 0.95, rBodyMid, rBodyMid * 0.95, rBodyEnd],
+                        dn: rBodyMid * 2, sides: 16, colorRgb: bodyBrassRgb, colorHex: '#c7bc8f', isValvePart: true
+                    },
+                    { pts: [[halfL - nutL, 0, 0], [halfL, 0, 0]], dn: rNut * 2, sides: 6, colorRgb: nutBrassRgb, colorHex: '#d9b75c', isValvePart: true }
+                );
+                if (handleSide === 'side') {
+                    branches.push(
+                        { pts: [[0, s * stemBase, 0], [0, s * (stemH - 5), 0]], dn: Math.max(12, D * 0.52), sides: 12, colorRgb: bodyBrassRgb, colorHex: '#c7bc8f', isValvePart: true },
+                        { pts: [[0, s * (stemH - 7), 0], [0, s * stemH, 0]], dn: Math.max(15, D * 0.64), sides: 6, colorRgb: nutBrassRgb, colorHex: '#d9b75c', isValvePart: true }
+                    );
+                    const ly0 = s > 0 ? stemH : -(stemH + leverThick);
+                    const ly1 = s > 0 ? (stemH + leverThick) : -stemH;
+                    if (vClosed) {
+                        boxes.push({
+                            x0: -leverHalfW, x1: leverHalfW, y0: ly0, y1: ly1, z0: -12, z1: leverLen,
+                            colorRgb: handleRgb, wireColorRgba: [1, 1, 1, 0.85],
+                            fillHex: handleHex, strokeHex: handleStroke, label: 'Valve Lever (Closed)'
+                        });
+                    } else {
+                        boxes.push({
+                            x0: -12, x1: leverLen, y0: ly0, y1: ly1, z0: -leverHalfW, z1: leverHalfW,
+                            colorRgb: handleRgb, wireColorRgba: [1, 1, 1, 0.85],
+                            fillHex: handleHex, strokeHex: handleStroke, label: 'Valve Lever (Open)'
+                        });
+                    }
+                } else {
+                    branches.push(
+                        { pts: [[0, 0, stemBase], [0, 0, stemH - 5]], dn: Math.max(12, D * 0.52), sides: 12, colorRgb: bodyBrassRgb, colorHex: '#c7bc8f', isValvePart: true },
+                        { pts: [[0, 0, stemH - 7], [0, 0, stemH]], dn: Math.max(15, D * 0.64), sides: 6, colorRgb: nutBrassRgb, colorHex: '#d9b75c', isValvePart: true }
+                    );
+                    if (vClosed) {
+                        const ly0 = s > 0 ? -12 : -leverLen;
+                        const ly1 = s > 0 ? leverLen : 12;
+                        boxes.push({
+                            x0: -leverHalfW, x1: leverHalfW, y0: ly0, y1: ly1, z0: stemH, z1: stemH + leverThick,
+                            colorRgb: handleRgb, wireColorRgba: [1, 1, 1, 0.85],
+                            fillHex: handleHex, strokeHex: handleStroke, label: 'Valve Lever (Closed)'
+                        });
+                    } else {
+                        const lx0 = s > 0 ? -12 : -leverLen;
+                        const lx1 = s > 0 ? leverLen : 12;
+                        boxes.push({
+                            x0: lx0, x1: lx1, y0: -leverHalfW, y1: leverHalfW, z0: stemH, z1: stemH + leverThick,
+                            colorRgb: handleRgb, wireColorRgba: [1, 1, 1, 0.85],
+                            fillHex: handleHex, strokeHex: handleStroke, label: 'Valve Lever (Open)'
+                        });
+                    }
+                }
+                ports.push(
+                    { id: 'inlet', pt: [-halfL, 0, 0], dir: [-1, 0, 0], dn: D, system: sysId },
+                    { id: 'outlet', pt: [halfL, 0, 0], dir: [1, 0, 0], dn: D, system: sysId }
+                );
+            }
+            mountDepthHalfMm = halfL;
         } else if (type === 'recup_damper') {
             const halfL = 85;
             branches.push(
@@ -2787,22 +3044,72 @@
     }
 
     /**
-     * Detect XY crossings where an upper water pipe (Hot Water or Recirculation) intersects
-     * a Cold Water pipe at a colliding elevation. Cold Water stays on the bottom; Hot/Recirc
-     * arches smoothly OVER Cold Water.
+     * Vertical crossover priority tier for domestic water pipes:
+     *   0 = Cold Water (bottom), 1 = Hot Water (middle), 2 = Recirculation (top).
      */
-    function findHotOverColdCrossovers(hotSeg, hotSys, allColdSegs) {
-        if (hotSys !== 'hot_water' && hotSys !== 'recirculation') return [];
-        const h1 = hotSeg.p1, h2 = hotSeg.p2;
+    function getWaterCrossoverTier(sys) {
+        if (sys === 'cold_water') return 0;
+        if (sys === 'hot_water') return 1;
+        if (sys === 'recirculation') return 2;
+        return -1;
+    }
+
+    /**
+     * Evaluate vertical crossover arch lift (mm) at horizontal distance s along a segment.
+     */
+    function evalCrossoverLiftAt(crossovers, s) {
+        if (!Array.isArray(crossovers) || crossovers.length === 0) return 0;
+        let maxLift = 0;
+        for (let i = 0; i < crossovers.length; i++) {
+            const cr = crossovers[i];
+            if (s <= cr.sStart || s >= cr.sEnd) continue;
+            const sUpEnd = cr.sFlatStart !== undefined ? cr.sFlatStart : Math.max(cr.sStart + 2, cr.sCross - (cr.flatHalf || 6));
+            const sDnStart = cr.sFlatEnd !== undefined ? cr.sFlatEnd : Math.min(cr.sEnd - 2, cr.sCross + (cr.flatHalf || 6));
+            let lift = 0;
+            if (s < sUpEnd) {
+                const denom = Math.max(1e-3, sUpEnd - cr.sStart);
+                const u = Math.max(0, Math.min(1, (s - cr.sStart) / denom));
+                lift = cr.liftMm * 0.5 * (1 - Math.cos(Math.PI * u));
+            } else if (s <= sDnStart) {
+                lift = cr.liftMm;
+            } else {
+                const denom = Math.max(1e-3, cr.sEnd - sDnStart);
+                const u = Math.max(0, Math.min(1, (s - sDnStart) / denom));
+                lift = cr.liftMm * 0.5 * (1 + Math.cos(Math.PI * u));
+            }
+            if (lift > maxLift) maxLift = lift;
+        }
+        return maxLift;
+    }
+
+    /**
+     * Detect 3-tier water pipe intersections so upper-tier pipes cleanly arch OVER lower-tier pipes:
+     *   Tier 0 (Bottom): Cold Water (blue) — stays flat
+     *   Tier 1 (Middle): Hot Water (red) — arches over Cold Water (blue)
+     *   Tier 2 (Top):    Recirculation (purple) — arches over BOTH Cold Water (blue) AND Hot Water (red)
+     * When multiple lower pipes sit side-by-side (e.g., Cold + Hot parallel), adjacent arches merge
+     * into ONE continuous smooth flat-topped overpass bridge above all of them with zero dip/collision.
+     */
+    function findWaterCrossovers(upperSeg, upperSys, lowerSegEntries, lowerCrossoversByKey) {
+        const upperTier = getWaterCrossoverTier(upperSys);
+        if (upperTier <= 0) return [];
+        const h1 = upperSeg.p1, h2 = upperSeg.p2;
         const hdx = h2[0] - h1[0], hdy = h2[1] - h1[1], hdz = h2[2] - h1[2];
         const hLen = Math.hypot(hdx, hdy);
         if (hLen < 45) return [];
 
-        const rHot = hotSeg.diameterMm * 0.5 + sanitizeLaggingMm(hotSeg.laggingMm, hotSys);
+        const rUpper = upperSeg.diameterMm * 0.5 + sanitizeLaggingMm(upperSeg.laggingMm, upperSys);
+        const endMargin = Math.min(18, hLen * 0.15);
         const rawCrossings = [];
 
-        allColdSegs.forEach(entry => {
+        (lowerSegEntries || []).forEach(entry => {
+            if (!entry || !entry.seg) return;
+            const lowerSys = entry.system || entry.seg.system || 'cold_water';
+            const lowerTier = getWaterCrossoverTier(lowerSys);
+            if (lowerTier < 0 || lowerTier >= upperTier) return;
+
             const cSeg = entry.seg;
+            if (cSeg === upperSeg) return;
             const c1 = cSeg.p1, c2 = cSeg.p2;
             const cdx = c2[0] - c1[0], cdy = c2[1] - c1[1], cdz = c2[2] - c1[2];
             const cLen = Math.hypot(cdx, cdy);
@@ -2811,64 +3118,131 @@
             const denom = hdx * cdy - hdy * cdx;
             if (Math.abs(denom) < 1e-4) return; // Parallel
 
-            const tHot = ((c1[0] - h1[0]) * cdy - (c1[1] - h1[1]) * cdx) / denom;
-            const tCold = ((c1[0] - h1[0]) * hdy - (c1[1] - h1[1]) * hdx) / denom;
-            if (tHot <= 0.015 || tHot >= 0.985 || tCold < -0.02 || tCold > 1.02) return;
+            const tUpper = ((c1[0] - h1[0]) * cdy - (c1[1] - h1[1]) * cdx) / denom;
+            const tLower = ((c1[0] - h1[0]) * hdy - (c1[1] - h1[1]) * hdx) / denom;
+            const sUpper = tUpper * hLen;
+            const sLowerRaw = tLower * cLen;
+            const rLower = cSeg.diameterMm * 0.5 + sanitizeLaggingMm(cSeg.laggingMm, lowerSys);
 
-            const tColdClamped = Math.max(0, Math.min(1, tCold));
-            const ix = h1[0] + tHot * hdx;
-            const iy = h1[1] + tHot * hdy;
-            const zHot = h1[2] + tHot * hdz;
-            const zCold = c1[2] + tColdClamped * cdz;
-            const rCold = cSeg.diameterMm * 0.5 + sanitizeLaggingMm(cSeg.laggingMm, cSeg.system || 'cold_water');
+            if (sUpper < endMargin || sUpper > hLen - endMargin) return;
+            if (sLowerRaw < -(rLower + 4) || sLowerRaw > cLen + (rLower + 4)) return;
 
-            // Require clear gap of 10 mm between outer pipe/lagging walls so Hot passes cleanly over Cold
-            const zRequired = zCold + rCold + rHot + 10;
-            // Skip if already well above Cold, or on a completely different floor well below Cold
-            if (zHot >= zRequired - 0.5) return;
-            if (zHot + rHot + 4 <= zCold - rCold) return;
+            const tLowerClamped = Math.max(0, Math.min(1, tLower));
+            const sLower = tLowerClamped * cLen;
+            const ix = h1[0] + tUpper * hdx;
+            const iy = h1[1] + tUpper * hdy;
+            const zUpper = h1[2] + tUpper * hdz;
+            const zLowerBase = c1[2] + tLowerClamped * cdz;
 
-            const liftMm = Math.round(zRequired - zHot);
+            // If crossing a Hot Water pipe that is itself arching over Cold Water, clear its elevated arch!
+            let lowerArchLift = 0;
+            if (lowerCrossoversByKey && entry.segKey && lowerCrossoversByKey[entry.segKey]) {
+                const lCrs = lowerCrossoversByKey[entry.segKey];
+                lowerArchLift = Math.max(
+                    evalCrossoverLiftAt(lCrs, sLower),
+                    evalCrossoverLiftAt(lCrs, Math.max(0, sLower - rUpper)),
+                    evalCrossoverLiftAt(lCrs, Math.min(cLen, sLower + rUpper))
+                );
+            }
+            const zLower = zLowerBase + lowerArchLift;
+
+            // Require clear gap of 10 mm between outer pipe/lagging walls so upper pipe passes cleanly over lower pipe
+            const zRequired = zLower + rLower + rUpper + 10;
+            // Skip if already well above lower pipe, or on a completely different floor well below lower pipe base
+            if (zUpper >= zRequired - 0.5) return;
+            if (zUpper + rUpper + 4 <= zLowerBase - rLower) return;
+
+            const liftMm = Math.round(zRequired - zUpper);
             const sinTheta = Math.max(0.35, Math.abs(denom) / (hLen * cLen));
-            const coldProjHalf = (rCold + 10) / sinTheta;
-            const halfSpanMm = Math.round(Math.min(Math.max(coldProjHalf + liftMm * 1.4, 72), 150));
-            const sCross = tHot * hLen;
+            const lowerProjHalf = (rLower + 10) / sinTheta;
+            const halfSpanMm = Math.round(Math.min(Math.max(lowerProjHalf + liftMm * 1.4, 72), 185));
+            const sCross = sUpper;
+            const sStart = Math.max(4, sCross - halfSpanMm);
+            const sEnd = Math.min(hLen - 4, sCross + halfSpanMm);
+            const flatHalf = Math.min(
+                Math.max(rLower * 0.85 / sinTheta, 6),
+                Math.max(4, Math.min(sCross - 4, hLen - 4 - sCross) * 0.35)
+            );
+            const sFlatStart = Math.max(sStart + 2, sCross - flatHalf);
+            const sFlatEnd = Math.min(sEnd - 2, sCross + flatHalf);
+            const outerLowerDia = Math.round(rLower * 2 * 10) / 10;
 
             rawCrossings.push({
                 sCross,
-                sStart: Math.max(4, sCross - halfSpanMm),
-                sEnd: Math.min(hLen - 4, sCross + halfSpanMm),
-                flatHalf: Math.min(rCold * 0.75, Math.max(4, Math.min(sCross - 4, hLen - 4 - sCross) * 0.3)),
+                sStart,
+                sFlatStart,
+                sFlatEnd,
+                sEnd,
+                flatHalf,
                 x: Math.round(ix),
                 y: Math.round(iy),
-                zBase: Math.round(zHot),
-                zCold: Math.round(zCold),
+                zBase: Math.round(zUpper),
+                zCold: Math.round(zLower),
                 zApex: Math.round(zRequired),
                 liftMm,
                 halfSpanMm,
                 coldPipeId: entry.pipeId,
                 coldSegId: cSeg.id,
-                coldDiameterMm: cSeg.diameterMm
+                coldDiameterMm: cSeg.diameterMm,
+                crossedOuterDiaMm: outerLowerDia,
+                crossedSystems: [lowerSys],
+                crossedItems: [{
+                    sCross,
+                    x: Math.round(ix),
+                    y: Math.round(iy),
+                    system: lowerSys,
+                    pipeId: entry.pipeId,
+                    segId: cSeg.id,
+                    diameterMm: cSeg.diameterMm,
+                    outerDiameterMm: outerLowerDia,
+                    zLower: Math.round(zLower),
+                    zApex: Math.round(zRequired)
+                }]
             });
         });
 
         rawCrossings.sort((a, b) => a.sCross - b.sCross);
-        // Keep bridges non-overlapping if two Cold pipes cross close together
-        for (let i = 0; i + 1 < rawCrossings.length; i++) {
-            const cur = rawCrossings[i];
-            const nxt = rawCrossings[i + 1];
-            if (cur.sEnd > nxt.sStart - 4) {
-                const mid = 0.5 * (cur.sCross + nxt.sCross);
-                cur.sEnd = Math.max(cur.sCross + cur.flatHalf + 4, mid);
-                nxt.sStart = Math.min(nxt.sCross - nxt.flatHalf - 4, mid);
+
+        // Merge overlapping / adjacent overpass zones (e.g., parallel Cold + Hot pipes) into ONE continuous bridge
+        const merged = [];
+        const MERGE_GAP_MM = 24;
+        for (let i = 0; i < rawCrossings.length; i++) {
+            const nxt = rawCrossings[i];
+            if (merged.length === 0) {
+                merged.push(nxt);
+                continue;
+            }
+            const cur = merged[merged.length - 1];
+            if (nxt.sStart <= cur.sEnd + MERGE_GAP_MM) {
+                cur.sStart = Math.min(cur.sStart, nxt.sStart);
+                cur.sFlatStart = Math.min(cur.sFlatStart, nxt.sFlatStart);
+                cur.sFlatEnd = Math.max(cur.sFlatEnd, nxt.sFlatEnd);
+                cur.sEnd = Math.max(cur.sEnd, nxt.sEnd);
+                cur.sCross = 0.5 * (cur.sFlatStart + cur.sFlatEnd);
+                const tMid = Math.max(0, Math.min(1, cur.sCross / hLen));
+                cur.x = Math.round(h1[0] + tMid * hdx);
+                cur.y = Math.round(h1[1] + tMid * hdy);
+                cur.zApex = Math.max(cur.zApex, nxt.zApex);
+                cur.zCold = Math.max(cur.zCold, nxt.zCold);
+                cur.liftMm = Math.max(cur.liftMm, nxt.liftMm);
+                cur.halfSpanMm = Math.round(0.5 * (cur.sEnd - cur.sStart));
+                cur.flatHalf = Math.round(0.5 * (cur.sFlatEnd - cur.sFlatStart));
+                cur.coldDiameterMm = Math.max(cur.coldDiameterMm, nxt.coldDiameterMm);
+                cur.crossedOuterDiaMm = Math.max(cur.crossedOuterDiaMm, nxt.crossedOuterDiaMm);
+                nxt.crossedSystems.forEach(sys => {
+                    if (!cur.crossedSystems.includes(sys)) cur.crossedSystems.push(sys);
+                });
+                nxt.crossedItems.forEach(it => cur.crossedItems.push(it));
+            } else {
+                merged.push(nxt);
             }
         }
-        return rawCrossings;
+        return merged;
     }
 
     /**
-     * Build a smooth C1-tangent 3D centerline polyline with raised-cosine overpass arcs
-     * peaking directly over every intersecting Cold Water pipe.
+     * Build a smooth C1-tangent 3D centerline polyline with raised-cosine overpass arcs / bridges
+     * peaking cleanly over every intersecting lower-tier water pipe (Cold, and Hot for Recirculation).
      */
     function buildCenterlineWithCrossovers(seg, crossovers) {
         const p1 = seg.p1, p2 = seg.p2;
@@ -2891,30 +3265,45 @@
             pts.push(pt);
         }
 
+        function crestLiftAt(cr, s) {
+            const baseZ = p1[2] + Math.max(0, Math.min(1, s / hLen)) * dz;
+            return Math.max(cr.liftMm, cr.zApex - baseZ);
+        }
+
         pushAt(0, 0);
         const rampSteps = 6;
         crossovers.forEach(cr => {
-            const sUpEnd = Math.max(cr.sStart + 2, cr.sCross - cr.flatHalf);
-            const sDnStart = Math.min(cr.sEnd - 2, cr.sCross + cr.flatHalf);
+            const sUpEnd = cr.sFlatStart !== undefined ? cr.sFlatStart : Math.max(cr.sStart + 2, cr.sCross - (cr.flatHalf || 6));
+            const sDnStart = cr.sFlatEnd !== undefined ? cr.sFlatEnd : Math.min(cr.sEnd - 2, cr.sCross + (cr.flatHalf || 6));
+            const upLift = crestLiftAt(cr, sUpEnd);
+            const dnLift = crestLiftAt(cr, sDnStart);
 
-            // Smooth cosine ramp-up to crest
+            // Smooth cosine ramp-up to bridge crest
             pushAt(cr.sStart, 0);
             for (let k = 1; k <= rampSteps; k++) {
                 const u = k / rampSteps;
                 const s = cr.sStart + u * (sUpEnd - cr.sStart);
-                const lift = cr.liftMm * 0.5 * (1 - Math.cos(Math.PI * u));
+                const lift = upLift * 0.5 * (1 - Math.cos(Math.PI * u));
                 pushAt(s, lift);
             }
-            // Level crest right over Cold Water pipe center
-            pushAt(cr.sCross, cr.liftMm);
+            // Level elevated crest over every crossed pipe inside this bridge
+            const crestStops = [];
+            if (Array.isArray(cr.crossedItems)) {
+                cr.crossedItems.forEach(it => {
+                    if (it.sCross > sUpEnd + 2 && it.sCross < sDnStart - 2) crestStops.push(it.sCross);
+                });
+            }
+            if (cr.sCross > sUpEnd + 2 && cr.sCross < sDnStart - 2) crestStops.push(cr.sCross);
+            crestStops.sort((a, b) => a - b);
+            crestStops.forEach(sc => pushAt(sc, crestLiftAt(cr, sc)));
             if (sDnStart > sUpEnd + 1) {
-                pushAt(sDnStart, cr.liftMm);
+                pushAt(sDnStart, dnLift);
             }
             // Smooth cosine ramp-down back to pipe plane
             for (let k = 1; k <= rampSteps; k++) {
                 const u = k / rampSteps;
                 const s = sDnStart + u * (cr.sEnd - sDnStart);
-                const lift = cr.liftMm * 0.5 * (1 + Math.cos(Math.PI * u));
+                const lift = dnLift * 0.5 * (1 + Math.cos(Math.PI * u));
                 pushAt(s, lift);
             }
         });
@@ -2944,12 +3333,12 @@
             cum.push(total);
         }
         if (total < 4) return pts.slice();
-        const tS = Math.max(0, Math.min(total * 0.45, Number(trimStartMm) || 0));
-        const tE = Math.max(0, Math.min(total * 0.45, Number(trimEndMm) || 0));
+        const tS = Math.max(0, Number(trimStartMm) || 0);
+        const tE = Math.max(0, Number(trimEndMm) || 0);
         if (tS <= 0.1 && tE <= 0.1) return pts.slice();
-        const s0 = tS;
-        const s1 = total - tE;
-        if (s1 - s0 < 4) return pts.slice();
+        const s0 = Math.min(total, tS);
+        const s1 = Math.max(0, total - tE);
+        if (s1 - s0 < 4) return [];
 
         function sampleAt(sDist) {
             for (let i = 0; i + 1 < cum.length; i++) {
@@ -3236,23 +3625,44 @@
         const hasFits = pipe && Array.isArray(pipe.fittings) && pipe.fittings.length > 0;
         if (!pipe || (!hasSegs && !hasFits)) return null;
 
-        // Collect all non-vertical Cold Water segments across ALL pipes so Hot/Recirc can arch over them
+        // Collect all non-vertical Cold Water (Tier 0) & Hot Water (Tier 1) segments across ALL pipes:
+        //   Hot Water (Tier 1) arches over Cold Water (Tier 0)
+        //   Recirculation (Tier 2) arches over BOTH Cold Water (Tier 0) AND Hot Water (Tier 1, including elevated Hot arches)
         const contextPipes = Array.isArray(allPipesContext) && allPipesContext.length > 0 ? allPipesContext : [pipe];
         const devPortConns = computeDevicePortConnections(contextPipes);
         const devicePortElbows = [];
         const allColdSegs = [];
+        const allHotSegs = [];
+        const allShutoffValves = [];
         contextPipes.forEach(cp => {
-            if (!cp || !Array.isArray(cp.segments)) return;
+            if (!cp) return;
             const fallbackSys = cp.system === 'water_bundle' ? 'cold_water' : (cp.system || 'sewage');
-            cp.segments.forEach(s => {
+            (cp.segments || []).forEach(s => {
                 const sSys = sanitizeSegmentSystem(s.system, fallbackSys);
-                if (sSys !== 'cold_water') return;
+                if (sSys !== 'cold_water' && sSys !== 'hot_water') return;
                 const hL = Math.hypot(s.p2[0] - s.p1[0], s.p2[1] - s.p1[1]);
                 if (hL >= 30) {
-                    allColdSegs.push({ pipeId: cp.id, seg: s });
+                    const entry = { pipeId: cp.id, seg: s, system: sSys, segKey: `${cp.id}|${s.id}` };
+                    if (sSys === 'cold_water') allColdSegs.push(entry);
+                    else allHotSegs.push(entry);
+                }
+            });
+            (cp.fittings || []).forEach(f => {
+                if (f && f.type === 'water_shutoff_valve' && Array.isArray(f.pos)) {
+                    allShutoffValves.push({
+                        pos: f.pos,
+                        halfL: Math.round(Math.max(30, (Number(f.diameterMm) || 20) * 1.28))
+                    });
                 }
             });
         });
+
+        // Pre-compute Tier 1 (Hot over Cold) crossovers so Tier 2 (Recirculation) clears even elevated Hot arches
+        const hotCrossoversByKey = Object.create(null);
+        allHotSegs.forEach(entry => {
+            hotCrossoversByKey[entry.segKey] = findWaterCrossovers(entry.seg, 'hot_water', allColdSegs, null);
+        });
+        const allColdAndHotSegs = allColdSegs.concat(allHotSegs);
 
         const skeletonParts3D = [];
         const compiledSegments = [];
@@ -3312,8 +3722,16 @@
             const socketR = ((dnSpec && dnSpec.socketOuterMm) ? dnSpec.socketOuterMm : (seg.diameterMm + 8)) * 0.5;
             const socketLen = Math.min((dnSpec && dnSpec.socketLengthMm) ? dnSpec.socketLengthMm : 34, analysis.totalLenMm * 0.35);
 
-            // Detect Hot/Recirculation intersections over Cold Water -> smooth arched overpass!
-            const crossovers = (!analysis.isVertical && !isRecup) ? findHotOverColdCrossovers(seg, segSys, allColdSegs) : [];
+            // Detect 3-tier water crossovers: Hot over Cold; Recirculation over BOTH Cold AND Hot!
+            let crossovers = [];
+            if (!analysis.isVertical && !isRecup) {
+                if (segSys === 'hot_water') {
+                    const cached = hotCrossoversByKey[`${pipe.id}|${seg.id}`];
+                    crossovers = cached !== undefined ? cached : findWaterCrossovers(seg, 'hot_water', allColdSegs, null);
+                } else if (segSys === 'recirculation') {
+                    crossovers = findWaterCrossovers(seg, 'recirculation', allColdAndHotSegs, hotCrossoversByKey);
+                }
+            }
             const centerline3D = crossovers.length > 0 ? buildCenterlineWithCrossovers(seg, crossovers) : null;
 
             // Adjust segment length and outer Z clearance to reflect any crossover arch rise
@@ -3391,9 +3809,10 @@
 
             // Compute trimmed visual endpoints so pipe enters device-port elbows cleanly with zero overlapping butt-caps!
             const rawPoly3D = (centerline3D && centerline3D.length > 2) ? centerline3D : [seg.p1, seg.p2];
-            const drawPoly3D = (trimStartMm > 0 || trimEndMm > 0)
+            const trimmedDraw = (trimStartMm > 0 || trimEndMm > 0)
                 ? trimPolyline3D(rawPoly3D, trimStartMm, trimEndMm)
                 : rawPoly3D;
+            const drawPoly3D = trimmedDraw.length >= 2 ? trimmedDraw : rawPoly3D;
             const drawP1 = drawPoly3D[0];
             const drawP2 = drawPoly3D[drawPoly3D.length - 1];
 
@@ -3479,6 +3898,7 @@
             }
 
             // 1c. Water Pipe Lagging (Otulina / Thermal Insulation Sleeve) — exact outer Ø = diameterMm + 2 * laggingMm
+            // Automatically splits cleanly around any inline water_shutoff_valve placed on this pipe!
             if (sysSpec.isWater && segLaggingMm > 0) {
                 const lagCol = segSys === 'hot_water'
                     ? [0.64, 0.23, 0.27]
@@ -3486,41 +3906,83 @@
                 const baseInset = analysis.totalLenMm >= 90 ? Math.min(18, analysis.totalLenMm * 0.05) : 0;
                 const lagTrimS = connStart ? (trimStartMm + 10) : baseInset;
                 const lagTrimE = connEnd ? (trimEndMm + 10) : baseInset;
-                const lagPoly3D = trimPolyline3D(rawPoly3D, lagTrimS, lagTrimE);
-                let lagPart = null;
-                if (lagPoly3D.length > 2) {
-                    lagPart = buildCurvedTubePart(
-                        `${pipe.id}_${seg.id}_LAGGING`,
-                        `${sysSpec.shortName} Lagging Ø${segOuterDiaMm} (${seg.diameterMm}+2×${segLaggingMm} mm)`,
-                        'pipe_water_lagging',
-                        lagPoly3D,
-                        laggedOuterR,
-                        lagCol,
-                        16
-                    );
-                } else if (lagPoly3D.length === 2) {
-                    lagPart = buildCylinderPart(
-                        `${pipe.id}_${seg.id}_LAGGING`,
-                        `${sysSpec.shortName} Lagging Ø${segOuterDiaMm} (${seg.diameterMm}+2×${segLaggingMm} mm)`,
-                        'pipe_water_lagging',
-                        lagPoly3D[0],
-                        lagPoly3D[1],
-                        laggedOuterR,
-                        lagCol,
-                        16,
-                        true
+                let polyTotalLen = 0;
+                for (let k = 0; k + 1 < rawPoly3D.length; k++) {
+                    polyTotalLen += Math.hypot(
+                        rawPoly3D[k + 1][0] - rawPoly3D[k][0],
+                        rawPoly3D[k + 1][1] - rawPoly3D[k][1],
+                        rawPoly3D[k + 1][2] - rawPoly3D[k][2]
                     );
                 }
-                if (lagPart) {
-                    lagPart.segmentId = seg.id;
-                    lagPart.system = segSys;
-                    lagPart.trade = segTrade;
-                    lagPart.diameterMm = seg.diameterMm;
-                    lagPart.laggingMm = segLaggingMm;
-                    lagPart.outerDiameterMm = segOuterDiaMm;
-                    skeletonParts3D.push(lagPart);
-                    expandBounds(lagPart);
+                let lagIntervals = [[lagTrimS, Math.max(lagTrimS, polyTotalLen - lagTrimE)]];
+                if (allShutoffValves.length > 0 && analysis.totalLenMm >= 20) {
+                    const straightLen = Math.hypot(seg.p2[0] - seg.p1[0], seg.p2[1] - seg.p1[1], seg.p2[2] - seg.p1[2]) || 1;
+                    const ux = (seg.p2[0] - seg.p1[0]) / straightLen;
+                    const uy = (seg.p2[1] - seg.p1[1]) / straightLen;
+                    const uz = (seg.p2[2] - seg.p1[2]) / straightLen;
+                    const lenRatio = polyTotalLen / straightLen;
+                    allShutoffValves.forEach(vv => {
+                        const vx = vv.pos[0] - seg.p1[0];
+                        const vy = vv.pos[1] - seg.p1[1];
+                        const vz = vv.pos[2] - seg.p1[2];
+                        const sProj = vx * ux + vy * uy + vz * uz;
+                        const perp = Math.hypot(vx - sProj * ux, vy - sProj * uy, vz - sProj * uz);
+                        if (perp <= laggedOuterR + 16 && sProj >= -vv.halfL && sProj <= straightLen + vv.halfL) {
+                            const cutS = sProj * lenRatio;
+                            const cutA = cutS - (vv.halfL + 6);
+                            const cutB = cutS + (vv.halfL + 6);
+                            const nextIv = [];
+                            lagIntervals.forEach(([a, b]) => {
+                                if (cutB <= a || cutA >= b) {
+                                    nextIv.push([a, b]);
+                                } else {
+                                    if (cutA - a >= 15) nextIv.push([a, cutA]);
+                                    if (b - cutB >= 15) nextIv.push([cutB, b]);
+                                }
+                            });
+                            lagIntervals = nextIv;
+                        }
+                    });
                 }
+                lagIntervals.forEach(([ivA, ivB], ivIdx) => {
+                    if (ivB - ivA < 15) return;
+                    const lagPoly3D = trimPolyline3D(rawPoly3D, ivA, Math.max(0, polyTotalLen - ivB));
+                    let lagPart = null;
+                    const partSuffix = lagIntervals.length > 1 ? `_LAGGING_${ivIdx + 1}` : '_LAGGING';
+                    if (lagPoly3D.length > 2) {
+                        lagPart = buildCurvedTubePart(
+                            `${pipe.id}_${seg.id}${partSuffix}`,
+                            `${sysSpec.shortName} Lagging Ø${segOuterDiaMm} (${seg.diameterMm}+2×${segLaggingMm} mm)`,
+                            'pipe_water_lagging',
+                            lagPoly3D,
+                            laggedOuterR,
+                            lagCol,
+                            16
+                        );
+                    } else if (lagPoly3D.length === 2) {
+                        lagPart = buildCylinderPart(
+                            `${pipe.id}_${seg.id}${partSuffix}`,
+                            `${sysSpec.shortName} Lagging Ø${segOuterDiaMm} (${seg.diameterMm}+2×${segLaggingMm} mm)`,
+                            'pipe_water_lagging',
+                            lagPoly3D[0],
+                            lagPoly3D[1],
+                            laggedOuterR,
+                            lagCol,
+                            16,
+                            true
+                        );
+                    }
+                    if (lagPart) {
+                        lagPart.segmentId = seg.id;
+                        lagPart.system = segSys;
+                        lagPart.trade = segTrade;
+                        lagPart.diameterMm = seg.diameterMm;
+                        lagPart.laggingMm = segLaggingMm;
+                        lagPart.outerDiameterMm = segOuterDiaMm;
+                        skeletonParts3D.push(lagPart);
+                        expandBounds(lagPart);
+                    }
+                });
             }
 
             // 2. Socket Bell Hub / Press Coupling / Galvanized Duct Flange near p2 (skipped when terminated by a device-port elbow!)
@@ -3676,6 +4138,7 @@
                 ...analysis,
                 drawP1: drawP1.slice(),
                 drawP2: drawP2.slice(),
+                centerline3D: drawPoly3D.length > 2 ? drawPoly3D : null,
                 trimStartMm,
                 trimEndMm,
                 totalLenMm: segActualLenMm,
@@ -3693,14 +4156,19 @@
             const minX = Math.min(...xs), maxX = Math.max(...xs);
             const minY = Math.min(...ys), maxY = Math.max(...ys);
             const maxDn = Math.max(...grp.items.map(it => it.diameterMm));
-            const margin = TRIPLE_SLOT_SPEC.marginMm || 26;
+            const margin = TRIPLE_SLOT_SPEC.marginMm || 42;
+            const minLong = grp.items.length >= 3 ? (TRIPLE_SLOT_SPEC.minLengthMm || 260) : 100;
+            const minShort = TRIPLE_SLOT_SPEC.minWidthMm || 100;
             const cx = Math.round(0.5 * (minX + maxX));
             const cy = Math.round(0.5 * (minY + maxY));
 
-            const rawSpanX = (maxX - minX) + maxDn + margin * 2;
-            const rawSpanY = (maxY - minY) + maxDn + margin * 2;
-            const xSpan = Math.max(76, Math.ceil(rawSpanX / 10) * 10);
-            const ySpan = Math.max(76, Math.ceil(rawSpanY / 10) * 10);
+            const spanXRaw = maxX - minX;
+            const spanYRaw = maxY - minY;
+            const longAlongX = grp.slotAxis === 'x' || (grp.slotAxis !== 'y' && spanXRaw >= spanYRaw);
+            const rawSpanX = spanXRaw + maxDn + margin * 2;
+            const rawSpanY = spanYRaw + maxDn + margin * 2;
+            const xSpan = Math.max(longAlongX ? minLong : minShort, Math.ceil(rawSpanX / 10) * 10);
+            const ySpan = Math.max(longAlongX ? minShort : minLong, Math.ceil(rawSpanY / 10) * 10);
             const slotLengthMm = Math.max(xSpan, ySpan);
             const slotWidthMm = Math.min(xSpan, ySpan);
             const slotLabel = `${grp.items.length}-Pipe Water Slot ${slotLengthMm}×${slotWidthMm} mm`;
@@ -4207,17 +4675,113 @@
     }
 
     // =========================================================================
-    // UNDO / REDO SNAPSHOT HISTORY ENGINE (WITH DRAG BATCHING)
+    // MULTI-VERSION MEP SETUPS + PER-VERSION UNDO / REDO HISTORY ENGINE
     // =========================================================================
     const MAX_HISTORY = 60;
-    const undoStack = [];
-    const redoStack = [];
+    const versionHistoryMap = Object.create(null);
     let isRestoringHistory = false;
     let batchDepth = 0;
     let batchSnapshot = null;
+    let versionUidSeq = 1;
 
     function clonePipeList(list) {
         return JSON.parse(JSON.stringify(Array.isArray(list) ? list : []));
+    }
+
+    function ensureVersionsInitialized() {
+        const stored = PersistenceService.getAll(VERSIONS_ENTITY_TYPE);
+        let list = Array.isArray(stored) ? stored.map(normalizeVersionRecord).filter(Boolean) : [];
+        if (list.length === 0) {
+            const currentPipes = PersistenceService.getAll(ENTITY_TYPE);
+            const nowIso = new Date().toISOString();
+            list = [{
+                id: 'VER_default',
+                name: 'Default Setup',
+                isActive: true,
+                createdAt: nowIso,
+                updatedAt: nowIso,
+                pipes: clonePipeList(currentPipes)
+            }];
+            PersistenceService.saveAll(VERSIONS_ENTITY_TYPE, list);
+            return list;
+        }
+        let activeIdx = list.findIndex(v => v.isActive);
+        if (activeIdx === -1) {
+            activeIdx = 0;
+            list[0].isActive = true;
+            PersistenceService.saveAll(VERSIONS_ENTITY_TYPE, list);
+        } else {
+            let hadMultiple = false;
+            list.forEach((v, idx) => {
+                if (idx !== activeIdx && v.isActive) {
+                    v.isActive = false;
+                    hadMultiple = true;
+                }
+            });
+            if (hadMultiple) {
+                PersistenceService.saveAll(VERSIONS_ENTITY_TYPE, list);
+            }
+        }
+        return list;
+    }
+
+    function getActiveVersionRecord() {
+        const list = ensureVersionsInitialized();
+        return list.find(v => v.isActive) || list[0];
+    }
+
+    function getActiveHistory() {
+        const active = getActiveVersionRecord();
+        const key = active ? active.id : 'VER_default';
+        if (!versionHistoryMap[key]) {
+            versionHistoryMap[key] = { undo: [], redo: [] };
+        }
+        return versionHistoryMap[key];
+    }
+
+    function summarizeVersion(v) {
+        const pipes = Array.isArray(v.pipes) ? v.pipes : [];
+        let segmentCount = 0;
+        let fittingCount = 0;
+        pipes.forEach(p => {
+            segmentCount += Array.isArray(p.segments) ? p.segments.length : 0;
+            fittingCount += Array.isArray(p.fittings) ? p.fittings.length : 0;
+        });
+        return {
+            id: v.id,
+            name: v.name,
+            isActive: Boolean(v.isActive),
+            createdAt: v.createdAt,
+            updatedAt: v.updatedAt,
+            pipeCount: pipes.length,
+            segmentCount,
+            fittingCount
+        };
+    }
+
+    function syncActiveVersionPipes(nextPipesList) {
+        const list = ensureVersionsInitialized();
+        const idx = list.findIndex(v => v.isActive);
+        const targetIdx = idx !== -1 ? idx : 0;
+        list[targetIdx].isActive = true;
+        list[targetIdx].pipes = clonePipeList(nextPipesList);
+        list[targetIdx].updatedAt = new Date().toISOString();
+        PersistenceService.saveAll(VERSIONS_ENTITY_TYPE, list);
+    }
+
+    function nextVersionId() {
+        return `VER_${Date.now().toString(36)}_${versionUidSeq++}`;
+    }
+
+    function makeUniqueVersionName(preferred, existingList) {
+        const used = new Set((existingList || []).map(v => v.name.toLowerCase()));
+        const base = sanitizeVersionName(preferred, 'Setup');
+        if (!used.has(base.toLowerCase())) return base;
+        for (let n = 2; n < 500; n++) {
+            const cand = sanitizeVersionName(`${base} ${n}`, `Setup ${n}`);
+            if (!used.has(cand.toLowerCase())) return cand;
+        }
+        return sanitizeVersionName(`${base} ${Date.now().toString(36).slice(-3)}`, 'Setup');
     }
 
     function recordUndoTransition(prevList, nextList) {
@@ -4225,9 +4789,10 @@
         const prevJson = JSON.stringify(prevList || []);
         const nextJson = JSON.stringify(nextList || []);
         if (prevJson === nextJson) return;
-        undoStack.push(JSON.parse(prevJson));
-        if (undoStack.length > MAX_HISTORY) undoStack.shift();
-        redoStack.length = 0;
+        const hist = getActiveHistory();
+        hist.undo.push(JSON.parse(prevJson));
+        if (hist.undo.length > MAX_HISTORY) hist.undo.shift();
+        hist.redo.length = 0;
     }
 
     // =========================================================================
@@ -4304,7 +4869,9 @@
                 .map(normalizePipeItem)
                 .filter(Boolean);
             recordUndoTransition(prev, normalized);
-            return PersistenceService.saveAll(ENTITY_TYPE, normalized);
+            const res = PersistenceService.saveAll(ENTITY_TYPE, normalized);
+            syncActiveVersionPipes(normalized);
+            return res;
         },
 
         addPipe: function (pipeObj) {
@@ -4372,13 +4939,14 @@
             const zTop = Math.round(Number(o.zTop) || 3200);
             const zBot = Math.round(Number(o.zBottom !== undefined ? o.zBottom : 2860));
             const axis = (o.slotAxis === 'x' || o.slotAxis === 'y') ? o.slotAxis : 'y';
-            const pitch = clampNum(o.pitchMm, 35, 120, TRIPLE_SLOT_SPEC.pitchMm);
+            const pitch = clampNum(o.pitchMm, 50, 180, TRIPLE_SLOT_SPEC.pitchMm || 90);
             const coldDn = sanitizeDiameter(o.coldDn || TRIPLE_SLOT_SPEC.defaultColdDn, 'cold_water');
             const hotDn = sanitizeDiameter(o.hotDn || TRIPLE_SLOT_SPEC.defaultHotDn, 'hot_water');
             const recircDn = sanitizeDiameter(o.recircDn || TRIPLE_SLOT_SPEC.defaultRecircDn, 'recirculation');
             const lagMm = sanitizeLaggingMm(o.laggingMm, 'cold_water');
             const maxOuter = Math.max(coldDn, hotDn, recircDn) + 2 * lagMm;
-            const effPitch = Math.max(pitch, Math.ceil((maxOuter + 14) / 5) * 5);
+            const minGap = TRIPLE_SLOT_SPEC.minGapMm || 40;
+            const effPitch = Math.max(pitch, Math.ceil((maxOuter + minGap) / 5) * 5);
             const suffix = Date.now().toString(36).slice(-5);
             const slotGroupId = `SLOT_W_${suffix}`;
 
@@ -4403,6 +4971,7 @@
                     slotGroupId,
                     slotAxis: axis,
                     slotPitchMm: effPitch,
+                    customSlotPitch: o.pitchMm !== undefined,
                     label: lagMm > 0
                         ? `${sp.title} Ø${sp.dn}+${lagMm}mm lag (Ø${sp.dn + 2 * lagMm}) drop`
                         : `${sp.title} Ø${sp.dn} drop (3-pipe slot)`
@@ -4438,6 +5007,17 @@
                 segments: newSegs
             });
             return created ? { pipeId: created.id, slotGroupId, segments: created.segments } : null;
+        },
+
+        updateTripleSlotSpacing: function (pipeId, slotGroupId, newPitchMm) {
+            if (!pipeId || !slotGroupId) return false;
+            const list = this.getAll();
+            const pIdx = list.findIndex(p => p.id === pipeId);
+            if (pIdx === -1) return false;
+            const changed = repositionSlotGroupOnSegments(list[pIdx].segments, slotGroupId, newPitchMm, list, true);
+            if (!changed) return false;
+            this.saveAll(list);
+            return true;
         },
 
         deleteSegment: function (pipeId, segId) {
@@ -4526,7 +5106,171 @@
             const res = PersistenceService.resetToDefaults(ENTITY_TYPE);
             const next = clonePipeList(this.getAll());
             recordUndoTransition(prev, next);
+            syncActiveVersionPipes(next);
             return res;
+        },
+
+        // =====================================================================
+        // MULTI-VERSION MEP SETUP MANAGEMENT
+        // =====================================================================
+        getVersions: function () {
+            return ensureVersionsInitialized().map(summarizeVersion);
+        },
+
+        getActiveVersion: function () {
+            return summarizeVersion(getActiveVersionRecord());
+        },
+
+        switchVersion: function (versionId) {
+            const list = ensureVersionsInitialized();
+            const targetIdx = list.findIndex(v => v.id === versionId);
+            if (targetIdx === -1) return null;
+
+            // Flush live active pipes into the outgoing version first so zero edits are lost
+            const curIdx = list.findIndex(v => v.isActive);
+            if (curIdx !== -1) {
+                list[curIdx].pipes = clonePipeList(this.getAll());
+            }
+            if (curIdx === targetIdx) {
+                return summarizeVersion(list[targetIdx]);
+            }
+
+            list.forEach((v, idx) => { v.isActive = (idx === targetIdx); });
+            batchDepth = 0;
+            batchSnapshot = null;
+            PersistenceService.saveAll(VERSIONS_ENTITY_TYPE, list);
+
+            const targetPipes = clonePipeList(list[targetIdx].pipes);
+            isRestoringHistory = true;
+            try {
+                PersistenceService.saveAll(ENTITY_TYPE, targetPipes);
+            } finally {
+                isRestoringHistory = false;
+            }
+            return summarizeVersion(list[targetIdx]);
+        },
+
+        createEmptyVersion: function (name) {
+            const list = ensureVersionsInitialized();
+            const curIdx = list.findIndex(v => v.isActive);
+            if (curIdx !== -1) {
+                list[curIdx].pipes = clonePipeList(this.getAll());
+                list[curIdx].isActive = false;
+            }
+            const cleanName = (typeof name === 'string' && name.trim().length > 0)
+                ? sanitizeVersionName(name, `Setup ${list.length + 1}`)
+                : makeUniqueVersionName(`Setup ${list.length + 1}`, list);
+            const nowIso = new Date().toISOString();
+            const created = {
+                id: nextVersionId(),
+                name: cleanName,
+                isActive: true,
+                createdAt: nowIso,
+                updatedAt: nowIso,
+                pipes: []
+            };
+            list.push(created);
+            batchDepth = 0;
+            batchSnapshot = null;
+            PersistenceService.saveAll(VERSIONS_ENTITY_TYPE, list);
+
+            isRestoringHistory = true;
+            try {
+                PersistenceService.saveAll(ENTITY_TYPE, []);
+            } finally {
+                isRestoringHistory = false;
+            }
+            return summarizeVersion(created);
+        },
+
+        duplicateVersion: function (sourceVersionId, name) {
+            const list = ensureVersionsInitialized();
+            const curIdx = list.findIndex(v => v.isActive);
+            if (curIdx !== -1) {
+                list[curIdx].pipes = clonePipeList(this.getAll());
+            }
+            const srcIdx = sourceVersionId
+                ? list.findIndex(v => v.id === sourceVersionId)
+                : (curIdx !== -1 ? curIdx : 0);
+            if (srcIdx === -1) return null;
+
+            const src = list[srcIdx];
+            list.forEach(v => { v.isActive = false; });
+            const cleanName = (typeof name === 'string' && name.trim().length > 0)
+                ? sanitizeVersionName(name, `${src.name} Copy`)
+                : makeUniqueVersionName(`${src.name} Copy`, list);
+            const nowIso = new Date().toISOString();
+            const clonedPipes = clonePipeList(src.pipes);
+            const duplicated = {
+                id: nextVersionId(),
+                name: cleanName,
+                isActive: true,
+                createdAt: nowIso,
+                updatedAt: nowIso,
+                pipes: clonedPipes
+            };
+            list.push(duplicated);
+            batchDepth = 0;
+            batchSnapshot = null;
+            PersistenceService.saveAll(VERSIONS_ENTITY_TYPE, list);
+
+            isRestoringHistory = true;
+            try {
+                PersistenceService.saveAll(ENTITY_TYPE, clonePipeList(clonedPipes));
+            } finally {
+                isRestoringHistory = false;
+            }
+            return summarizeVersion(duplicated);
+        },
+
+        duplicateActiveVersion: function (name) {
+            const active = getActiveVersionRecord();
+            return this.duplicateVersion(active ? active.id : null, name);
+        },
+
+        renameVersion: function (versionId, newName) {
+            const trimmed = sanitizeVersionName(newName, '');
+            if (!trimmed) return null;
+            const list = ensureVersionsInitialized();
+            const idx = list.findIndex(v => v.id === versionId);
+            if (idx === -1) return null;
+            list[idx].name = trimmed;
+            list[idx].updatedAt = new Date().toISOString();
+            PersistenceService.saveAll(VERSIONS_ENTITY_TYPE, list);
+            return summarizeVersion(list[idx]);
+        },
+
+        deleteVersion: function (versionId) {
+            const list = ensureVersionsInitialized();
+            if (list.length <= 1) return null; // Always keep at least 1 version
+            const idx = list.findIndex(v => v.id === versionId);
+            if (idx === -1) return null;
+            const wasActive = Boolean(list[idx].isActive);
+            list.splice(idx, 1);
+            delete versionHistoryMap[versionId];
+
+            if (wasActive) {
+                const nextIdx = Math.min(idx, list.length - 1);
+                list.forEach((v, i) => { v.isActive = (i === nextIdx); });
+                batchDepth = 0;
+                batchSnapshot = null;
+                PersistenceService.saveAll(VERSIONS_ENTITY_TYPE, list);
+                const nextPipes = clonePipeList(list[nextIdx].pipes);
+                isRestoringHistory = true;
+                try {
+                    PersistenceService.saveAll(ENTITY_TYPE, nextPipes);
+                } finally {
+                    isRestoringHistory = false;
+                }
+                return { deletedId: versionId, activeVersion: summarizeVersion(list[nextIdx]) };
+            }
+
+            PersistenceService.saveAll(VERSIONS_ENTITY_TYPE, list);
+            return { deletedId: versionId, activeVersion: summarizeVersion(list.find(v => v.isActive) || list[0]) };
+        },
+
+        subscribeVersions: function (listener) {
+            return PersistenceService.subscribe(VERSIONS_ENTITY_TYPE, listener);
         },
 
         beginBatch: function () {
@@ -4547,34 +5291,38 @@
         },
 
         canUndo: function () {
-            return undoStack.length > 0;
+            return getActiveHistory().undo.length > 0;
         },
 
         canRedo: function () {
-            return redoStack.length > 0;
+            return getActiveHistory().redo.length > 0;
         },
 
         getHistoryCounts: function () {
-            return { undo: undoStack.length, redo: redoStack.length };
+            const hist = getActiveHistory();
+            return { undo: hist.undo.length, redo: hist.redo.length };
         },
 
         clearHistory: function () {
-            undoStack.length = 0;
-            redoStack.length = 0;
+            const hist = getActiveHistory();
+            hist.undo.length = 0;
+            hist.redo.length = 0;
             batchDepth = 0;
             batchSnapshot = null;
         },
 
         undo: function () {
-            if (undoStack.length === 0) return false;
+            const hist = getActiveHistory();
+            if (hist.undo.length === 0) return false;
             batchDepth = 0;
             batchSnapshot = null;
-            redoStack.push(clonePipeList(this.getAll()));
-            if (redoStack.length > MAX_HISTORY) redoStack.shift();
-            const prev = undoStack.pop();
+            hist.redo.push(clonePipeList(this.getAll()));
+            if (hist.redo.length > MAX_HISTORY) hist.redo.shift();
+            const prev = hist.undo.pop();
             isRestoringHistory = true;
             try {
                 PersistenceService.saveAll(ENTITY_TYPE, prev);
+                syncActiveVersionPipes(prev);
             } finally {
                 isRestoringHistory = false;
             }
@@ -4582,15 +5330,17 @@
         },
 
         redo: function () {
-            if (redoStack.length === 0) return false;
+            const hist = getActiveHistory();
+            if (hist.redo.length === 0) return false;
             batchDepth = 0;
             batchSnapshot = null;
-            undoStack.push(clonePipeList(this.getAll()));
-            if (undoStack.length > MAX_HISTORY) undoStack.shift();
-            const next = redoStack.pop();
+            hist.undo.push(clonePipeList(this.getAll()));
+            if (hist.undo.length > MAX_HISTORY) hist.undo.shift();
+            const next = hist.redo.pop();
             isRestoringHistory = true;
             try {
                 PersistenceService.saveAll(ENTITY_TYPE, next);
+                syncActiveVersionPipes(next);
             } finally {
                 isRestoringHistory = false;
             }

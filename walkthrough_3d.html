@@ -4382,8 +4382,73 @@
           'Z: ' + (camPos[2] / 1000).toFixed(2) + 'm';
 
         drawMinimap();
+        saveWalkthroughLocationThrottled();
         requestAnimationFrame(frame);
       }
+
+      // Persist & restore exact walkthrough room/camera location across page refreshes
+      var WALKTHROUGH_LOC_KEY = 'jetski_walkthrough_location_v1';
+      var lastSavedLocTs = 0;
+      var lastSavedLocSig = '';
+      function buildWalkthroughLocPayload() {
+        return {
+          v: 1,
+          navMode: navMode,
+          footZ: Math.round(footZ),
+          camPos: [Math.round(camPos[0]), Math.round(camPos[1]), Math.round(camPos[2])],
+          camYaw: Math.round(camYaw * 10000) / 10000,
+          camPitch: Math.round(camPitch * 10000) / 10000,
+          orbitTarget: [Math.round(orbitTarget[0]), Math.round(orbitTarget[1]), Math.round(orbitTarget[2])],
+          orbitDist: Math.round(orbitDist)
+        };
+      }
+      function saveWalkthroughLocationNow() {
+        try {
+          if (typeof localStorage === 'undefined') return;
+          var json = JSON.stringify(buildWalkthroughLocPayload());
+          if (json !== lastSavedLocSig) {
+            localStorage.setItem(WALKTHROUGH_LOC_KEY, json);
+            lastSavedLocSig = json;
+          }
+        } catch (err) { /* ignore storage errors */ }
+      }
+      function saveWalkthroughLocationThrottled() {
+        var now = Date.now();
+        if (now - lastSavedLocTs < 450) return;
+        lastSavedLocTs = now;
+        saveWalkthroughLocationNow();
+      }
+      function restoreWalkthroughLocation() {
+        try {
+          if (typeof localStorage === 'undefined') return;
+          var raw = localStorage.getItem(WALKTHROUGH_LOC_KEY);
+          if (!raw) return;
+          var d = JSON.parse(raw);
+          if (!d || typeof d !== 'object') return;
+          if (Array.isArray(d.camPos) && d.camPos.length === 3 && d.camPos.every(function (n) { return Number.isFinite(Number(n)); })) {
+            camPos = [Number(d.camPos[0]), Number(d.camPos[1]), Number(d.camPos[2])];
+          }
+          if (Number.isFinite(Number(d.footZ))) footZ = Number(d.footZ);
+          if (Number.isFinite(Number(d.camYaw))) camYaw = Number(d.camYaw);
+          if (Number.isFinite(Number(d.camPitch))) camPitch = Math.max(-1.45, Math.min(1.45, Number(d.camPitch)));
+          if (Array.isArray(d.orbitTarget) && d.orbitTarget.length === 3 && d.orbitTarget.every(function (n) { return Number.isFinite(Number(n)); })) {
+            orbitTarget = [Number(d.orbitTarget[0]), Number(d.orbitTarget[1]), Number(d.orbitTarget[2])];
+          }
+          if (Number.isFinite(Number(d.orbitDist)) && Number(d.orbitDist) >= 1000 && Number(d.orbitDist) <= 90000) {
+            orbitDist = Number(d.orbitDist);
+          }
+          if (d.navMode === 'walk' || d.navMode === 'fly' || d.navMode === 'orbit') {
+            navMode = d.navMode;
+            if (modeWalkBtn) modeWalkBtn.classList.toggle('active', navMode === 'walk');
+            if (modeFlyBtn) modeFlyBtn.classList.toggle('active', navMode === 'fly');
+            if (modeOrbitBtn) modeOrbitBtn.classList.toggle('active', navMode === 'orbit');
+          }
+          updateFloorTabHighlight();
+        } catch (err) { /* ignore malformed data */ }
+      }
+      restoreWalkthroughLocation();
+      window.addEventListener('beforeunload', saveWalkthroughLocationNow);
+      window.addEventListener('pagehide', saveWalkthroughLocationNow);
 
       requestAnimationFrame(frame);
     })();
