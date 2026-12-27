@@ -707,6 +707,10 @@
     </div>
   </div>
 
+  <!-- Rendering engine: Three.js r171 (vendored, MIT) + PBR walkthrough engine -->
+  <script src="vendor/three/three-r171-bundle.min.js"></script>
+  <script src="js/three-engine.js"></script>
+
   <!-- Data & Geometry Services -->
   <script src="data/walls.js"></script>
   <script src="data/windows.js"></script>
@@ -715,12 +719,18 @@
   <script src="data/room_furniture.js"></script>
   <script src="data/sockets.js"></script>
   <script src="data/pipes.js"></script>
+  <script src="data/project_versions.js"></script>
+  <script src="js/project-version.js"></script>
   <script src="js/persistence.js"></script>
   <script src="js/room-furniture-store.js"></script>
   <script src="js/socket-store.js"></script>
   <script src="js/pipe-store.js"></script>
   <script src="js/material-store.js"></script>
   <script src="js/wall-service.js"></script>
+  <!-- Interior design layer (versions, parametric furniture models) -->
+  <script src="js/interior-design-models.js"></script>
+  <script src="data/interior_designs.js"></script>
+  <script src="js/interior-design.js"></script>
 
   <script>
     (function () {
@@ -856,176 +866,13 @@
       // 3. WEBGL INITIALIZATION & SHADERS
       // =========================================================================
       var canvas = document.getElementById('glCanvas');
-      var gl = canvas.getContext('webgl', { antialias: true, alpha: false, depth: true });
-
-      var vsSource = [
-        'attribute vec3 aPos;',
-        'attribute vec3 aNormal;',
-        'attribute vec2 aUV;',
-        'uniform mat4 uProj;',
-        'uniform mat4 uView;',
-        'varying vec3 vNormal;',
-        'varying vec3 vWorldPos;',
-        'varying vec2 vUV;',
-        'void main() {',
-        '  vNormal = aNormal;',
-        '  vWorldPos = aPos;',
-        '  vUV = aUV;',
-        '  gl_Position = uProj * uView * vec4(aPos, 1.0);',
-        '}'
-      ].join('\n');
-
-      var fsSource = [
-        'precision highp float;',
-        'varying vec3 vNormal;',
-        'varying vec3 vWorldPos;',
-        'varying vec2 vUV;',
-        'uniform vec3 uColor;',
-        'uniform float uAlpha;',
-        'uniform float uUseTex;',
-        'uniform float uIsGlass;',
-        'uniform float uIsInteriorWall;',
-        'uniform float uIsMetallic;',
-        'uniform float uIsReflectiveGlass;',
-        'uniform vec3 uSunDir;',
-        'uniform vec3 uCamPos;',
-        'uniform sampler2D uSampler;',
-        'void main() {',
-        '  vec3 n = normalize(vNormal);',
-        '  if (dot(n, uCamPos - vWorldPos) < 0.0) {',
-        '    n = -n;',
-        '  }',
-        '  vec3 base = uColor;',
-        '  if (uUseTex > 0.5) {',
-        '    vec4 tex = texture2D(uSampler, vUV);',
-        '    base = tex.rgb * uColor;',
-        '  }',
-        '  if (uIsGlass > 0.5) {',
-        '    vec3 viewDir = normalize(uCamPos - vWorldPos);',
-        '    float fresnel = pow(1.0 - abs(dot(n, viewDir)), 2.2);',
-        '    vec3 skyTint = vec3(0.76, 0.88, 0.98);',
-        '    vec3 glassCol = mix(base, skyTint, 0.35 + 0.45 * fresnel);',
-        '    float spec = pow(max(dot(reflect(-uSunDir, n), viewDir), 0.0), 48.0);',
-        '    glassCol += vec3(0.45) * spec;',
-        '    float finalAlpha = clamp(uAlpha + fresnel * 0.18 + spec * 0.25, 0.05, 0.85);',
-        '    gl_FragColor = vec4(glassCol, finalAlpha);',
-        '    return;',
-        '  }',
-        '  if (uIsInteriorWall > 0.5) {',
-        '    // Slightly different tone on perpendicular interior walls (X-facing vs Y-facing) so inner corners are clearly visible',
-        '    float wallTone = 0.796 + 0.046 * abs(n.x);',
-        '    gl_FragColor = vec4(base * wallTone, uAlpha);',
-        '    return;',
-        '  }',
-        '  // Multi-directional architectural studio + sun lighting so exterior facades',
-        '  // and door/window opening edges have readable 3D depth contrast',
-        '  vec3 lSun = normalize(uSunDir);',
-        '  vec3 lFill1 = normalize(vec3(-lSun.x, -lSun.y, 0.45));',
-        '  vec3 lFill2 = normalize(vec3(lSun.y, -lSun.x, 0.65));',
-        '  float dSun = max(dot(n, lSun), 0.0);',
-        '  float dFill1 = max(dot(n, lFill1), 0.0);',
-        '  float dFill2 = max(dot(n, lFill2), 0.0);',
-        '  // Hemispheric sky-ground bounce (n.z is vertical up)',
-        '  float hemi = 0.5 + 0.5 * n.z;',
-        '  float light = 0.46 + 0.34 * dSun + 0.12 * dFill1 + 0.08 * dFill2 + 0.06 * hemi;',
-        '  vec3 litColor = base * clamp(light, 0.38, 1.08);',
-        '  if (uIsReflectiveGlass > 0.5) {',
-        '    vec3 viewDir = normalize(uCamPos - vWorldPos);',
-        '    vec3 refl = reflect(-viewDir, n);',
-        '    vec3 hSun = normalize(lSun + viewDir);',
-        '    vec3 hFill = normalize(lFill1 + viewDir);',
-        '    float spec1 = pow(max(dot(n, hSun), 0.0), 84.0);',
-        '    float spec2 = pow(max(dot(n, hFill), 0.0), 28.0);',
-        '    float fres = pow(1.0 - max(dot(n, viewDir), 0.0), 2.2);',
-        '    bool isNorthGlass = (abs(n.y) > abs(n.x));',
-        '    float uCoord = isNorthGlass ? (15080.0 - vWorldPos.x) : vWorldPos.y;',
-        '    float reflU = isNorthGlass ? (-refl.x) : refl.y;',
-        '    float diagWide = smoothstep(0.20, 0.92, sin((uCoord * 0.0021 + vWorldPos.z * 0.0032) + reflU * 2.8 + refl.z * 1.8));',
-        '    float diagSharp = smoothstep(0.74, 0.992, sin((uCoord * 0.0046 + vWorldPos.z * 0.0058) + reflU * 4.2));',
-        '    float diagTwin = smoothstep(0.78, 0.996, sin((uCoord * 0.0084 + vWorldPos.z * 0.0096) - reflU * 3.4));',
-        '    float zNorm = clamp((vWorldPos.z - 900.0) / 600.0, 0.0, 1.0);',
-        '    float edgeDist;',
-        '    if (isNorthGlass) {',
-        '      float dOuterX = min(abs(vWorldPos.x - 8315.0), abs(11910.0 - vWorldPos.x));',
-        '      float dBotZ = abs(vWorldPos.z - 900.0);',
-        '      float dTopZ = (vWorldPos.x >= 8480.0 && vWorldPos.x <= 10580.0) ? abs(1100.0 - vWorldPos.z) : abs(1500.0 - vWorldPos.z);',
-        '      float dNotchX = (vWorldPos.z >= 1085.0) ? min(abs(vWorldPos.x - 8480.0), abs(vWorldPos.x - 10580.0)) : 9999.0;',
-        '      edgeDist = min(min(dOuterX, dNotchX), min(dBotZ, dTopZ));',
-        '    } else {',
-        '      float edgeDistY = min(abs(vWorldPos.y - 3170.0), abs(6170.0 - vWorldPos.y));',
-        '      float edgeDistZ = min(abs(vWorldPos.z - 900.0), abs(1500.0 - vWorldPos.z));',
-        '      edgeDist = min(edgeDistY, edgeDistZ);',
-        '    }',
-        '    float edgeRim = 1.0 - smoothstep(0.0, 22.0, edgeDist);',
-        '    if (uColor.r > 0.5) {',
-        '      vec3 porcelainCore = vec3(0.95, 0.98, 1.00);',
-        '      vec3 skyAquaRefl = vec3(0.68, 0.87, 0.96);',
-        '      vec3 deepTealRefl = vec3(0.54, 0.79, 0.91);',
-        '      vec3 warmStoneBounce = vec3(0.93, 0.89, 0.83);',
-        '      float underCabGlow = smoothstep(0.68, 0.97, zNorm) * (1.0 - smoothstep(0.96, 1.0, zNorm) * 0.45);',
-        '      float counterBounce = 1.0 - smoothstep(0.0, 0.24, zNorm);',
-        '      vec3 glassCol = mix(porcelainCore, skyAquaRefl, 0.24 + 0.34 * diagWide + 0.22 * fres);',
-        '      glassCol = mix(glassCol, warmStoneBounce, counterBounce * 0.26);',
-        '      glassCol = mix(glassCol, deepTealRefl, (1.0 - diagWide) * 0.16);',
-        '      float whiteStreak = clamp(diagSharp * 0.65 + diagTwin * 0.52 + spec1 * 0.85 + spec2 * 0.30 + underCabGlow * 0.28, 0.0, 1.0);',
-        '      glassCol = mix(glassCol, vec3(1.0, 1.0, 1.0), whiteStreak);',
-        '      glassCol = mix(glassCol, vec3(0.28, 0.82, 0.94), edgeRim * 0.68);',
-        '      gl_FragColor = vec4(clamp(glassCol, 0.0, 1.0), uAlpha);',
-        '      return;',
-        '    } else {',
-        '      vec3 envTint = vec3(0.84, 0.93, 1.0);',
-        '      float reflMix = clamp(fres * 0.24 + diagWide * 0.14 + diagSharp * 0.16 + diagTwin * 0.12 + spec2 * 0.18, 0.0, 0.62);',
-        '      vec3 glassCol = mix(litColor, envTint, reflMix) + vec3(0.94, 0.98, 1.0) * (spec1 * 0.56);',
-        '      glassCol = mix(glassCol, vec3(0.26, 0.44, 0.56), edgeRim * 0.55);',
-        '      gl_FragColor = vec4(clamp(glassCol, 0.0, 1.0), uAlpha);',
-        '      return;',
-        '    }',
-        '  }',
-        '  if (uIsMetallic > 0.5) {',
-        '    vec3 viewDir = normalize(uCamPos - vWorldPos);',
-        '    vec3 hSun = normalize(lSun + viewDir);',
-        '    vec3 hFill = normalize(lFill1 + viewDir);',
-        '    float spec1 = pow(max(dot(n, hSun), 0.0), 42.0);',
-        '    float spec2 = pow(max(dot(n, hFill), 0.0), 20.0);',
-        '    float fres = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);',
-        '    litColor = litColor * 0.92 + vec3(0.36, 0.38, 0.40) * spec1 + vec3(0.16, 0.18, 0.20) * spec2 + vec3(0.08, 0.10, 0.12) * fres;',
-        '  }',
-        '  gl_FragColor = vec4(litColor, uAlpha);',
-        '}'
-      ].join('\n');
-
-      function compileShader(type, src) {
-        var s = gl.createShader(type);
-        gl.shaderSource(s, src);
-        gl.compileShader(s);
-        return s;
-      }
-
-      var prog = gl.createProgram();
-      gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
-      gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
-      gl.linkProgram(prog);
-      gl.useProgram(prog);
-
-      var aPosLoc = gl.getAttribLocation(prog, 'aPos');
-      var aNormalLoc = gl.getAttribLocation(prog, 'aNormal');
-      var aUVLoc = gl.getAttribLocation(prog, 'aUV');
-      var uProjLoc = gl.getUniformLocation(prog, 'uProj');
-      var uViewLoc = gl.getUniformLocation(prog, 'uView');
-      var uColorLoc = gl.getUniformLocation(prog, 'uColor');
-      var uAlphaLoc = gl.getUniformLocation(prog, 'uAlpha');
-      var uUseTexLoc = gl.getUniformLocation(prog, 'uUseTex');
-      var uIsGlassLoc = gl.getUniformLocation(prog, 'uIsGlass');
-      var uIsInteriorWallLoc = gl.getUniformLocation(prog, 'uIsInteriorWall');
-      var uIsMetallicLoc = gl.getUniformLocation(prog, 'uIsMetallic');
-      var uIsReflectiveGlassLoc = gl.getUniformLocation(prog, 'uIsReflectiveGlass');
-      var uSunDirLoc = gl.getUniformLocation(prog, 'uSunDir');
-      var uCamPosLoc = gl.getUniformLocation(prog, 'uCamPos');
-      var uSamplerLoc = gl.getUniformLocation(prog, 'uSampler');
-
-      gl.enableVertexAttribArray(aPosLoc);
-      gl.enableVertexAttribArray(aNormalLoc);
-      gl.enableVertexAttribArray(aUVLoc);
+      // Three.js PBR engine (js/three-engine.js) replaces the legacy WebGL1 shader pipeline.
+      // Geometry builders below are unchanged; only GPU upload + shading are delegated.
+      var engine = window.ThreeEngine.create(canvas);
+      var THREE = engine.THREE;
+      // Legacy draw-mode constants still referenced by mesh props
+      var gl = { TRIANGLES: 4, LINES: 1 };
+      window.__walkEngine = engine;
 
       // =========================================================================
       // 4. PROCEDURAL & PHOTO WEBGL TEXTURES
@@ -1037,28 +884,14 @@
         c.height = s;
         var ctx = c.getContext('2d');
         drawFn(ctx, s, s);
-        var tex = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
-        gl.generateMipmap(gl.TEXTURE_2D);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-        return tex;
+        return engine.textures.canvasTex(c, true);
       }
 
       function loadPhotoTexture(url, fallbackTex) {
         var img = new Image();
         img.onload = function () {
-          gl.bindTexture(gl.TEXTURE_2D, fallbackTex);
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-          gl.generateMipmap(gl.TEXTURE_2D);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+          fallbackTex.image = img;
+          fallbackTex.needsUpdate = true;
         };
         img.src = url;
         return fallbackTex;
@@ -1383,13 +1216,97 @@
         addQuad3D(b, [x0, y1, z0], [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [-1, 0, 0], 0, 0, dy, dz);
       }
 
+      // ---- Architecture finishes (interior design versions may override floors / walls / ceilings) ----
+      var ARCH_DEFAULT_FINISHES = {
+        wall: { kind: 'plaster', tone: '#f1ede4', repeat: [1, 1] },
+        reveal: { kind: 'plaster', tone: '#e6e0d5', repeat: [1, 1] },
+        ceiling: { kind: 'plaster', tone: '#f7f5f0', repeat: [1, 1] },
+        floorLower: { kind: 'oakFloor', tone: '#c9a77f', repeat: [1, 1] },
+        floorUpper: { kind: 'oakFloor', tone: '#c39f78', repeat: [1, 1] },
+        stairOak: { kind: 'oak', tone: '#c49a6c', repeat: [1, 1] }
+      };
+      var archFinishOverrides = {};
+      var archFinishMeshes = { wall: [], reveal: [], ceiling: [], floorLower: [], floorUpper: [], stairOak: [] };
+      var ARCH_FINISH_BY_BUILDER = {
+        bInteriorWall: 'wall', bUpperWallCapWhite: 'wall', bInteriorReveal: 'reveal', bInteriorCeiling: 'ceiling',
+        bFloorLower: 'floorLower', bFloorUpper: 'floorUpper', bStairOak: 'stairOak'
+      };
+      var ARCH_FINISH_UV = { wall: 'box', reveal: 'box', ceiling: 'planar', floorLower: 'planar', floorUpper: 'planar', stairOak: 'box' };
+
+      function archFinishMaterial(slot) {
+        var spec = archFinishOverrides[slot] || ARCH_DEFAULT_FINISHES[slot];
+        // Legacy renderer never culled faces: architecture must stay double-sided (void-edge strips, reveals)
+        return engine.materials.make(Object.assign({ doubleSide: true, polygonOffset: true }, spec));
+      }
+
+      function setArchFinishes(overrides) {
+        archFinishOverrides = overrides || {};
+        Object.keys(archFinishMeshes).forEach(function (slot) {
+          var mat = archFinishMaterial(slot);
+          archFinishMeshes[slot].forEach(function (o) { o.material = mat; });
+        });
+      }
+      window.__setArchFinishes = setArchFinishes;
+
+      function rgbToColor(rgb) { return new THREE.Color(rgb[0], rgb[1], rgb[2]); }
+
+      function materialForProps(props) {
+        var c = props.color || [1, 1, 1];
+        var alpha = props.alpha !== undefined ? props.alpha : 1.0;
+        if (props.drawMode === gl.LINES) {
+          // Edge lines z-fight with the faces they outline (visible flicker while moving); PBR shading + AO
+          // already define the edges, so the line meshes are kept but not drawn.
+          return new THREE.LineBasicMaterial({ color: rgbToColor(c), transparent: true, opacity: 0.35, depthWrite: false, visible: false });
+        }
+        if (props.isGlass) {
+          return new THREE.MeshPhysicalMaterial({
+            color: rgbToColor(c).lerp(new THREE.Color(1, 1, 1), 0.55), roughness: 0.03, metalness: 0,
+            transparent: true, opacity: alpha, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.5
+          });
+        }
+        if (props.isReflectiveGlass) {
+          return new THREE.MeshPhysicalMaterial({ color: rgbToColor(c), roughness: 0.06, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05, transparent: alpha < 1, opacity: alpha, side: THREE.DoubleSide });
+        }
+        var mat = new THREE.MeshStandardMaterial({ color: rgbToColor(c), roughness: 0.78, metalness: 0, side: THREE.DoubleSide });
+        if (props.texKey && textures[props.texKey]) mat.map = textures[props.texKey];
+        if (props.isMetallic) { mat.metalness = 0.85; mat.roughness = 0.32; }
+        if (props.name === 'bWindowFrames') { mat.metalness = 0.35; mat.roughness = 0.45; }
+        if (props.name === 'bWoodDoor') { mat.roughness = 0.55; }
+        if (props.isTree) { mat.roughness = 0.95; }
+        if (props.isFurniture && !props.isMetallic) { mat.roughness = 0.55; }
+        if (alpha < 1) { mat.transparent = true; mat.opacity = alpha; mat.depthWrite = false; }
+        // Deterministic depth priority for coplanar faces (fixes view-dependent flashing):
+        // carcasses/walls are pushed back, fronts / metal / LED / detail parts are pulled forward, so the same
+        // face always wins regardless of camera angle or draw order.
+        mat.polygonOffset = true;
+        if (props.isFurniture && (props.isFurnitureFront || props.isMetallic || props.isReflectiveGlass)) {
+          mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -4;
+        } else if (props.isFurniture || props.isRoomFurniture) {
+          mat.polygonOffsetFactor = 1; mat.polygonOffsetUnits = 2;
+        } else {
+          mat.polygonOffsetFactor = 1; mat.polygonOffsetUnits = 1;
+        }
+        return mat;
+      }
+
       function uploadMesh(builder, props) {
-        var data = new Float32Array(builder.verts);
-        var vbo = gl.createBuffer();
-        gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+        var slot = ARCH_FINISH_BY_BUILDER[props.name];
+        var isLines = props.drawMode === gl.LINES;
+        var isTransparent = !!props.isGlass || (props.alpha !== undefined && props.alpha < 1);
+        var material = slot ? archFinishMaterial(slot) : materialForProps(props);
+        var uvMode = slot ? ARCH_FINISH_UV[slot] : null;
+        var obj = engine.objectFromBuilder(builder, material, {
+          lines: isLines,
+          castShadow: !isTransparent && !isLines,
+          receiveShadow: !isTransparent && !isLines,
+          recenter: isTransparent,
+          planarUV: uvMode === 'planar' ? 2400 : 0,
+          boxUV: uvMode === 'box' ? 1000 : 0
+        });
+        obj.name = props.name || '';
+        if (slot) archFinishMeshes[slot].push(obj);
         return {
-          vbo: vbo,
+          obj: obj,
           count: Math.floor(builder.verts.length / 8),
           color: props.color || [1, 1, 1],
           alpha: props.alpha !== undefined ? props.alpha : 1.0,
@@ -1407,9 +1324,19 @@
           isFurniture: !!props.isFurniture,
           isFurnitureFront: !!props.isFurnitureFront,
           isPipe: !!props.isPipe,
+          isRoomFurniture: !!props.isRoomFurniture,
           drawMode: props.drawMode || gl.TRIANGLES,
           center: props.center || [10000, 10000, 1500]
         };
+      }
+
+      function disposeEngineMeshes() {
+        opaqueMeshes.concat(transparentMeshes).forEach(function (m) {
+          if (!m || !m.obj) return;
+          if (m.obj.parent) m.obj.parent.remove(m.obj);
+          m.obj.geometry.dispose();
+        });
+        Object.keys(archFinishMeshes).forEach(function (slot) { archFinishMeshes[slot] = []; });
       }
 
       // =========================================================================
@@ -1944,6 +1871,7 @@
       var cachedStairs3D = [];
 
       function buildSceneMeshes() {
+        disposeEngineMeshes();
         opaqueMeshes = [];
         transparentMeshes = [];
 
@@ -1998,7 +1926,7 @@
         addBoxZUp(bWindowFrames, -285, 2845, 4350, -235, 5888, 4390, 1000);
         var bBalconyGlassN = createBuilder();
         addBoxZUp(bBalconyGlassN, -270, 2805, 3432, 6100, 2825, 4348, 1000);
-        transparentMeshes.push(uploadMesh(bBalconyGlassN, {
+        transparentMeshes.push(uploadMesh(bBalconyGlassN, { name: 'bBalconyGlassN', 
           color: [0.68, 0.84, 0.94],
           alpha: glassOpacity,
           isGlass: true,
@@ -2006,7 +1934,7 @@
         }));
         var bBalconyGlassE = createBuilder();
         addBoxZUp(bBalconyGlassE, -270, 2830, 3432, -250, 5888, 4348, 1000);
-        transparentMeshes.push(uploadMesh(bBalconyGlassE, {
+        transparentMeshes.push(uploadMesh(bBalconyGlassE, { name: 'bBalconyGlassE', 
           color: [0.68, 0.84, 0.94],
           alpha: glassOpacity,
           isGlass: true,
@@ -2307,10 +2235,10 @@
             }
 
             var hideable = (slab.id === 'ROOF_UPPER');
-            opaqueMeshes.push(uploadMesh(bRoofTop, { color: [0.22, 0.25, 0.24], texKey: 'fascia', isRoof: hideable }));
-            opaqueMeshes.push(uploadMesh(bRoofCeil, { color: [0.97, 0.965, 0.95], isRoof: hideable }));
+            opaqueMeshes.push(uploadMesh(bRoofTop, { name: 'bRoofTop',  color: [0.22, 0.25, 0.24], texKey: 'fascia', isRoof: hideable }));
+            opaqueMeshes.push(uploadMesh(bRoofCeil, { name: 'bRoofCeil',  color: [0.97, 0.965, 0.95], isRoof: hideable }));
             if (bRoofEdge.verts.length > 0) {
-              opaqueMeshes.push(uploadMesh(bRoofEdge, { color: [0.9, 0.9, 0.9], texKey: 'fascia', isRoof: hideable }));
+              opaqueMeshes.push(uploadMesh(bRoofEdge, { name: 'bRoofEdge',  color: [0.9, 0.9, 0.9], texKey: 'fascia', isRoof: hideable }));
             }
           }
         });
@@ -2446,7 +2374,7 @@
               var gp = bal.glassPanelLoop3D;
               var bStairGlass = createBuilder();
               addQuad3D(bStairGlass, gp[0], gp[1], gp[2], gp[3]);
-              transparentMeshes.push(uploadMesh(bStairGlass, {
+              transparentMeshes.push(uploadMesh(bStairGlass, { name: 'bStairGlass', 
                 color: [0.72, 0.88, 0.96],
                 alpha: glassOpacity,
                 isGlass: true,
@@ -2460,7 +2388,7 @@
             addOpenVerticalBoxZUp(bWindowFrames, 10715, 9322, 3330, 10751, 9358, 4180, 400);
             var bGalleryGlassS = createBuilder();
             addQuad3D(bGalleryGlassS, [10697, 9340, 3410], [11908, 9340, 3410], [11908, 9340, 4178], [10697, 9340, 4178]);
-            transparentMeshes.push(uploadMesh(bGalleryGlassS, {
+            transparentMeshes.push(uploadMesh(bGalleryGlassS, { name: 'bGalleryGlassS', 
               color: [0.72, 0.88, 0.96],
               alpha: glassOpacity,
               isGlass: true,
@@ -2474,7 +2402,7 @@
             addOpenVerticalBoxZUp(bWindowFrames, 15494, 8310, 3330, 15530, 8346, 4180, 400);
             var bGalleryGlassN = createBuilder();
             addQuad3D(bGalleryGlassN, [11912, 8328, 3410], [15530, 8328, 3410], [15530, 8328, 4178], [11912, 8328, 4178]);
-            transparentMeshes.push(uploadMesh(bGalleryGlassN, {
+            transparentMeshes.push(uploadMesh(bGalleryGlassN, { name: 'bGalleryGlassN', 
               color: [0.72, 0.88, 0.96],
               alpha: glassOpacity,
               isGlass: true,
@@ -2551,7 +2479,7 @@
               });
               var bPane = createBuilder();
               addQuad3D(bPane, lp[0], lp[1], lp[2], lp[3]);
-              transparentMeshes.push(uploadMesh(bPane, {
+              transparentMeshes.push(uploadMesh(bPane, { name: 'bPane', 
                 color: [0.68, 0.85, 0.96],
                 alpha: glassOpacity,
                 isGlass: true,
@@ -2628,7 +2556,7 @@
               0.25 * (lp[0][1] + lp[1][1] + lp[2][1] + lp[3][1]),
               0.25 * (lp[0][2] + lp[1][2] + lp[2][2] + lp[3][2])
             ];
-            transparentMeshes.push(uploadMesh(bPane, {
+            transparentMeshes.push(uploadMesh(bPane, { name: 'bPane', 
               color: [0.66, 0.84, 0.95],
               alpha: glassOpacity,
               isGlass: true,
@@ -2638,37 +2566,37 @@
         });
 
         // Upload all opaque mesh batches
-        opaqueMeshes.push(uploadMesh(bLawn, { color: [0.85, 0.92, 0.82], texKey: 'grass' }));
-        opaqueMeshes.push(uploadMesh(bDriveway, { color: [0.88, 0.89, 0.91], texKey: 'paver' }));
-        opaqueMeshes.push(uploadMesh(bTerrace, { color: [0.92, 0.91, 0.89], texKey: 'terrace' }));
-        opaqueMeshes.push(uploadMesh(bPlinth, { color: [0.22, 0.24, 0.25] }));
-        opaqueMeshes.push(uploadMesh(bLowerFacade, { color: [1, 1, 1], texKey: activeLowerMatId, isLowerFacade: true }));
-        opaqueMeshes.push(uploadMesh(bUpperFacade, {
+        opaqueMeshes.push(uploadMesh(bLawn, { name: 'bLawn',  color: [0.85, 0.92, 0.82], texKey: 'grass' }));
+        opaqueMeshes.push(uploadMesh(bDriveway, { name: 'bDriveway',  color: [0.88, 0.89, 0.91], texKey: 'paver' }));
+        opaqueMeshes.push(uploadMesh(bTerrace, { name: 'bTerrace',  color: [0.92, 0.91, 0.89], texKey: 'terrace' }));
+        opaqueMeshes.push(uploadMesh(bPlinth, { name: 'bPlinth',  color: [0.22, 0.24, 0.25] }));
+        opaqueMeshes.push(uploadMesh(bLowerFacade, { name: 'bLowerFacade',  color: [1, 1, 1], texKey: activeLowerMatId, isLowerFacade: true }));
+        opaqueMeshes.push(uploadMesh(bUpperFacade, { name: 'bUpperFacade', 
           color: [1, 1, 1],
           texKey: isEarthlineUpperMat(activeUpperMatId) ? 'aluprofEarthlineBack' : activeUpperMatId,
           isUpperFacade: true
         }));
-        opaqueMeshes.push(uploadMesh(bUpperEarthlineBars, {
+        opaqueMeshes.push(uploadMesh(bUpperEarthlineBars, { name: 'bUpperEarthlineBars', 
           color: [1, 1, 1],
           texKey: getEarthlineBarTexKey(activeUpperMatId),
           isMetallic: activeUpperMatId === 'aluprofEarthlineBlack',
           isUpperEarthlineBars: true
         }));
-        opaqueMeshes.push(uploadMesh(bFascia, { color: [0.92, 0.94, 0.93], texKey: 'fascia' }));
-        opaqueMeshes.push(uploadMesh(bInteriorWall, { color: [0.955, 0.948, 0.932], isInteriorWall: true }));
-        opaqueMeshes.push(uploadMesh(bInteriorReveal, { color: [0.88, 0.872, 0.856] }));
-        opaqueMeshes.push(uploadMesh(bUpperWallCapFascia, { color: [0.92, 0.94, 0.93], texKey: 'fascia', isWallTopCap: true }));
-        opaqueMeshes.push(uploadMesh(bUpperWallCapWhite, { color: [0.955, 0.948, 0.932], isWallTopCap: true }));
-        opaqueMeshes.push(uploadMesh(bInteriorCeiling, { color: [0.98, 0.976, 0.965] }));
-        opaqueMeshes.push(uploadMesh(bFloorLower, { color: [0.89, 0.87, 0.835] }));
-        opaqueMeshes.push(uploadMesh(bFloorUpper, { color: [0.875, 0.85, 0.81] }));
-        opaqueMeshes.push(uploadMesh(bStairConcrete, { color: [0.92, 0.915, 0.90] }));
-        opaqueMeshes.push(uploadMesh(bStairOak, { color: [0.76, 0.58, 0.39] }));
-        opaqueMeshes.push(uploadMesh(bWindowFrames, { color: [0.15, 0.17, 0.16] }));
-        opaqueMeshes.push(uploadMesh(bGarageDoor, { color: [0.9, 0.9, 0.9], texKey: 'garage' }));
-        opaqueMeshes.push(uploadMesh(bWoodDoor, { color: [0.22, 0.24, 0.23] }));
-        opaqueMeshes.push(uploadMesh(bTreeTrunk, { color: [0.38, 0.26, 0.18], isTree: true }));
-        opaqueMeshes.push(uploadMesh(bTreeFoliage, { color: [0.22, 0.42, 0.24], isTree: true }));
+        opaqueMeshes.push(uploadMesh(bFascia, { name: 'bFascia',  color: [0.92, 0.94, 0.93], texKey: 'fascia' }));
+        opaqueMeshes.push(uploadMesh(bInteriorWall, { name: 'bInteriorWall',  color: [0.955, 0.948, 0.932], isInteriorWall: true }));
+        opaqueMeshes.push(uploadMesh(bInteriorReveal, { name: 'bInteriorReveal',  color: [0.88, 0.872, 0.856] }));
+        opaqueMeshes.push(uploadMesh(bUpperWallCapFascia, { name: 'bUpperWallCapFascia',  color: [0.92, 0.94, 0.93], texKey: 'fascia', isWallTopCap: true }));
+        opaqueMeshes.push(uploadMesh(bUpperWallCapWhite, { name: 'bUpperWallCapWhite',  color: [0.955, 0.948, 0.932], isWallTopCap: true }));
+        opaqueMeshes.push(uploadMesh(bInteriorCeiling, { name: 'bInteriorCeiling',  color: [0.98, 0.976, 0.965] }));
+        opaqueMeshes.push(uploadMesh(bFloorLower, { name: 'bFloorLower',  color: [0.89, 0.87, 0.835] }));
+        opaqueMeshes.push(uploadMesh(bFloorUpper, { name: 'bFloorUpper',  color: [0.875, 0.85, 0.81] }));
+        opaqueMeshes.push(uploadMesh(bStairConcrete, { name: 'bStairConcrete',  color: [0.92, 0.915, 0.90] }));
+        opaqueMeshes.push(uploadMesh(bStairOak, { name: 'bStairOak',  color: [0.76, 0.58, 0.39] }));
+        opaqueMeshes.push(uploadMesh(bWindowFrames, { name: 'bWindowFrames',  color: [0.15, 0.17, 0.16] }));
+        opaqueMeshes.push(uploadMesh(bGarageDoor, { name: 'bGarageDoor',  color: [0.9, 0.9, 0.9], texKey: 'garage' }));
+        opaqueMeshes.push(uploadMesh(bWoodDoor, { name: 'bWoodDoor',  color: [0.22, 0.24, 0.23] }));
+        opaqueMeshes.push(uploadMesh(bTreeTrunk, { name: 'bTreeTrunk',  color: [0.38, 0.26, 0.18], isTree: true }));
+        opaqueMeshes.push(uploadMesh(bTreeFoliage, { name: 'bTreeFoliage',  color: [0.22, 0.42, 0.24], isTree: true }));
 
         // =====================================================================
         // 7D. 3D KITCHEN & DINING ROOM FURNITURE, COUNTERTOP, SINK & FAUCET
@@ -2767,7 +2695,7 @@
                 cz += lp[k][2];
               }
               cx /= lp.length; cy /= lp.length; cz /= lp.length;
-              transparentMeshes.push(uploadMesh(bGlass, {
+              transparentMeshes.push(uploadMesh(bGlass, { name: 'bGlass', 
                 color: [rgb[0], rgb[1], rgb[2]],
                 alpha: 0.28,
                 isGlass: true,
@@ -2791,6 +2719,7 @@
           );
 
           var colorKey =
+            (isRoomFurniture ? 'R_' : '') +
             (effectiveFront ? 'F_' : 'S_') +
             (isReflectiveGlass ? 'G_' : (isMetallic ? 'M_' : 'P_')) +
             Math.round(rgb[0] * 255) + '_' +
@@ -2803,7 +2732,8 @@
               color: [rgb[0], rgb[1], rgb[2]],
               isFront: effectiveFront,
               isMetallic: isMetallic,
-              isReflectiveGlass: isReflectiveGlass
+              isReflectiveGlass: isReflectiveGlass,
+              isRoomFurniture: !!isRoomFurniture
             };
           }
 
@@ -2813,13 +2743,14 @@
                 ? bFurnLinesSkeletonMetal
                 : ((role === 'countertop_slab' || isUpholstery) ? bFurnLinesSkeletonStone : bFurnLinesSkeletonWood));
 
+          if (isRoomFurniture) lineTarget = null; // no shared edge lines for swappable room furniture
           var targetBuilder = furnBuckets[colorKey].builder;
           (part.faces3D || []).forEach(function (face) {
             var lb = face.noWireframe ? null : lineTarget;
             addFurnFaceLoop(targetBuilder, face.loop3D, face.normal, face.vertexNormals3D, furnNormal, effectiveFront, lb, isRoomFurniture);
           });
 
-          if (Array.isArray(part.wireframeLines3D)) {
+          if (lineTarget && Array.isArray(part.wireframeLines3D)) {
             part.wireframeLines3D.forEach(function (poly) {
               for (var i = 0; i + 1 < poly.length; i++) {
                 addFurnLineSeg(
@@ -2864,14 +2795,15 @@
               isFurniture: true,
               isFurnitureFront: bInfo.isFront,
               isMetallic: bInfo.isMetallic,
-              isReflectiveGlass: bInfo.isReflectiveGlass
+              isReflectiveGlass: bInfo.isReflectiveGlass,
+              isRoomFurniture: bInfo.isRoomFurniture
             }));
           }
         });
 
         // Upload subtle architectural edge lines for cabinets, drawers, countertop, and appliances
         if (bFurnLinesSkeletonWood.verts.length > 0) {
-          opaqueMeshes.push(uploadMesh(bFurnLinesSkeletonWood, {
+          opaqueMeshes.push(uploadMesh(bFurnLinesSkeletonWood, { name: 'bFurnLinesSkeletonWood', 
             color: [0.44, 0.32, 0.21],
             isFurniture: true,
             isFurnitureFront: false,
@@ -2879,7 +2811,7 @@
           }));
         }
         if (bFurnLinesSkeletonStone.verts.length > 0) {
-          opaqueMeshes.push(uploadMesh(bFurnLinesSkeletonStone, {
+          opaqueMeshes.push(uploadMesh(bFurnLinesSkeletonStone, { name: 'bFurnLinesSkeletonStone', 
             color: [0.68, 0.65, 0.60],
             isFurniture: true,
             isFurnitureFront: false,
@@ -2887,7 +2819,7 @@
           }));
         }
         if (bFurnLinesSkeletonMetal.verts.length > 0) {
-          opaqueMeshes.push(uploadMesh(bFurnLinesSkeletonMetal, {
+          opaqueMeshes.push(uploadMesh(bFurnLinesSkeletonMetal, { name: 'bFurnLinesSkeletonMetal', 
             color: [0.42, 0.45, 0.49],
             isFurniture: true,
             isFurnitureFront: false,
@@ -2895,7 +2827,7 @@
           }));
         }
         if (bFurnLinesFrontWood.verts.length > 0) {
-          opaqueMeshes.push(uploadMesh(bFurnLinesFrontWood, {
+          opaqueMeshes.push(uploadMesh(bFurnLinesFrontWood, { name: 'bFurnLinesFrontWood', 
             color: [0.36, 0.25, 0.16],
             isFurniture: true,
             isFurnitureFront: true,
@@ -2903,7 +2835,7 @@
           }));
         }
         if (bFurnLinesFrontMetal.verts.length > 0) {
-          opaqueMeshes.push(uploadMesh(bFurnLinesFrontMetal, {
+          opaqueMeshes.push(uploadMesh(bFurnLinesFrontMetal, { name: 'bFurnLinesFrontMetal', 
             color: [0.32, 0.36, 0.40],
             isFurniture: true,
             isFurnitureFront: true,
@@ -3059,6 +2991,7 @@
           furnitureItems3D.forEach(function (furn) {
             if (furn.isRoomFurniture) {
               if (furn.floor === 'first') return;
+              if (window.InteriorDesign && window.InteriorDesign.hidesRoomFurniture()) return;
               // Use individual base part bounds so L-shaped corner sofas keep their inner seating space walkable
               (furn.skeletonParts3D || []).forEach(function (part) {
                 if (part.role === 'sofa_foot' || part.role === 'bed_foot' || part.role === 'bed_slat' || part.role === 'bed_slat_frame' || part.role === 'bookcase_plinth' || part.role === 'bookcase_led') return;
@@ -3088,6 +3021,9 @@
           });
         }
 
+        if (window.InteriorDesign && window.InteriorDesign.collisionBoxes) {
+          window.InteriorDesign.collisionBoxes(0).forEach(function (b) { gBoxes.push(b); });
+        }
         groundSegments = gBoxes;
 
         var uBoxes = [];
@@ -3095,7 +3031,7 @@
         addWallBoxes(uBoxes, ufSlice.internalWalls, false);
         if (showFurniture && Array.isArray(furnitureItems3D)) {
           furnitureItems3D.forEach(function (furn) {
-            if (furn.isRoomFurniture && furn.floor === 'first') {
+            if (furn.isRoomFurniture && furn.floor === 'first' && !(window.InteriorDesign && window.InteriorDesign.hidesRoomFurniture())) {
               (furn.skeletonParts3D || []).forEach(function (part) {
                 if (part.role === 'sofa_foot' || part.role === 'bed_foot' || part.role === 'bed_slat' || part.role === 'bed_slat_frame' || part.role === 'bookcase_plinth' || part.role === 'bookcase_led') return;
                 if (part.x0 !== undefined && part.x1 !== undefined) {
@@ -3118,6 +3054,9 @@
         uBoxes.push({ x0: 11910, x1: 15555, y0: 9310, y1: 9380, wallId: 'UPPER_STAIRWELL_SOUTH_GUARD' });
         uBoxes.push({ x0: 10650, x1: 11910, y0: 9310, y1: 9380, wallId: 'UPPER_GALLERY_HALL_GUARD' });
         uBoxes.push({ x0: 6315, x1: 6495, y0: 3170, y1: 6270, wallId: 'GW_15_UPPER' });
+        if (window.InteriorDesign && window.InteriorDesign.collisionBoxes) {
+          window.InteriorDesign.collisionBoxes(1).forEach(function (b) { uBoxes.push(b); });
+        }
         upperSegments = uBoxes;
       }
 
@@ -4264,61 +4203,32 @@
         }
       }
 
-      function renderMesh(m) {
-        gl.bindBuffer(gl.ARRAY_BUFFER, m.vbo);
-        gl.vertexAttribPointer(aPosLoc, 3, gl.FLOAT, false, 32, 0);
-        gl.vertexAttribPointer(aNormalLoc, 3, gl.FLOAT, false, 32, 12);
-        gl.vertexAttribPointer(aUVLoc, 2, gl.FLOAT, false, 32, 24);
-
-        gl.uniform3fv(uColorLoc, m.color);
-        gl.uniform1f(uAlphaLoc, m.alpha);
-        gl.uniform1f(uIsGlassLoc, m.isGlass ? 1.0 : 0.0);
-        gl.uniform1f(uIsInteriorWallLoc, m.isInteriorWall ? 1.0 : 0.0);
-        gl.uniform1f(uIsMetallicLoc, m.isMetallic ? 1.0 : 0.0);
-        gl.uniform1f(uIsReflectiveGlassLoc, m.isReflectiveGlass ? 1.0 : 0.0);
-
-        if (m.texKey && textures[m.texKey]) {
-          gl.uniform1f(uUseTexLoc, 1.0);
-          gl.activeTexture(gl.TEXTURE0);
-          gl.bindTexture(gl.TEXTURE_2D, textures[m.texKey]);
-          gl.uniform1i(uSamplerLoc, 0);
-        } else {
-          gl.uniform1f(uUseTexLoc, 0.0);
+      function syncRecord(m, visible) {
+        var o = m.obj;
+        if (!o) return;
+        o.visible = visible;
+        if (!visible) return;
+        var mat = o.material;
+        if (m.texKey && textures[m.texKey] && mat.map !== textures[m.texKey]) {
+          mat.map = textures[m.texKey];
+          mat.needsUpdate = true;
         }
-
-        var mode = m.drawMode || gl.TRIANGLES;
-        if (mode === gl.LINES) {
-          gl.disable(gl.POLYGON_OFFSET_FILL);
-        } else {
-          gl.enable(gl.POLYGON_OFFSET_FILL);
-          gl.polygonOffset(1.0, 1.0);
+        if (m.isGlass && mat.opacity !== m.alpha) mat.opacity = m.alpha;
+        if (m.isUpperEarthlineBars && mat.isMeshStandardMaterial) {
+          var met = m.isMetallic ? 0.85 : 0;
+          if (mat.metalness !== met) { mat.metalness = met; mat.roughness = m.isMetallic ? 0.32 : 0.78; }
         }
-        gl.drawArrays(mode, 0, m.count);
       }
 
       function frame(now) {
+        if (window.__haltRender) return;
         var dt = Math.min(0.05, (now - lastFrameTime) / 1000);
         lastFrameTime = now;
 
         updateMovement(dt);
 
-        // Resize canvas if needed
-        var dpr = Math.min(window.devicePixelRatio || 1, 2);
-        var cw = Math.floor(canvas.clientWidth * dpr);
-        var ch = Math.floor(canvas.clientHeight * dpr);
-        if (canvas.width !== cw || canvas.height !== ch) {
-          canvas.width = cw;
-          canvas.height = ch;
-        }
+        // Canvas sizing, MSAA & post-processing targets are handled by engine.render()
 
-        gl.viewport(0, 0, canvas.width, canvas.height);
-        // Pleasant daylight architectural sky backdrop
-        gl.clearColor(0.68, 0.81, 0.94, 1.0);
-        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-        gl.enable(gl.DEPTH_TEST);
-
-        var aspect = canvas.width / Math.max(1, canvas.height);
-        var proj = perspectiveMatrix(62 * Math.PI / 180, aspect, 120, 65000);
 
         var lookTarget;
         if (navMode === 'orbit') {
@@ -4330,49 +4240,30 @@
             camPos[2] + Math.sin(camPitch) * 1000
           ];
         }
-        var view = lookAtMatrixZUp(camPos, lookTarget);
-
-        var sunRad = sunAzimuthDeg * Math.PI / 180;
-        var sunDir = [Math.cos(sunRad) * 0.72, Math.sin(sunRad) * 0.72, 0.69];
-
-        gl.uniformMatrix4fv(uProjLoc, false, proj);
-        gl.uniformMatrix4fv(uViewLoc, false, view);
-        gl.uniform3fv(uSunDirLoc, sunDir);
-        gl.uniform3fv(uCamPosLoc, camPos);
-
-        // 1. Opaque Pass (Exterior Facades, Plain Interior Walls, Floors, Stairs, Window Frames, 3D Furniture)
-        gl.disable(gl.BLEND);
-        gl.depthMask(true);
+        // Visibility flags (same rules as the legacy opaque / glass passes)
         for (var i = 0; i < opaqueMeshes.length; i++) {
           var m = opaqueMeshes[i];
-          if (m.isUpperEarthlineBars && !isEarthlineUpperMat(activeUpperMatId)) continue;
-          if (m.isRoof && hideRoof) continue;
-          if (m.isWallTopCap && !hideRoof) continue;
-          if (m.isTree && !showTrees) continue;
-          if (m.isFurniture && !showFurniture) continue;
-          if (m.isFurnitureFront && !showCabinetFronts) continue;
-          if (m.isPipe && !showPipes) continue;
-          renderMesh(m);
+          var vis = true;
+          if (m.isUpperEarthlineBars && !isEarthlineUpperMat(activeUpperMatId)) vis = false;
+          if (m.isRoof && hideRoof) vis = false;
+          if (m.isWallTopCap && !hideRoof) vis = false;
+          if (m.isTree && !showTrees) vis = false;
+          if (m.isFurniture && !showFurniture) vis = false;
+          if (m.isFurnitureFront && !showCabinetFronts) vis = false;
+          if (m.isPipe && !showPipes) vis = false;
+          if (m.isRoomFurniture && window.InteriorDesign && window.InteriorDesign.hidesRoomFurniture()) vis = false;
+          syncRecord(m, vis);
         }
-
-        // 2. See-Through Glass Pass (Sorted Back-to-Front with depthMask(false))
-        gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-        gl.depthMask(false);
-
-        transparentMeshes.sort(function (a, b) {
-          var da = Math.hypot(a.center[0] - camPos[0], a.center[1] - camPos[1], a.center[2] - camPos[2]);
-          var db = Math.hypot(b.center[0] - camPos[0], b.center[1] - camPos[1], b.center[2] - camPos[2]);
-          return db - da;
-        });
-
         for (var j = 0; j < transparentMeshes.length; j++) {
           var tm = transparentMeshes[j];
-          if (tm.isFurniture && !showFurniture) continue;
-          if (tm.isFurnitureFront && !showCabinetFronts) continue;
-          renderMesh(tm);
+          var tvis = true;
+          if (tm.isFurniture && !showFurniture) tvis = false;
+          if (tm.isFurnitureFront && !showCabinetFronts) tvis = false;
+          syncRecord(tm, tvis);
         }
-        gl.depthMask(true);
+
+        if (window.InteriorDesign) window.InteriorDesign.update(camPos, footZ, now);
+        engine.render(camPos, lookTarget, sunAzimuthDeg);
 
         // Update HUD status & 2D Mini-Map
         roomBadgeEl.textContent = detectRoomName(camPos[0], camPos[1], footZ);
@@ -4447,6 +4338,29 @@
         } catch (err) { /* ignore malformed data */ }
       }
       restoreWalkthroughLocation();
+
+      // Automation hook used by the interior design layer and tools/verify (no geometry access)
+      window.__walk = {
+        presets: EXTERIOR_PRESETS.concat(GROUND_PRESETS, UPPER_PRESETS),
+        rooms: ROOM_DEFINITIONS,
+        teleport: function (id) {
+          var p = this.presets.filter(function (q) { return q.id === id; })[0];
+          if (p) teleportToPreset(p, null);
+          return !!p;
+        },
+        setCamera: function (x, y, z, yaw, pitch) {
+          setNavMode('fly');
+          camPos[0] = x; camPos[1] = y; camPos[2] = z;
+          footZ = (z > 4200) ? 3330 : 0;
+          camYaw = yaw; camPitch = pitch;
+          updateFloorTabHighlight();
+        },
+        getState: function () { return { x: camPos[0], y: camPos[1], z: camPos[2], footZ: footZ, yaw: camYaw, pitch: camPitch, mode: navMode }; },
+        rebuildCollision: function () { buildCollisionSegments(); },
+        setShowFurniture: function (on) { setShowFurnitureState(on); },
+        setShowPipes: function (on) { setShowPipesState(on); }
+      };
+      if (window.InteriorDesign) window.InteriorDesign.init(engine, window.__walk);
       window.addEventListener('beforeunload', saveWalkthroughLocationNow);
       window.addEventListener('pagehide', saveWalkthroughLocationNow);
 

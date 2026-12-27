@@ -1,0 +1,11 @@
+# Source drawings & derived page renders (large / third-party; source.pdf exceeds GitHub's 100 MB limit)
+grzybowa/source.pdf
+grzybowa/pages/
+grzybowa/hires/
+grzybowa/deck/
+# Verification renders (regenerable with tools/verify/*.sh); keep the written report
+grzybowa/scratch/verifier/*
+!grzybowa/scratch/verifier/REPORT.md
+grzybowa/scratch/*.png
+.DS_Store
+node_modules/

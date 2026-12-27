@@ -1,0 +1,9 @@
+{
+ "file": "furniture_layout.html",
+ "pairs": [
+  [
+   "</body>",
+   "    <!-- Design 2D viewer: plans & wall elevations of the walkthrough furniture (js/design-2d-viewer.js) -->\n    <script src=\"vendor/three/three-r171-bundle.min.js\"></script>\n    <script src=\"js/three-engine.js\"></script>\n    <script src=\"js/interior-design-models.js\"></script>\n    <script src=\"data/interior_designs.js\"></script>\n    <script src=\"js/interior-design.js\"></script>\n    <script src=\"data/rooms.js\"></script>\n    <script src=\"js/design-2d-viewer.js\"></script>\n    <script src=\"js/design-2d-mount.js\"></script>\n</body>"
+  ]
+ ]
+}
