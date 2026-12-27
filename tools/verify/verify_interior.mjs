@@ -27,7 +27,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const args = process.argv.slice(2);
 const argVal = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
-const BASE = argVal('--base', 'HEAD');
+// Original architecture commit (before the design layer) — see tools/verify/BASELINE
+const BASE = argVal('--base', fs.readFileSync(new URL('./BASELINE', import.meta.url), 'utf8').trim());
 const PV = argVal('--pv', 'base');
 const PV_SUFFIX = PV !== 'base' ? '_' + PV : '';
 

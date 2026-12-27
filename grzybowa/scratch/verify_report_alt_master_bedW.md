@@ -1,6 +1,6 @@
 # Interior design verification report
 
-Generated 2026-12-27T00:25:49.125Z — base `HEAD` — project version `alt_master_bedW`
+Generated 2026-12-27T11:54:37.215Z — base `eae3fad` — project version `alt_master_bedW`
 
 **0 errors, 8 warnings** — 454 item placements checked.
 
@@ -18,21 +18,21 @@ Generated 2026-12-27T00:25:49.125Z — base `HEAD` — project version `alt_mast
 - [smoked] bal_lounge (outdoorLounge) overlaps bal_grass2 (plant)
 
 ## Passed checks
-- unchanged vs HEAD: data/walls.js
-- unchanged vs HEAD: data/windows.js
-- unchanged vs HEAD: data/stairs.js
-- unchanged vs HEAD: data/furniture.js
-- unchanged vs HEAD: data/room_furniture.js
-- unchanged vs HEAD: data/pipes.js
-- unchanged vs HEAD: data/sockets.js
-- unchanged vs HEAD: js/wall-service.js
-- unchanged vs HEAD: js/window-component.js
-- unchanged vs HEAD: js/window-store.js
-- unchanged vs HEAD: js/stair-component.js
-- unchanged vs HEAD: js/coordinate-service.js
-- unchanged vs HEAD: js/room-furniture-store.js
-- unchanged vs HEAD: js/persistence.js
-- walkthrough_3d_legacy.html == HEAD:walkthrough_3d.html
+- unchanged vs eae3fad: data/walls.js
+- unchanged vs eae3fad: data/windows.js
+- unchanged vs eae3fad: data/stairs.js
+- unchanged vs eae3fad: data/furniture.js
+- unchanged vs eae3fad: data/room_furniture.js
+- unchanged vs eae3fad: data/pipes.js
+- unchanged vs eae3fad: data/sockets.js
+- unchanged vs eae3fad: js/wall-service.js
+- unchanged vs eae3fad: js/window-component.js
+- unchanged vs eae3fad: js/window-store.js
+- unchanged vs eae3fad: js/stair-component.js
+- unchanged vs eae3fad: js/coordinate-service.js
+- unchanged vs eae3fad: js/room-furniture-store.js
+- unchanged vs eae3fad: js/persistence.js
+- walkthrough_3d_legacy.html == eae3fad:walkthrough_3d.html
 - geometry code identical: buildSceneMeshes()
 - geometry code identical: createBuilder()
 - geometry code identical: pushVertex()

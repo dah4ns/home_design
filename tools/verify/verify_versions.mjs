@@ -19,35 +19,44 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+// Original architecture commit (before the design layer) — see tools/verify/BASELINE
+const BASE = fs.readFileSync(path.join(ROOT, 'tools/verify/BASELINE'), 'utf8').trim();
 const errors = [], infos = [], diffsOut = [];
 
 // 1. page diffs
 const LOADER = ['<script src="data/project_versions.js"></script>', '<script src="js/project-version.js"></script>'];
-const changed = spawnSync('git', ['diff', '--name-only', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.split('\n').filter(Boolean);
+const changed = spawnSync('git', ['diff', '--name-only', BASE], { cwd: ROOT, encoding: 'utf8' }).stdout.split('\n').filter(Boolean);
 // Documented page patches (tools/page_patches/*.json, written by tools/patch_*.py): reverted before diffing
 const PAGE_PATCHES = {};
 for (const pf of fs.readdirSync(path.join(ROOT, 'tools/page_patches')).filter((n) => n.endsWith('.json'))) {
   const pp = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools/page_patches', pf), 'utf8'));
   PAGE_PATCHES[pp.file] = pp;
 }
-for (const f of changed.filter((f) => f.endsWith('.html') && f !== 'walkthrough_3d.html')) {
+// walkthrough_3d.html is generated from walkthrough_3d_legacy.html, which must equal the baseline walkthrough
+{
+  const legacy = fs.readFileSync(path.join(ROOT, 'walkthrough_3d_legacy.html'), 'utf8');
+  const orig = spawnSync('git', ['show', `${BASE}:walkthrough_3d.html`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout;
+  if (legacy === orig) infos.push('walkthrough_3d_legacy.html: identical to the baseline walkthrough_3d.html');
+  else errors.push('walkthrough_3d_legacy.html differs from the baseline walkthrough_3d.html');
+}
+for (const f of changed.filter((f) => f.endsWith('.html') && f !== 'walkthrough_3d.html' && f !== 'walkthrough_3d_legacy.html')) {
   const FP_PATCH = PAGE_PATCHES[f];
   if (FP_PATCH) {
     // revert the documented, base-neutral floor-plan sync patches + loader lines, then require byte equality with HEAD
     let cur = fs.readFileSync(path.join(ROOT, f), 'utf8');
     for (const [oldS, newS] of FP_PATCH.pairs) cur = cur.split(newS).join(oldS);
     cur = cur.split('\n').filter((l) => !LOADER.includes(l.trim())).join('\n');
-    const head = spawnSync('git', ['show', `HEAD:${f}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout;
+    const head = spawnSync('git', ['show', `${BASE}:${f}`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).stdout;
     if (cur === head) infos.push(`${f}: only the loader lines + documented patches (tools/page_patches/${path.basename(f, '.html')}.json)`);
-    else errors.push(`${f}: differs from HEAD beyond the documented project-version patches`);
+    else errors.push(`${f}: differs from the baseline beyond the documented project-version patches`);
     continue;
   }
-  const d = spawnSync('git', ['diff', '-U0', 'HEAD', '--', f], { cwd: ROOT, encoding: 'utf8' }).stdout.split('\n');
+  const d = spawnSync('git', ['diff', '-U0', BASE, '--', f], { cwd: ROOT, encoding: 'utf8' }).stdout.split('\n');
   const added = d.filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1).trim());
   const removed = d.filter((l) => l.startsWith('-') && !l.startsWith('---')).map((l) => l.slice(1).trim());
   const allowedAdds = f === 'index.html' ? ['<script src="data/project_versions.js"></script>', '<script src="js/project-version-picker.js"></script>'] : LOADER;
   const bad = added.filter((l) => !allowedAdds.includes(l));
-  if (removed.length || bad.length) errors.push(`${f}: unexpected change vs HEAD (removed ${removed.length} lines, unexpected additions: ${bad.slice(0, 3).join(' | ')})`);
+  if (removed.length || bad.length) errors.push(`${f}: unexpected change vs baseline (removed ${removed.length} lines, unexpected additions: ${bad.slice(0, 3).join(' | ')})`);
   else infos.push(`${f}: only the project-version loader lines were added`);
 }
 

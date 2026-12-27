@@ -1,7 +1,7 @@
 {
  "meta": {
   "generatedBy": "tools/geometry/dump_geometry.mjs",
-  "generatedAt": "2026-12-27T00:25:57.039Z",
+  "generatedAt": "2026-12-27T11:55:09.029Z",
   "units": "mm",
   "axes": "X: East(-285) -> West(20705); Y: North(-290) -> South(21130); Z up. \"N wall\" of a room = boundary at its min-Y edge, \"S\" = max-Y, \"E\" = min-X, \"W\" = max-X.",
   "levels": {

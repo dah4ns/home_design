@@ -3,7 +3,7 @@
 wall data (INTERNAL_WALLS used for socket snapping / fallbacks, and the FW_5 dimension chain).
 
 Every patch is a no-op for the base version (values come from the unmodified seed data), and
-tools/verify/verify_versions.mjs reverts exactly these strings before diffing floor_plan.html vs HEAD.
+tools/verify/verify_versions.mjs reverts exactly these strings before diffing floor_plan.html vs the baseline commit (tools/verify/BASELINE).
 Idempotent."""
 from pathlib import Path
 

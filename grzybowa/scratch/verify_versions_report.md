@@ -1,6 +1,6 @@
 # Project versions verification
 
-Generated 2026-12-27T00:18:23.261Z
+Generated 2026-12-27T11:55:08.504Z
 
 **0 errors**
 
@@ -36,6 +36,7 @@ Generated 2026-12-27T00:18:23.261Z
 - [alt_master_bedW] walls:FW_5 walls.42.sides.1.outerLoop.4.1: 5460 → 6840
 
 ## Passed checks
+- walkthrough_3d_legacy.html: identical to the baseline walkthrough_3d.html
 - east_facade.html: only the project-version loader lines were added
 - facade_summary.html: only the project-version loader lines were added
 - floor_plan.html: only the loader lines + documented patches (tools/page_patches/floor_plan.json)

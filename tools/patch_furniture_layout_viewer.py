@@ -2,7 +2,7 @@
 """Adds the Design 2D viewer (plans + wall elevations of everything placed in the 3D walkthrough) to
 furniture_layout.html: script includes only, appended before </body>. Idempotent. The exact added block is
 recorded in tools/page_patches/furniture_layout.json so tools/verify/verify_versions.mjs can revert it and
-prove the rest of the page is unchanged vs git HEAD."""
+prove the rest of the page is unchanged vs the baseline commit (tools/verify/BASELINE)."""
 import json
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
