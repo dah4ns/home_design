@@ -1276,50 +1276,221 @@
         // into this page's legacy INTERNAL_WALLS copy (doors use this page's inverted swing convention).
         (function syncInternalWallsToProjectVersion() {
             const PV = window.ProjectVersion;
-            if (!PV || PV.id === 'base' || !PV.status.ok || !PV.version) return;
+            if (!PV || !PV.status.ok || !PV.version || !(PV.version.architecture || []).length) return;
             const touched = (PV.version.allowedArchChanges || []).filter(k => k.indexOf('walls:') === 0).map(k => k.slice(6));
             const src = ((window.DEFAULT_WALLS_DATA || {}).walls || []);
             Object.keys(INTERNAL_WALLS).forEach(fl => (INTERNAL_WALLS[fl] || []).forEach(w => {
                 if (touched.indexOf(w.id) < 0) return;
                 const s = src.find(x => x.id === w.id);
                 if (!s || !Array.isArray(s.doors) || !Array.isArray(w.doors) || s.doors.length !== w.doors.length) return;
-                s.doors.forEach((d, i) => { w.doors[i].start = d.start; w.doors[i].end = d.end; w.doors[i].swingDir = -d.swingDir; w.doors[i].hingeStart = d.hingeStart; });
+                // only doors the version actually moved; the page keeps its own swing convention and flips it only
+                // when the version flipped the model's swing
+                s.doors.forEach((d, i) => {
+                    const mv = (PV.movedDoors || {})[d.id];
+                    if (!mv) return;
+                    w.doors[i].start = d.start; w.doors[i].end = d.end; w.doors[i].hingeStart = d.hingeStart;
+                    if (d.swingDir !== mv.fromSwingDir) w.doors[i].swingDir = -w.doors[i].swingDir;
+                });
                 w.specs = s.specs;
             }));
         })();
 
-        // Room labels & dimensions from A.02 (Parter) and A.03 (Piętro)
+        // Room labels & finished/plastered clear dimensions (computed dynamically from WallService walls when loaded)
         const FLOOR_ROOMS = {
             ground: [
-                { code: '0.01', name: 'GARAŻ', area: '42.00 m²', dims: '605 × 620 cm', x: 17580, z: 3350 },
-                { code: '0.02', name: 'MAGAZYN', area: '5.80 m²', dims: '200 × 290 cm', x: 13140, z: 1540 },
-                { code: '0.03', name: 'KOTŁOWNIA', area: '6.36 m²', dims: '200 × 318 cm', x: 13140, z: 4700 },
-                { code: '0.04', name: 'WIATROŁAP', area: '6.82 m²', dims: '259 × 286 cm', x: 17550, z: 9800 },
-                { code: '0.05', name: 'GARDEROBA', area: '5.19 m²', dims: '317 × 171 cm', x: 15860, z: 7325 },
-                { code: '0.06', name: 'WC', area: '3.34 m²', dims: '200 × 171 cm', x: 13095, z: 7325 },
-                { code: '0.07', name: 'KOMUNIKACJA', area: '12.25 m²', dims: 'Schody 19×17.5×26', x: 14100, z: 10250 },
-                { code: '0.08', name: 'PRALNIA', area: '7.54 m²', dims: '397 × 190 cm', x: 18340, z: 12350 },
-                { code: '0.09', name: 'ŁAZIENKA', area: '4.28 m²', dims: '250 × 171 cm', x: 19075, z: 14275 },
-                { code: '0.17', name: 'SAUNA', area: '2.45 m²', dims: '143 × 171 cm', x: 16990, z: 14275 },
-                { code: '0.16', name: 'KOMUNIKACJA', area: '4.50 m²', dims: '116 × 373 cm', x: 15655, z: 13200 },
-                { code: '0.10', name: 'SIŁOWNIA', area: '28.88 m²', dims: '525 × 550 cm', x: 17700, z: 18000 },
-                { code: '0.13', name: 'KUCHNIA', area: '16.57 m²', dims: '538 × 294 cm', x: 9310, z: 4660 },
-                { code: '0.14', name: 'SPIŻARNIA', area: '5.30 m²', dims: '186/211 × 294 cm', x: 5350, z: 4550 },
-                { code: '0.15', name: 'GABINET', area: '12.24 m²', dims: '424/399 × 294 cm', x: 2200, z: 4660 },
-                { code: '0.12', name: 'JADALNIA', area: '24.30 m²', dims: '470 × 497 cm', x: 9310, z: 8700 },
-                { code: '0.11', name: 'SALON', area: '31.08 m²', dims: '642 × 491 cm', x: 3400, z: 8700 }
+                { code: '0.01', name: 'GARAŻ', area: '42.05 m²', dims: '601 × 616 + 266 × 189 cm', x: 17580, z: 3350 },
+                { code: '0.02', name: 'MAGAZYN', area: '5.61 m²', dims: '196 × 286 cm', x: 13140, z: 1540 },
+                { code: '0.03', name: 'KOTŁOWNIA', area: '6.15 m²', dims: '196 × 314 cm', x: 13140, z: 4700 },
+                { code: '0.04', name: 'WIATROŁAP', area: '7.19 m²', dims: '255 × 282 cm', x: 17550, z: 9800 },
+                { code: '0.05', name: 'GARDEROBA', area: '5.23 m²', dims: '313 × 167 cm', x: 15860, z: 7325 },
+                { code: '0.06', name: 'WC', area: '3.27 m²', dims: '196 × 167 cm', x: 13095, z: 7325 },
+                { code: '0.07', name: 'KOMUNIKACJA', area: '11.93 m²', dims: '426 × 280 cm', x: 14100, z: 10250 },
+                { code: '0.08', name: 'PRALNIA', area: '7.31 m²', dims: '393 × 186 cm', x: 18340, z: 12350 },
+                { code: '0.09', name: 'ŁAZIENKA', area: '4.11 m²', dims: '246 × 167 cm', x: 19075, z: 14275 },
+                { code: '0.17', name: 'SAUNA', area: '2.69 m²', dims: '147 × 183 cm', x: 16990, z: 14275 },
+                { code: '0.16', name: 'KOMUNIKACJA', area: '4.55 m²', dims: '112 × 409 cm', x: 15655, z: 13200 },
+                { code: '0.10', name: 'SIŁOWNIA', area: '28.45 m²', dims: '521 × 546 cm', x: 17700, z: 18000 },
+                { code: '0.13', name: 'KUCHNIA', area: '16.79 m²', dims: '538 × 312 cm', x: 9310, z: 4660 },
+                { code: '0.14', name: 'SPIŻARNIA', area: '5.49 m²', dims: '182/207 × 290 cm', x: 5350, z: 4550 },
+                { code: '0.15', name: 'GABINET', area: '11.93 m²', dims: '420/395 × 290 cm', x: 2200, z: 4660 },
+                { code: '0.12', name: 'JADALNIA', area: '27.17 m²', dims: '558 × 487 cm', x: 9310, z: 8700 },
+                { code: '0.11', name: 'SALON', area: '30.19 m²', dims: '620 × 487 cm', x: 3400, z: 8700 }
             ],
             first: [
-                { code: '1.05', name: 'POKÓJ', area: '18.36 m²', dims: '477 × 377 cm', x: 17940, z: 5055 },
-                { code: '1.04', name: 'POKÓJ', area: '17.20 m²', dims: '467 × 408/276 cm', x: 18150, z: 9750 },
-                { code: '1.03', name: 'ŁAZIENKA', area: '8.28 m²', dims: '226 × 377 cm', x: 14305, z: 5055 },
-                { code: '1.02', name: 'ŁAZIENKA', area: '6.65 m²', dims: '236 × 377 cm', x: 11875, z: 5055 },
-                { code: '1.01', name: 'SYPIALNIA', area: '15.21 m²', dims: '408 × 377 cm', x: 8535, z: 5055 },
-                { code: '1.06', name: 'KORYTARZ', area: '15.02 m²', dims: '484 cm • +3.33 m', x: 13115, z: 7850 },
-                { code: '1.08', name: 'GARDEROBA', area: '16.48 m²', dims: '408 × 408 cm', x: 8535, z: 9160 },
-                { code: '±0.00', name: 'PUSTKA NAD SALONEM', area: 'Antresola', dims: '622 × 493 cm', x: 3205, z: 8715 }
+                { code: '1.05', name: 'POKÓJ', area: '17.98 m²', dims: '477 × 377 cm', x: 17940, z: 5055 },
+                { code: '1.04', name: 'POKÓJ', area: '16.78 m²', dims: '467 × 408/276 cm', x: 18150, z: 9750 },
+                { code: '1.03', name: 'ŁAZIENKA', area: '8.52 m²', dims: '226 × 377 cm', x: 14305, z: 5055 },
+                { code: '1.02', name: 'ŁAZIENKA', area: '8.90 m²', dims: '236 × 377 cm', x: 11875, z: 5055 },
+                { code: '1.01', name: 'SYPIALNIA', area: '15.38 m²', dims: '408 × 377 cm', x: 8535, z: 5055 },
+                { code: '1.06', name: 'KORYTARZ', area: '9.29 m²', dims: '484 cm • +3.33 m', x: 13115, z: 7850 },
+                { code: '1.08', name: 'GARDEROBA', area: '16.65 m²', dims: '408 × 408 cm', x: 8535, z: 9160 },
+                { code: '±0.00', name: 'PUSTKA NAD SALONEM', area: 'Antresola (30.66 m²)', dims: '622 × 493 cm', x: 3205, z: 8715 }
             ]
         };
+
+        // Resolve a finished/plastered interior wall face coordinate (mm) from WallService walls
+        function getWallFaceCoord(wallMap, wallId, dir) {
+            const w = wallMap[wallId];
+            if (!w) return null;
+            const dirs = { N: [0, -1], S: [0, 1], E: [-1, 0], W: [1, 0] };
+            const d = dirs[dir];
+            if (!d) return null;
+            const side = (w.sides || []).find(s =>
+                s && s.normal && Math.round(s.normal[0]) === d[0] && Math.round(s.normal[1]) === d[1]
+            );
+            if (!side) return null;
+            const p = side.plasterP1 || side.p1;
+            if (!p) return null;
+            return d[1] !== 0 ? p[1] : p[0];
+        }
+
+        function getWallSideCoord(wallMap, wallId, sideId) {
+            const w = wallMap[wallId];
+            if (!w) return null;
+            const side = (w.sides || []).find(s => s && s.id === sideId);
+            if (!side) return null;
+            const p = side.plasterP1 || side.p1;
+            if (!p) return null;
+            return Math.abs(side.normal[1]) >= Math.abs(side.normal[0]) ? p[1] : p[0];
+        }
+
+        function computePolygonAreaM2(poly) {
+            if (!Array.isArray(poly) || poly.length < 3) return 0;
+            let sum = 0;
+            for (let i = 0; i < poly.length; i++) {
+                const [x1, z1] = poly[i];
+                const [x2, z2] = poly[(i + 1) % poly.length];
+                sum += (x1 * z2) - (x2 * z1);
+            }
+            return Math.abs(sum) / 2e6;
+        }
+
+        function formatSpanCm(mm) {
+            const cm = Math.round(mm) / 10;
+            return Number.isInteger(cm) ? String(cm) : cm.toFixed(1);
+        }
+
+        // Compute exact finished/plastered dimensions and areas for every room directly from WallService walls
+        function getResolvedFloorRooms(floor) {
+            const baseRooms = FLOOR_ROOMS[floor] || [];
+            if (typeof WallService === 'undefined' || typeof WallService.getWalls !== 'function') {
+                return baseRooms;
+            }
+            const wallMap = {};
+            WallService.getWalls({ floor }).forEach(w => { wallMap[w.id] = w; });
+            const f = (id, dir) => getWallFaceCoord(wallMap, id, dir);
+            const s = (id, sid) => getWallSideCoord(wallMap, id, sid);
+            const rectPoly = (x0, x1, z0, z1) => [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+
+            const computedByCode = {};
+            const registerRect = (code, x0, x1, z0, z1, customDims, customArea) => {
+                if ([x0, x1, z0, z1].some(v => v === null || v === undefined || !Number.isFinite(v))) return;
+                const poly = rectPoly(x0, x1, z0, z1);
+                const areaM2 = computePolygonAreaM2(poly);
+                computedByCode[code] = {
+                    dims: customDims || `${formatSpanCm(Math.abs(x1 - x0))} × ${formatSpanCm(Math.abs(z1 - z0))} cm`,
+                    area: customArea ? customArea(areaM2) : `${areaM2.toFixed(2)} m²`
+                };
+            };
+            const registerPoly = (code, poly, dims, customArea) => {
+                if (poly.some(pt => pt[0] === null || pt[1] === null || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1]))) return;
+                const areaM2 = computePolygonAreaM2(poly);
+                computedByCode[code] = {
+                    dims,
+                    area: customArea ? customArea(areaM2) : `${areaM2.toFixed(2)} m²`
+                };
+            };
+
+            if (floor === 'ground') {
+                const garX0 = f('GW_1', 'W'), garX1 = f('EW_GARAGE_WEST', 'E');
+                const garZ0 = f('EW_GARAGE_NORTH', 'S'), garZ1 = f('GW_4', 'N');
+                const passX0 = f('GW_5a', 'W'), passZ1 = f('EW_ALCOVE_NORTH', 'N');
+                if ([garX0, garX1, garZ0, garZ1, passX0, passZ1].every(Number.isFinite)) {
+                    registerPoly('0.01', [
+                        [garX0, garZ0], [garX1, garZ0], [garX1, passZ1],
+                        [passX0, passZ1], [passX0, garZ1], [garX0, garZ1]
+                    ], `${formatSpanCm(garX1 - garX0)} × ${formatSpanCm(garZ1 - garZ0)} + ${formatSpanCm(garX1 - passX0)} × ${formatSpanCm(passZ1 - garZ1)} cm`);
+                }
+                registerRect('0.02', f('EW_GARAGE_EAST', 'W'), f('GW_1', 'E'), f('EW_GARAGE_NORTH', 'S'), f('GW_2', 'N'));
+                registerRect('0.03', f('GW_3', 'W'), f('GW_1', 'E'), f('GW_2', 'S'), f('GW_4', 'N'));
+                registerRect('0.04', f('GW_5', 'W'), f('EW_ALCOVE_WEST', 'E'), f('GW_5b', 'S'), f('GW_8', 'N'));
+                registerRect('0.05', f('GW_6', 'W'), f('GW_5a', 'E'), f('GW_4', 'S'), f('GW_7', 'N'));
+                registerRect('0.06', f('GW_3', 'W'), f('GW_6', 'E'), f('GW_4', 'S'), f('GW_7', 'N'));
+                registerRect('0.07', f('GW_3', 'E'), f('GW_5', 'E'), f('GW_7', 'S'), f('EW_SOUTH_RECESSED', 'N'));
+                registerRect('0.08', f('GW_9', 'W'), f('EW_WEST_SOUTH', 'E'), f('GW_8', 'S'), f('GW_10', 'N'));
+                registerRect('0.09', f('GW_11', 'W'), f('EW_WEST_SOUTH', 'E'), f('GW_10', 'S'), f('GW_12', 'N'));
+                registerRect('0.17', f('GW_9', 'E'), f('GW_11', 'E'), f('GW_10', 'S'), f('GW_12', 'S'));
+
+                const swE = f('EW_SW_EAST', 'W'), gw9E = f('GW_9', 'E'), gw5E = f('GW_5', 'E');
+                const gw9bX2 = wallMap.GW_9b ? wallMap.GW_9b.x2 : null;
+                const swN = f('EW_SOUTH_RECESSED', 'N'), gw9bS = f('GW_9b', 'S'), gw8S = f('GW_8', 'S'), gw12S = f('GW_12', 'S');
+                if ([swE, gw9E, gw5E, gw9bX2, swN, gw9bS, gw8S, gw12S].every(Number.isFinite)) {
+                    registerPoly('0.16', [
+                        [gw9bX2, swN], [gw5E, swN], [gw5E, gw8S], [gw9E, gw8S],
+                        [gw9E, gw12S], [swE, gw12S], [swE, gw9bS], [gw9bX2, gw9bS]
+                    ], `${formatSpanCm(gw9E - swE)} × ${formatSpanCm(gw12S - swN)} cm`);
+                }
+
+                registerRect('0.10', f('EW_SW_EAST', 'W'), f('EW_WEST_SOUTH', 'E'), f('GW_12', 'S'), f('EW_SW_SOUTH', 'N'));
+                registerRect('0.13', f('GW_13', 'W'), f('GW_3', 'E'), f('EW_NORTH_RECESSED', 'S'), f('GW_15', 'S'));
+
+                const nRec = f('EW_NORTH_RECESSED', 'S'), gw15N = f('GW_15', 'N'), gw13E = f('GW_13', 'E');
+                const pUW = s('GW_14', 'GW_14_UPPER_WEST'), pLW = s('GW_14', 'GW_14_LOWER_WEST'), pSS = s('GW_14', 'GW_14_STEP_SOUTH');
+                if ([nRec, gw15N, gw13E, pUW, pLW, pSS].every(Number.isFinite)) {
+                    registerPoly('0.14', [
+                        [pUW, nRec], [gw13E, nRec], [gw13E, gw15N],
+                        [pLW, gw15N], [pLW, pSS], [pUW, pSS]
+                    ], `${formatSpanCm(gw13E - pUW)}/${formatSpanCm(gw13E - pLW)} × ${formatSpanCm(gw15N - nRec)} cm`);
+                }
+
+                const eCore = f('EW_EAST_CORE', 'W');
+                const pUE = s('GW_14', 'GW_14_UPPER_EAST'), pLE = s('GW_14', 'GW_14_LOWER_EAST'), pSN = s('GW_14', 'GW_14_STEP_NORTH');
+                if ([eCore, nRec, gw15N, pUE, pLE, pSN].every(Number.isFinite)) {
+                    registerPoly('0.15', [
+                        [eCore, nRec], [pUE, nRec], [pUE, pSN],
+                        [pLE, pSN], [pLE, gw15N], [eCore, gw15N]
+                    ], `${formatSpanCm(pUE - eCore)}/${formatSpanCm(pLE - eCore)} × ${formatSpanCm(gw15N - nRec)} cm`);
+                }
+
+                const salonSplitX = wallMap.GW_13 ? wallMap.GW_13.x1 : null;
+                registerRect('0.12', salonSplitX, f('GW_3', 'E'), f('GW_15', 'S'), f('EW_SOUTH_RECESSED', 'N'));
+                registerRect('0.11', f('EW_EAST_CORE', 'W'), salonSplitX, f('GW_15', 'S'), f('EW_SOUTH_RECESSED', 'N'));
+            } else {
+                registerRect('1.05', f('FW_1', 'W'), f('UW_WEST', 'E'), f('UW_NORTH_MAIN', 'S'), f('FW_2a', 'N'));
+
+                const fw2bW = f('FW_2b', 'W'), uwW = f('UW_WEST', 'E'), fw1bW = f('FW_1b', 'W');
+                const fw2aS = f('FW_2a', 'S'), fw2cS = f('FW_2c', 'S'), uwS = f('UW_SOUTH', 'N');
+                if ([fw2bW, uwW, fw1bW, fw2aS, fw2cS, uwS].every(Number.isFinite)) {
+                    registerPoly('1.04', [
+                        [fw2bW, fw2aS], [uwW, fw2aS], [uwW, uwS],
+                        [fw1bW, uwS], [fw1bW, fw2cS], [fw2bW, fw2cS]
+                    ], `${formatSpanCm(uwW - fw1bW)} × ${formatSpanCm(uwS - fw2aS)}/${formatSpanCm(uwS - fw2cS)} cm`);
+                }
+
+                registerRect('1.03', f('FW_3', 'W'), f('FW_1', 'E'), f('UW_NORTH_MAIN', 'S'), f('FW_2a', 'N'));
+                registerRect('1.02', f('FW_5', 'W'), f('FW_3', 'E'), f('UW_NORTH_MAIN', 'S'), f('FW_2a', 'N'));
+                registerRect('1.01', f('UW_TERRACE_EAST', 'W'), f('FW_5', 'E'), f('UW_NORTH_MAIN', 'S'), f('FW_7', 'N'));
+
+                const fw8W = f('FW_8', 'W'), fw2bE = f('FW_2b', 'E'), fw2cN = f('FW_2c', 'N'), fw1bE = f('FW_1b', 'E');
+                const stairZ0 = 8360, stairX0 = 11910, stairZ1 = 9370;
+                if ([fw8W, fw2aS, fw2bE, fw2cN, fw1bE].every(Number.isFinite)) {
+                    registerPoly('1.06', [
+                        [fw8W, fw2aS], [fw2bE, fw2aS], [fw2bE, fw2cN],
+                        [fw1bE, fw2cN], [fw1bE, stairZ0], [stairX0, stairZ0],
+                        [stairX0, stairZ1], [fw8W, stairZ1]
+                    ], `${formatSpanCm(fw1bE - fw8W)} cm • +3.33 m`);
+                }
+
+                registerRect('1.08', f('FW_9', 'W'), f('FW_8', 'E'), f('FW_7', 'S'), f('UW_SOUTH', 'N'));
+                registerRect('±0.00', f('UW_EAST', 'W'), f('FW_9', 'E'), f('UW_TERRACE_BACK', 'S'), f('UW_SOUTH', 'N'), null,
+                    areaM2 => `Antresola (${areaM2.toFixed(2)} m²)`);
+            }
+
+            return baseRooms.map(rm => {
+                const comp = computedByCode[rm.code];
+                return comp ? Object.assign({}, rm, comp) : rm;
+            });
+        }
 
         // Canonical 19 Openings across Ground Floor ('ground') and Upper Floor ('first')
         const PLAN_OPENINGS = [
@@ -4652,21 +4823,27 @@
                 wallSpan('GW_1', 'EW_GARAGE_EAST', 520, 1);
                 wallThick('EW_GARAGE_EAST', 520, 1);
 
-                // 2) Kotłownia (200 cm), Kuchnia (538 cm clear with 2×2 cm plaster / 542 cm structural), Spiżarnia (upper 186 cm) & Gabinet (upper 424 cm) bay (Z = 3650 mm)
+                // 2) Kotłownia (196 cm), Kuchnia (538 cm clear with 2×2 cm plaster), Spiżarnia (upper 182 cm) & Gabinet (upper 420 cm) bay (Z = 3650 mm)
                 wallSpan('GW_1', 'GW_3', 3650, 1);
                 wallThick('GW_3', 3650, 1);
                 wallSpan('GW_3', 'GW_13', 3650, 1);
                 wallThick('GW_13', 5680, 1);
-                drawWallSpanDim(group, 6315, 3650, 4455, 3650, 1);
+                const spizEastX = getWallFaceCoord(wallMap, 'GW_13', 'E') ?? 6315;
+                const gabEastX = getWallFaceCoord(wallMap, 'EW_EAST_CORE', 'W') ?? 95;
+                const gw14UW = getWallSideCoord(wallMap, 'GW_14', 'GW_14_UPPER_WEST') ?? 4455;
+                const gw14UE = getWallSideCoord(wallMap, 'GW_14', 'GW_14_UPPER_EAST') ?? 4335;
+                const gw14LW = getWallSideCoord(wallMap, 'GW_14', 'GW_14_LOWER_WEST') ?? 4205;
+                const gw14LE = getWallSideCoord(wallMap, 'GW_14', 'GW_14_LOWER_EAST') ?? 4085;
+                drawWallSpanDim(group, spizEastX, 3650, gw14UW, 3650, 1);
                 drawWallThicknessDim(group, 4455, 3650, 4335, 3650, 1);
-                drawWallSpanDim(group, 4335, 3650, 95, 3650, 1);
+                drawWallSpanDim(group, gw14UE, 3650, gabEastX, 3650, 1);
                 wallThick('EW_EAST_CORE', 3650, 1);
 
-                // 3) Spiżarnia (lower 211 cm), 25 cm step (GW_14), & Gabinet (lower 399 cm) bay (Z = 5680 mm)
-                drawWallSpanDim(group, 4335, 4940, 4085, 4940, -1);
-                drawWallSpanDim(group, 6315, 5680, 4205, 5680, 1);
+                // 3) Spiżarnia (lower 207 cm), 25 cm step (GW_14), & Gabinet (lower 395 cm) bay (Z = 5680 mm)
+                drawWallSpanDim(group, gw14UE, 4940, gw14LE, 4940, -1);
+                drawWallSpanDim(group, spizEastX, 5680, gw14LW, 5680, 1);
                 drawWallThicknessDim(group, 4205, 5680, 4085, 5680, 1);
-                drawWallSpanDim(group, 4085, 5680, 95, 5680, 1);
+                drawWallSpanDim(group, gw14LE, 5680, gabEastX, 5680, 1);
 
                 // 3a) GW_15 horizontal segments: 540 cm left wall + 90 cm door (H=210 cm) + 10 cm right pier = 640 cm
                 drawWallSpanDim(group, 6495, 6440, 1095, 6440, 1);
@@ -4775,13 +4952,17 @@
                 wallSpan('GW_12', 'EW_SW_SOUTH', 20025, 1);
                 wallThick('EW_SW_SOUTH', 20025, 1);
 
-                // 4) Spiżarnia N-S step (192 cm upper + 12 cm wall + 90 cm lower = 294 cm) & GW_13 doorway (70 cm + 90 cm + 134 cm)
+                // 4) Spiżarnia / Gabinet N-S step (finished clear spans around 12 cm GW_14 step) & GW_13 doorway (70 cm + 90 cm + 134 cm)
                 drawWallSpanDim(group, 6650, 3170, 6650, 3870, 1);
                 drawWallSpanDim(group, 6650, 3870, 6650, 4770, 1);
                 drawWallSpanDim(group, 6650, 4770, 6650, 6110, 1);
-                drawWallSpanDim(group, 4270, 3170, 4270, 5090, 1);
+                const northRecS = getWallFaceCoord(wallMap, 'EW_NORTH_RECESSED', 'S') ?? 3170;
+                const gw15N = getWallFaceCoord(wallMap, 'GW_15', 'N') ?? 6110;
+                const gw14StepN = getWallSideCoord(wallMap, 'GW_14', 'GW_14_STEP_NORTH') ?? 5090;
+                const gw14StepS = getWallSideCoord(wallMap, 'GW_14', 'GW_14_STEP_SOUTH') ?? 5210;
+                drawWallSpanDim(group, 4270, northRecS, 4270, gw14StepN, 1);
                 drawWallThicknessDim(group, 4270, 5090, 4270, 5210, 1);
-                drawWallSpanDim(group, 4270, 5210, 4270, 6110, 1);
+                drawWallSpanDim(group, 4270, gw14StepS, 4270, gw15N, 1);
 
                 // 5) Gabinet (294 cm) & Salon (491 cm) along East side (X = 650 mm)
                 wallThick('EW_NORTH_RECESSED', 650, -1);
@@ -4809,9 +4990,11 @@
                 drawWallSpanDim(group, 20325, 6780, 17155, 6780, -1);
                 drawWallSpanDim(group, 17155, 6780, 16255, 6780, -1);
                 drawWallSpanDim(group, 16255, 6780, 15555, 6780, -1);
-                drawWallSpanDim(group, 15435, 6780, 14755, 6780, -1);
-                drawWallSpanDim(group, 14755, 6780, 13855, 6780, -1);
-                drawWallSpanDim(group, 13855, 6780, 13175, 6780, -1);
+                // PROJECT-VERSION: 1.03 chain on FW_2a follows the (possibly patched) door D_FW4_1 from the wall model
+                const fw4DoorPV = ((((window.DEFAULT_WALLS_DATA || {}).walls || []).find(w => w.id === 'FW_2a') || {}).doors || []).find(d => d.id === 'D_FW4_1') || { start: 13855, end: 14755 };
+                drawWallSpanDim(group, 15435, 6780, fw4DoorPV.end, 6780, -1);
+                drawWallSpanDim(group, fw4DoorPV.end, 6780, fw4DoorPV.start, 6780, -1);
+                drawWallSpanDim(group, fw4DoorPV.start, 6780, 13175, 6780, -1);
 
                 // 2) 1.05 / 1.04 Alcove step row (295 cm + 12 cm + 172 cm at Z = 7550 mm)
                 wallSpan('UW_WEST', 'FW_2b', 7550, 1);
@@ -5366,8 +5549,8 @@
                 });
             });
 
-            // 3. Draw room number, name & internal measurement labels from A.02 / A.03
-            const rooms = FLOOR_ROOMS[floor] || [];
+            // 3. Draw room number, name & internal measurement labels (computed dynamically from WallService)
+            const rooms = getResolvedFloorRooms(floor);
             rooms.forEach(rm => {
                 const rg = svgEl('g', {
                     transform: `translate(${toSvgX(rm.x)}, ${toSvgZ(rm.z)})`,

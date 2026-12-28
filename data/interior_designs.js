@@ -256,11 +256,22 @@
     bath: [
       { id: 'ba_floor', type: 'floorFinish', x: 14305, y: 5055, z: UF, w: 2260, d: 3770, mat: { floor: 'tiles' } },
       { id: 'ba_wallW', type: 'wallPanel', x: 15420, y: 5055, z: UF, facing: 'E', w: 3770, h: 2960, t: 30, mat: { panel: 'tiles' } },
-      { id: 'ba_tub', type: 'bathtub', x: 14400, y: 3620, z: UF, w: 1700, d: 750 },
-      { id: 'ba_vanity', type: 'vanity', basins: 2, x: 15160, y: 5000, z: UF, facing: 'E', w: 1400, d: 480 },
-      { id: 'ba_mirror', type: 'mirror', x: 15400, y: 5000, z: UF, facing: 'E', w: 1200, h: 900, z0: 1150 },
-      { id: 'ba_shower', type: 'shower', x: 13700, y: 5100, z: UF, facing: 'W', w: 1000, d: 1000, glassW: 700 },
-      { id: 'ba_toilet', type: 'toilet', x: 13470, y: 4300, z: UF, facing: 'W' }
+      // V&B Loop & Friends corner bath (left) in the north-east corner, long side along the east wall
+      { id: 'ba_tub', type: 'bathtubLoopCorner', x: 13552, y: 4022, z: UF, facing: 'W', w: 1700, d: 750, h: 600, wallEnd: 1,
+        product: 'Villeroy & Boch Loop & Friends back-to-wall bath for corner installation, left (UBA170LOF9CL00V), 1700 × 750 × 600 mm, Stone White' },
+      // Shower 80 × 120 cm in the south-west corner (sliding glass facing east into the room)
+      { id: 'ba_shower', type: 'shower', x: 15005, y: 6335, z: UF, facing: 'E', w: 1200, d: 800, glassMode: 'sliding',
+        product: 'Shower 800 × 1200 mm in the south-west corner, 2-leaf sliding glass door along the 1200 mm side' },
+      // North end of the shower: 50 cm long, 5 cm thin tiled wall from the west wall + fixed glass up to the sliding door
+      { id: 'ba_shower_wall', type: 'wallPanel', x: 15155, y: 5710, z: UF, facing: 'N', w: 500, h: 2960, t: 50, mat: { panel: 'tiles' },
+        product: '50 mm thin tiled wall, 500 mm long, full height, closing the north end of the shower from the west wall' },
+      { id: 'ba_shower_glass', type: 'glassPanel', x: 14772, y: 5731, z: UF, facing: 'N', w: 265, h: 2070, t: 8, profileEdge: -1,
+        product: 'Fixed 8 mm clear glass panel, 265 mm, between the thin wall and the sliding door' },
+      // Tall utility cabinet on the west wall right next to the shower: 50 cm deep (flush with the thin shower wall), floor to ceiling
+      { id: 'ba_tall', type: 'tallCabinet', x: 15155, y: 5457, z: UF, facing: 'E', w: 450, d: 500, h: 2965, splitZ: 1200,
+        mat: { carcass: 'wood', front: 'wood' },
+        product: 'Tall cabinet 450 × 500 × 2965 mm, floor to ceiling, front flush with the thin shower wall: lower compartment 1200 mm high for a Dyson stick vacuum + charging dock (socket inside), shelves behind the upper door' },
+      { id: 'ba_toilet', type: 'toilet', x: 13470, y: 5350, z: UF, facing: 'W' }
     ],
     bedNW: [
       { id: 'nw_rug', type: 'rug', x: 17700, y: 4800, z: UF, w: 2200, d: 1600 },

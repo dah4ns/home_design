@@ -1,7 +1,7 @@
 {
  "meta": {
   "generatedBy": "tools/geometry/dump_geometry.mjs",
-  "generatedAt": "2026-12-27T11:54:30.087Z",
+  "generatedAt": "2026-12-28T00:11:15.018Z",
   "units": "mm",
   "axes": "X: East(-285) -> West(20705); Y: North(-290) -> South(21130); Z up. \"N wall\" of a room = boundary at its min-Y edge, \"S\" = max-Y, \"E\" = min-X, \"W\" = max-X.",
   "levels": {
@@ -11711,12 +11711,20 @@
        "length": 3770,
        "type": "wall",
        "target": "FW_3",
-       "items": [],
+       "items": [
+        {
+         "type": "door-swing",
+         "id": "D_FW4_1",
+         "from": 6040,
+         "to": 6940,
+         "block": true
+        }
+       ],
        "freeFullHeight": [
         {
          "from": 3170,
-         "to": 6940,
-         "length": 3770
+         "to": 6040,
+         "length": 2870
         }
        ],
        "freeBelowWindowSill": []
@@ -11775,21 +11783,16 @@
         {
          "type": "door",
          "id": "D_FW4_1",
-         "from": 13855,
-         "to": 14755,
+         "from": 13275,
+         "to": 14175,
          "block": true
         }
        ],
        "freeFullHeight": [
         {
-         "from": 13175,
-         "to": 13855,
-         "length": 680
-        },
-        {
-         "from": 14755,
+         "from": 14175,
          "to": 15435,
-         "length": 680
+         "length": 1260
         }
        ],
        "freeBelowWindowSill": []
@@ -12626,21 +12629,21 @@
         {
          "type": "door",
          "id": "D_FW4_1",
-         "from": 13855,
-         "to": 14755,
+         "from": 13275,
+         "to": 14175,
          "block": true
         }
        ],
        "freeFullHeight": [
         {
          "from": 10695,
-         "to": 13855,
-         "length": 3160
+         "to": 13275,
+         "length": 2580
         },
         {
-         "from": 14755,
+         "from": 14175,
          "to": 15535,
-         "length": 780
+         "length": 1360
         }
        ],
        "freeBelowWindowSill": []
@@ -14061,11 +14064,11 @@
      "wallId": "FW_2a",
      "axis": "x",
      "center": [
-      14305,
+      13725,
       7030
      ],
-     "alongStart": 13855,
-     "alongEnd": 14755,
+     "alongStart": 13275,
+     "alongEnd": 14175,
      "width": 900,
      "height": 2100,
      "zBottom": 3330,
@@ -14084,13 +14087,13 @@
      ],
      "swing": {
       "swingDir": -1,
-      "hingeStart": false,
-      "hingeAt": "x=14755",
+      "hingeStart": true,
+      "hingeAt": "x=13275",
       "opensInto": "1.03",
       "leafMm": 900,
       "clearZone": {
-       "x0": 13855,
-       "x1": 14755,
+       "x0": 13275,
+       "x1": 14175,
        "y0": 6040,
        "y1": 6940
       },

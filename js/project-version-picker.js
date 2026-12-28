@@ -53,7 +53,9 @@
     '.pv-opt ul{margin:6px 0 0 0;padding-left:18px;color:#9CA3AF;font-size:0.8rem;line-height:1.45;}',
     '.pv-fork{display:inline-block;margin:0 0 6px 0;padding:2px 8px;border-radius:999px;font-size:0.75rem;color:#e9d5ff;background:rgba(168,85,247,0.20);border:1px solid rgba(168,85,247,0.35);}',
     '.pv-inh{margin-top:8px;color:#9CA3AF;font-size:0.8rem;}',
-    '.pv-inh summary{cursor:pointer;color:#c4b5fd;}'
+    '.pv-inh summary{cursor:pointer;color:#c4b5fd;}',
+    '.pv-common{margin:0 0 12px 0;padding:10px 14px;border-radius:12px;border:1px dashed rgba(168,85,247,0.45);background:rgba(168,85,247,0.08);color:#e9d5ff;font-size:0.85rem;}',
+    '.pv-common ul{margin:6px 0 0 0;padding-left:18px;color:#c7c9cf;font-size:0.8rem;line-height:1.45;}'
   ].join('\n');
   var st = document.createElement('style');
   st.textContent = css;
@@ -66,6 +68,15 @@
     head.appendChild(el('h2', null, '🔀 Project version'));
     head.appendChild(el('span', null, 'Applies to floor plans, facades, 3D objects, MEP and the 3D walkthrough. The base model is never modified.'));
     card.appendChild(head);
+    var common = (cfg.common && cfg.common.changes) || [];
+    if (common.length) {
+      var cbox = el('div', 'pv-common');
+      cbox.appendChild(el('b', null, 'Applied to all versions (incl. base)'));
+      var cul = el('ul');
+      common.forEach(function (c) { cul.appendChild(el('li', null, c)); });
+      cbox.appendChild(cul);
+      card.appendChild(cbox);
+    }
     var list = el('div', 'pv-list');
     var cur = current();
     cfg.versions.forEach(function (v) {

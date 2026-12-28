@@ -59,6 +59,13 @@ A project version is the **base model plus declared changes**:
   every design style (A/B/C) and use palette keys, so they follow the active style.
 - `changes`: the list shown on index.html.
 
+### Changes for all versions (`PROJECT_VERSIONS.common`)
+
+`common.architecture` / `common.allowedArchChanges` / `common.changes` are applied to **every** root
+version, base included (forks inherit them from their parent). The seed data in `data/*.js` stays exactly as
+drawn; index.html lists these changes above the version cards. Example: door D_FW4_1 of 1.03 moved to
+10 cm from the bathroom's east wall.
+
 ### Forking a version (`extends`)
 
 Set `extends: '<parentId>'` to fork a version. The fork inherits everything from its parent, and its

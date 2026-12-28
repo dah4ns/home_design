@@ -2668,7 +2668,7 @@
           }
         }
 
-        function processFurniturePart(part, furnNormal, isFront, isRoomFurniture) {
+        function processFurniturePart(part, furnNormal, isFront, isRoomFurniture, edgeRgb) {
           var rgb = part.colorRgb || (isFront ? [0.63, 0.48, 0.38] : [0.76, 0.60, 0.42]);
           var role = part.role || '';
           var isUpholstery = (
@@ -2745,9 +2745,17 @@
 
           if (isRoomFurniture) lineTarget = null; // no shared edge lines for swappable room furniture
           var targetBuilder = furnBuckets[colorKey].builder;
+          var edgeBuilder = null;
+          if (edgeRgb && !effectiveFront && !isRoomFurniture && role === 'carcass_panel') {
+            var edgeKey = 'S_P_EDGE_' + Math.round(edgeRgb[0] * 255) + '_' + Math.round(edgeRgb[1] * 255) + '_' + Math.round(edgeRgb[2] * 255);
+            if (!furnBuckets[edgeKey]) furnBuckets[edgeKey] = { builder: createBuilder(), color: [edgeRgb[0], edgeRgb[1], edgeRgb[2]], isFront: false, isMetallic: false, isReflectiveGlass: false, isRoomFurniture: false };
+            edgeBuilder = furnBuckets[edgeKey].builder;
+          }
           (part.faces3D || []).forEach(function (face) {
             var lb = face.noWireframe ? null : lineTarget;
-            addFurnFaceLoop(targetBuilder, face.loop3D, face.normal, face.vertexNormals3D, furnNormal, effectiveFront, lb, isRoomFurniture);
+            var fnn = face.normal || [0, 0, 0];
+            var faceTarget = (edgeBuilder && (fnn[0] * furnNormal[0] + fnn[1] * furnNormal[1] + fnn[2] * furnNormal[2]) > 0.9) ? edgeBuilder : targetBuilder;
+            addFurnFaceLoop(faceTarget, face.loop3D, face.normal, face.vertexNormals3D, furnNormal, effectiveFront, lb, isRoomFurniture);
           });
 
           if (lineTarget && Array.isArray(part.wireframeLines3D)) {
@@ -2766,8 +2774,13 @@
         furnList.forEach(function (furn) {
           var fn = furn.normal || [0, 1, 0];
           var isRoomFurn = !!furn.isRoomFurniture;
+          var edgeRgb = null;
+          (furn.frontParts3D || []).some(function (p) {
+            if ((p.role === 'door_front' || p.role === 'drawer_front' || p.role === 'front_panel') && Array.isArray(p.colorRgb)) { edgeRgb = p.colorRgb; return true; }
+            return false;
+          });
           (furn.skeletonParts3D || []).forEach(function (part) {
-            processFurniturePart(part, fn, false, isRoomFurn);
+            processFurniturePart(part, fn, false, isRoomFurn, edgeRgb);
           });
           (furn.frontParts3D || []).forEach(function (part) {
             processFurniturePart(part, fn, true, isRoomFurn);

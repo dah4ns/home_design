@@ -17,12 +17,14 @@
   'use strict';
 
   var UF = 3330;
+  // Brushed Gold fittings in the master bath (matches the V&B Mettlach bath mixer finish)
+  var GOLD = { kind: 'metal', tone: '#c9a66b', rough: 0.36 };
 
   var versions = [
     {
       id: 'base',
       name: 'Base design',
-      tagline: 'The current model exactly as drawn in data/*.js.',
+      tagline: 'The model as drawn in data/*.js plus the changes approved for all versions (listed above).',
       changes: [],
       architecture: [],
       allowedArchChanges: [],
@@ -35,8 +37,10 @@
       changes: [
         'Door D_FW5_1 (1.01 Sypialnia ↔ 1.02 Łazienka) moved from y 4560–5460 to y 5940–6840 on wall FW_5 (south end, 100 mm from the corner); now opens into the bathroom, hinged on the corner side.',
         '1.02 Łazienka: Villeroy & Boch Loop & Friends freestanding oval bath 1800 × 800 × 590 mm (UBA180LOF9PD00V01, White Alpin) centred under the north window, 150 mm from the north wall.',
-        '1.02 Łazienka: west wall redesigned as a full-height travertine pre-wall with a continuous 2700K-lit niche (smooth below, fluted above), wall-mounted bath spout and a Villeroy & Boch Subway 3.0 back-to-wall WC (4671T001); 80 × 140 cm shower in the south-west corner (WC next to its partition, axis 400 mm from it) with a full-length 1400 mm two-leaf sliding glass door (handle on the sliding leaf) and an 80 mm full-height tiled partition closing its north end.',
+        '1.02 Łazienka: west wall redesigned as a full-height travertine pre-wall with a continuous 2700K-lit niche (smooth below, fluted above), a Villeroy & Boch Subway 3.0 back-to-wall WC (4671T001); 80 × 140 cm shower in the south-west corner (WC next to its partition, bowl side 250 mm from it, Elements Tender roll holder with cover on the partition) with a full-length 1400 mm two-leaf sliding glass door (handle on the sliding leaf) and an 80 mm full-height tiled partition closing its north end.',
+        '1.02 Łazienka: Villeroy & Boch Mettlach floor-standing bath mixer (TVT12600300076, Brushed Gold) in the north-east corner at the east end of the tub (spout outlet 110 mm inside the tub end, hand shower on the column); tub centred 25 mm off the window axis (x 10950–12750) so there is 105 mm behind it at the feature wall and 255 mm for the mixer at the east wall. All master-bath fittings (shower profiles, vanity taps, flush plate, towel rail) in matching Brushed Gold.',
         '1.02 Łazienka: 1.7 m double vanity with a 1.5 m mirror on the east wall where the old door was.',
+        '1.02 Łazienka: towel radiator moved off the south wall to the east wall, centred on the bathtub axis above the Mettlach mixer; two stacked Elements Tender towel bars (1000 / 1500 mm) on the south wall beside the shower; bathroom door gets an 85° floor stop.',
         '1.01 Sypialnia: the freed wall becomes a dresser with a mirror above.'
       ],
       architecture: [
@@ -58,17 +62,27 @@
             { id: 'amb_niche_towels', type: 'decor', style: 'books', x: 12930, y: 5030, z: UF, z0: 1100, rot: 90 },
             { id: 'amb_wallS', type: 'wallPanel', x: 11875, y: 6925, z: UF, facing: 'N', w: 2300, h: 2960, t: 30 },
             { id: 'amb_wallE', type: 'wallPanel', x: 10710, y: 4540, z: UF, facing: 'W', w: 2700, h: 2960, t: 30 },
-            { id: 'amb_tub', type: 'bathtubLoop', x: 11825, y: 3720, z: UF, w: 1800, d: 800, h: 590, product: 'Villeroy & Boch Loop & Friends freestanding oval bath UBA180LOF9PD00V01, 1800 × 800 × 590 mm, White Alpin' },
-            { id: 'amb_spout', type: 'wallSpout', x: 12855, y: 3720, z: UF, facing: 'E', zMount: 720, len: 200 },
-            { id: 'amb_toilet', type: 'toiletSubway3', x: 12555, y: 5035, z: UF, facing: 'E', w: 370, d: 600, h: 400, plateZ: 930,
-              product: 'Villeroy & Boch Subway 3.0 back-to-wall WC, rimless TwistFlush (4671T001), 370 × 600 × 400 mm, concealed cistern + bronze flush plate; axis 400 mm from the shower partition' },
-            { id: 'amb_shower', type: 'shower', x: 12625, y: 6215, z: UF, facing: 'E', w: 1400, d: 800, glassMode: 'sliding',
-              product: 'Walk-in shower 800 × 1400 mm, full-length 2-leaf sliding glass door (fixed + sliding leaf), dark-bronze profiles & pull handle' },
+            { id: 'amb_tub', type: 'bathtubLoop', x: 11850, y: 3720, z: UF, w: 1800, d: 800, h: 590, product: 'Villeroy & Boch Loop & Friends freestanding oval bath UBA180LOF9PD00V01, 1800 × 800 × 590 mm, White Alpin' },
+            { id: 'amb_filler', type: 'tubFiller', style: 'mettlach', x: 10822, y: 3720, z: UF, facing: 'W', mat: { metal: GOLD },
+              product: 'Villeroy & Boch Mettlach floor-standing single-lever bath mixer TVT12600300076, Brushed Gold — 140 × 140 rose, H 838 mm, spout reach 237 mm, with hand shower; needs a floor-mounted installation box set in the screed before tiling' },
+            { id: 'amb_toilet', type: 'toiletSubway3', x: 12555, y: 5000, z: UF, facing: 'E', w: 370, d: 600, h: 400, plateZ: 930, mat: { plate: GOLD },
+              product: 'Villeroy & Boch Subway 3.0 back-to-wall WC, rimless TwistFlush (4671T001), 370 × 600 × 400 mm, concealed cistern + Brushed Gold flush plate; bowl side 250 mm from the shower partition (axis 435 mm)' },
+            { id: 'amb_paper', type: 'paperHolder', x: 12420, y: 5435, z: UF, facing: 'N', zMount: 650, mat: { metal: GOLD },
+              product: 'Villeroy & Boch Elements Tender toilet-roll holder with cover TVA15101300076, Brushed Gold, 134 × 132 mm; on the partition beside the WC, roll axis 650 mm above the floor, 165 mm behind the bowl front' },
+            { id: 'amb_shower', type: 'shower', x: 12625, y: 6215, z: UF, facing: 'E', w: 1400, d: 800, glassMode: 'sliding', mat: { metal: GOLD },
+              product: 'Walk-in shower 800 × 1400 mm, full-length 2-leaf sliding glass door (fixed + sliding leaf), Brushed Gold profiles & pull handle' },
             { id: 'amb_partition', type: 'wallPanel', x: 12625, y: 5475, z: UF, facing: 'S', w: 800, h: 2960, t: 80,
               product: '80 mm tiled partition (stud wall) closing the north end of the shower; full height, travertine both sides' },
-            { id: 'amb_vanity', type: 'vanity', basins: 2, x: 10995, y: 5000, z: UF, facing: 'W', w: 1700, d: 500 },
-            { id: 'amb_mirror', type: 'mirror', x: 10740, y: 5000, z: UF, facing: 'W', w: 1500, h: 900, z0: 1150, radius: 30 },
-            { id: 'amb_towel', type: 'towelRail', x: 11900, y: 6880, z: UF, facing: 'N' }
+            { id: 'amb_vanity', type: 'vanity', basins: 2, x: 10995, y: 5000, z: UF, facing: 'W', w: 1700, d: 500, mat: { metal: GOLD } },
+            { id: 'amb_mirror', type: 'mirror', x: 10740, y: 5000, z: UF, facing: 'W', w: 1500, h: 900, z0: 1150, radius: 30, mat: { frame: GOLD } },
+            // Towel radiator on the east wall behind the tub's filler end, centred on the tub axis (y 3720), above the mixer
+            { id: 'amb_radiator', type: 'towelRail', x: 10725, y: 3720, z: UF, facing: 'W', w: 450, h: 900, z0: 950, bars: 7, mat: { metal: GOLD },
+              product: 'Ladder towel radiator 450 × 900 mm, Brushed Gold, on the east wall centred on the bathtub axis (y 3495–3945), 950–1850 mm above the floor — clear above the 838 mm Mettlach mixer' },
+            // South wall beside the shower: two stacked V&B Elements Tender towel bars
+            { id: 'amb_towelbar_lo', type: 'towelBar', x: 11883, y: 6910, z: UF, facing: 'N', w: 654, zMount: 1000, mat: { metal: GOLD },
+              product: 'Villeroy & Boch Elements Tender towel bar TVA15100200076, Brushed Gold, 654 × 85 × 54 mm; ends 15 mm short of the shower track' },
+            { id: 'amb_towelbar_hi', type: 'towelBar', x: 11883, y: 6910, z: UF, facing: 'N', w: 654, zMount: 1500, towelTone: '#e4dccf', mat: { metal: GOLD },
+              product: 'Villeroy & Boch Elements Tender towel bar TVA15100200076, Brushed Gold, 654 × 85 × 54 mm' }
           ]
         },
         addItems: {
@@ -79,7 +93,9 @@
             { id: 'am_dresser_lamp', type: 'tableLamp', x: 10330, y: 5350, z: UF, z0: 780 }
           ]
         },
-        removeItems: []
+        removeItems: [],
+        // The bathroom door gets a floor stop at 85°, so the fully opened leaf clears the towel bar ends on the south wall
+        doorStops: { D_FW5_1: 85 }
       }
     },
     {
@@ -128,5 +144,18 @@
     }
   ];
 
-  root.PROJECT_VERSIONS = { versions: versions, storageKey: 'jetski_project_version' };
+  // Changes approved for EVERY version (base included). Applied before each version's own patches; the
+  // seed data in data/*.js stays exactly as drawn, and verify_versions.mjs limits the diff to `allowedArchChanges`.
+  var common = {
+    changes: [
+      'Door D_FW4_1 (1.03 Łazienka ↔ 1.06 Korytarz) moved east on wall FW_2a from x 13855–14755 to x 13275–14175: 10 cm from the east wall of 1.03 (piers 126 / 90 / 10 cm); still opens into 1.03, now hinged on the east (wall) side so the open leaf parks against the wall.'
+    ],
+    architecture: [
+      { op: 'moveDoor', wallId: 'FW_2a', doorId: 'D_FW4_1', start: 13275, end: 14175, swingDir: -1, hingeStart: true,
+        specs: '9,750 × 180 mm (18 cm structural wall) • Continuous from UW_WEST (20,325) to East end of 1.02 Łazienka (10,575); 126+90+10 cm in 1.03 Łazienka (door 10 cm from its East wall), 70+90+317 cm in 1.05 Pokój • ALL VERSIONS' }
+    ],
+    allowedArchChanges: ['walls:FW_2a']
+  };
+
+  root.PROJECT_VERSIONS = { versions: versions, common: common, storageKey: 'jetski_project_version' };
 })(typeof self !== 'undefined' ? self : this);

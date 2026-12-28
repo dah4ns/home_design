@@ -300,6 +300,40 @@ out = must_replace(out, "          isPipe: !!props.isPipe,\n          drawMode: 
 out = must_replace(out, "          if (m.isPipe && !showPipes) vis = false;\n",
                    "          if (m.isPipe && !showPipes) vis = false;\n          if (m.isRoomFurniture && window.InteriorDesign && window.InteriorDesign.hidesRoomFurniture()) vis = false;\n")
 
+# F2. Cabinet shadow gaps: the 18 mm front edges of the light melamine carcass panels show through the
+#     2–3 mm gaps between the dark fronts as sub-pixel bright lines that shimmer/flash while the camera moves.
+#     Faces of 'carcass_panel' parts that look the same way as the cabinet front are drawn in the cabinet's
+#     front colour instead (as real handleless kitchens with colour-matched edges look). Geometry unchanged.
+out = must_replace(out, "        function processFurniturePart(part, furnNormal, isFront, isRoomFurniture) {",
+                   "        function processFurniturePart(part, furnNormal, isFront, isRoomFurniture, edgeRgb) {")
+out = must_replace(out,
+    "          (part.faces3D || []).forEach(function (face) {\n"
+    "            var lb = face.noWireframe ? null : lineTarget;\n"
+    "            addFurnFaceLoop(targetBuilder, face.loop3D, face.normal, face.vertexNormals3D, furnNormal, effectiveFront, lb, isRoomFurniture);\n"
+    "          });",
+    "          var edgeBuilder = null;\n"
+    "          if (edgeRgb && !effectiveFront && !isRoomFurniture && role === 'carcass_panel') {\n"
+    "            var edgeKey = 'S_P_EDGE_' + Math.round(edgeRgb[0] * 255) + '_' + Math.round(edgeRgb[1] * 255) + '_' + Math.round(edgeRgb[2] * 255);\n"
+    "            if (!furnBuckets[edgeKey]) furnBuckets[edgeKey] = { builder: createBuilder(), color: [edgeRgb[0], edgeRgb[1], edgeRgb[2]], isFront: false, isMetallic: false, isReflectiveGlass: false, isRoomFurniture: false };\n"
+    "            edgeBuilder = furnBuckets[edgeKey].builder;\n"
+    "          }\n"
+    "          (part.faces3D || []).forEach(function (face) {\n"
+    "            var lb = face.noWireframe ? null : lineTarget;\n"
+    "            var fnn = face.normal || [0, 0, 0];\n"
+    "            var faceTarget = (edgeBuilder && (fnn[0] * furnNormal[0] + fnn[1] * furnNormal[1] + fnn[2] * furnNormal[2]) > 0.9) ? edgeBuilder : targetBuilder;\n"
+    "            addFurnFaceLoop(faceTarget, face.loop3D, face.normal, face.vertexNormals3D, furnNormal, effectiveFront, lb, isRoomFurniture);\n"
+    "          });")
+out = must_replace(out,
+    "          (furn.skeletonParts3D || []).forEach(function (part) {\n"
+    "            processFurniturePart(part, fn, false, isRoomFurn);",
+    "          var edgeRgb = null;\n"
+    "          (furn.frontParts3D || []).some(function (p) {\n"
+    "            if ((p.role === 'door_front' || p.role === 'drawer_front' || p.role === 'front_panel') && Array.isArray(p.colorRgb)) { edgeRgb = p.colorRgb; return true; }\n"
+    "            return false;\n"
+    "          });\n"
+    "          (furn.skeletonParts3D || []).forEach(function (part) {\n"
+    "            processFurniturePart(part, fn, false, isRoomFurn, edgeRgb);")
+
 # ---------------------------------------------------------------------------
 # G. Collision: skip swapped-out room furniture, add design furniture footprints
 # ---------------------------------------------------------------------------

@@ -37,6 +37,7 @@
       var p = resolve(v.extends, chain.concat(id));
       if (!p) throw new Error('project version ' + id + ' extends unknown version ' + v.extends);
       out.parentName = p.name;
+      out.commonChanges = (p.commonChanges || []).slice();
       out.lineage = (p.lineage || [p.id]).concat(id);
       out.inheritedChanges = (p.inheritedChanges || []).concat(p.changes || []);
       out.architecture = (p.architecture || []).concat(v.architecture || []);
@@ -44,16 +45,24 @@
       (v.allowedArchChanges || []).forEach(function (a) { if (allowed.indexOf(a) < 0) allowed.push(a); });
       out.allowedArchChanges = allowed;
       var pd = p.design || {}, cd = v.design || {};
-      var d = { rooms: {}, addItems: {}, removeItems: [] };
+      var d = { rooms: {}, addItems: {}, removeItems: [], doorStops: {} };
       [pd, cd].forEach(function (src) {
         Object.keys(src.rooms || {}).forEach(function (k) { d.rooms[k] = src.rooms[k]; });
         Object.keys(src.addItems || {}).forEach(function (k) { d.addItems[k] = (d.addItems[k] || []).concat(src.addItems[k]); });
         d.removeItems = d.removeItems.concat(src.removeItems || []);
+        Object.keys(src.doorStops || {}).forEach(function (k) { d.doorStops[k] = src.doorStops[k]; });
       });
       out.design = d;
     } else {
+      // root versions (incl. base) start from the changes approved for all versions
+      var cm = cfg.common || {};
       out.lineage = [id];
       out.inheritedChanges = [];
+      out.commonChanges = (cm.changes || []).slice();
+      out.architecture = (cm.architecture || []).concat(v.architecture || []);
+      var allowedC = (cm.allowedArchChanges || []).slice();
+      (v.allowedArchChanges || []).forEach(function (a) { if (allowedC.indexOf(a) < 0) allowedC.push(a); });
+      out.allowedArchChanges = allowedC;
     }
     resolvedCache[id] = out;
     return out;
@@ -67,7 +76,7 @@
   // --- patch operations -------------------------------------------------------------------------
   var OPS = {
     // Move a door along its wall: updates the door record and the door notch in BOTH side outerLoops.
-    moveDoor: function (data, p) {
+    moveDoor: function (data, p, log) {
       var walls = data.walls && data.walls.walls;
       if (!walls) throw new Error('walls data missing');
       var wall = walls.filter(function (w) { return w.id === p.wallId; })[0];
@@ -95,6 +104,7 @@
         });
         if (hits !== 4) throw new Error('door notch not found on side ' + side.id + ' (' + hits + ' vertices)');
       });
+      if (log) log[p.doorId] = { wallId: p.wallId, fromStart: oldS, fromEnd: oldE, fromSwingDir: door.swingDir, fromHingeStart: door.hingeStart };
       door.start = p.start;
       door.end = p.end;
       if (p.swingDir !== undefined) door.swingDir = p.swingDir;
@@ -103,7 +113,7 @@
     }
   };
 
-  function applyPatches(globals, versionId) {
+  function applyPatches(globals, versionId, log) {
     var v = byId(versionId);
     if (!v) throw new Error('unknown project version ' + versionId);
     var data = {
@@ -114,7 +124,7 @@
     (v.architecture || []).forEach(function (p) {
       var fn = OPS[p.op];
       if (!fn) throw new Error('unknown patch op ' + p.op);
-      fn(data, p);
+      fn(data, p, log);
     });
     return data;
   }
@@ -135,10 +145,11 @@
 
   var activeId = readSelection();
   var status = { ok: true, error: null };
+  var movedDoors = {};   // doorId → original position/swing, for pages that keep their own copies of wall data
 
-  if (activeId !== 'base' && root.DEFAULT_WALLS_DATA) {
+  if (root.DEFAULT_WALLS_DATA && (byId(activeId).architecture || []).length) {
     try {
-      var patched = applyPatches(root, activeId);
+      var patched = applyPatches(root, activeId, movedDoors);
       if (patched.walls) { patched.walls.projectVersion = activeId; root.DEFAULT_WALLS_DATA = patched.walls; root.WALL_DATABASE = patched.walls; }
       if (patched.windows && root.DEFAULT_WINDOWS_DATA) { root.DEFAULT_WINDOWS_DATA = patched.windows; if (root.WINDOW_DATABASE) root.WINDOW_DATABASE = patched.windows; }
       if (patched.stairs) { if (root.DEFAULT_STAIRS_DATA) root.DEFAULT_STAIRS_DATA = patched.stairs; if (root.BUILDING_STAIRS_DATA) root.BUILDING_STAIRS_DATA = patched.stairs; }
@@ -179,6 +190,7 @@
     list: resolvedList,
     resolve: resolve,
     status: status,
+    movedDoors: movedDoors,
     set: set,
     byId: byId,
     applyPatches: applyPatches,

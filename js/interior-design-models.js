@@ -891,6 +891,37 @@
   };
 
   // Generic wall cladding panel. Back face at local -t/2 (against wall). style: 'slab' | 'fluted'
+  // Fixed glass screen (e.g. shower side panel): w along local x, t thick, from z0 to z0 + h, with a slim
+  // metal U-channel on the edge given by `profileEdge` (-1 = local -x end, 1 = +x end, 0 = none).
+  B.glassPanel = function (it, M) {
+    var g = group();
+    var w = it.w || 300, h = it.h || 2070, t = it.t || 8, z0 = it.z0 === undefined ? 25 : it.z0;
+    var gl = box(w, t, h, ML.make({ kind: 'glass', tone: '#e8f0f0', opacity: 0.2, rough: 0.02 }), 0, 0, z0, false);
+    gl.castShadow = false;
+    g.add(gl);
+    var metal = M('metal');
+    if (it.profileEdge) g.add(box(14, t + 12, h, metal, it.profileEdge * (w / 2 - 7), 0, z0));
+    g.add(box(w, t + 12, 12, metal, 0, 0, z0 - 5));                       // floor channel
+    return g;
+  };
+
+  // Tall cabinet (e.g. bathroom utility column): carcass + two flush doors split at `splitZ` (lower compartment
+  // height above the floor), recessed plinth, vertical finger-pull groove. Back at local -Y, front toward +Y.
+  B.tallCabinet = function (it, M) {
+    var g = group();
+    var w = it.w || 450, d = it.d || 400, h = it.h || 2150, split = it.splitZ || 1200, pl = it.plinth === undefined ? 80 : it.plinth;
+    var carcass = M('carcass', 'wood'), front = M('front', 'wood');
+    g.add(box(w - 40, d - 60, pl, paint('#2b2622', 0.7), 0, -30, 0));                 // recessed plinth
+    g.add(rbox(w, d - 20, h - pl, 3, carcass, 0, -10, pl));                          // carcass
+    var gap = 3, fy = d / 2 - 10;
+    g.add(rbox(w - 2 * gap, 19, split - pl - gap, 2, front, 0, fy, pl + gap / 2));   // lower door (vacuum compartment)
+    g.add(rbox(w - 2 * gap, 19, h - split - gap, 2, front, 0, fy, split + gap / 2)); // upper door
+    var groove = paint('#1e1a17', 0.8);
+    g.add(box(6, 4, split - pl - 60, groove, -(w / 2 - 30), fy + 10, pl + 30));      // finger-pull grooves
+    g.add(box(6, 4, h - split - 60, groove, -(w / 2 - 30), fy + 10, split + 30));
+    return g;
+  };
+
   B.wallPanel = function (it, M) {
     var g = group();
     var w = it.w || 2000, h = it.h || 2700, t = it.t || 30, z0 = it.z0 || 0;
@@ -997,14 +1028,149 @@
     return g;
   };
 
+  // Villeroy & Boch Loop & Friends back-to-wall bath for corner installation (e.g. UBA170LOF9CL00V, 1700 × 750,
+  // H 600, inner depth 440): straight back (local -Y, against the wall) and straight wall end (local x = wallEnd·L/2),
+  // generously rounded free corner, soft-oval (superellipse) basin.
+  B.bathtubLoopCorner = function (it, M) {
+    var g = group();
+    var L = it.w || 1700, W = it.d || 750, H = it.h || 600, depth = it.innerDepth || 440;
+    var we = it.wallEnd === -1 ? -1 : 1, fl = H - depth;
+    var white = ML.make({ kind: 'ceramic', tone: it.tone || '#f2f0ea', rough: 0.12, doubleSide: true });
+    // outer outline (counter-clockwise), built for wallEnd = +1 then mirrored in x if needed
+    var hx = L / 2, hy = W / 2, R1 = W * 0.55, R2 = 70, r0 = 4;
+    var pts = [];
+    function arc(cx, cy, r, a0, a1) { var na = r > 20 ? 32 : 2; for (var k = 0; k <= na; k++) { var a = a0 + (a1 - a0) * k / na; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } }
+    arc(-hx + R2, -hy + R2, R2, Math.PI, Math.PI * 1.5);          // free end, back corner (small radius)
+    arc(hx - r0, -hy + r0, r0, -Math.PI / 2, 0);                  // wall end, back corner
+    arc(hx - r0, hy - r0, r0, 0, Math.PI / 2);                    // wall end, front corner
+    arc(-hx + R1, hy - R1, R1, Math.PI / 2, Math.PI);             // free end, front corner (large radius)
+    var shape = new T.Shape();
+    pts.forEach(function (p, i) { var x = we * p[0]; if (i === 0) shape.moveTo(x, p[1]); else shape.lineTo(x, p[1]); });
+    // basin opening = top row of the inner loft (superellipse n = 2.4)
+    var A0 = hx - 75, B0 = hy - 68, seg = 96, n = 2.4;
+    function se(t) { var c = Math.cos(t), s = Math.sin(t); return [Math.sign(c) * Math.pow(Math.abs(c), 2 / n), Math.sign(s) * Math.pow(Math.abs(s), 2 / n)]; }
+    var hole = new T.Path();
+    for (var i = 0; i <= seg; i++) { var q = se(-i / seg * Math.PI * 2); if (i === 0) hole.moveTo(A0 * q[0], B0 * q[1]); else hole.lineTo(A0 * q[0], B0 * q[1]); }
+    shape.holes.push(hole);
+    var body = new T.ExtrudeGeometry(shape, { depth: H - 8, bevelEnabled: true, bevelThickness: 4, bevelSize: 3, bevelSegments: 3, curveSegments: 12 });
+    body.translate(0, 0, 4);
+    g.add(mesh(body, white, 1000));
+    // inner basin loft: rim → floor
+    var prof = [[A0, B0, H], [A0 - 6, B0 - 6, H - 20], [A0 - 22, B0 - 20, H - 150], [A0 - 80, B0 - 55, fl + 120],
+      [A0 - 160, B0 - 95, fl + 30], [A0 - 230, B0 - 128, fl], [0, 0, fl]];
+    var pos = [], idx = [];
+    for (var r = 0; r < prof.length; r++) for (var s2 = 0; s2 <= seg; s2++) { var p2 = se(s2 / seg * Math.PI * 2); pos.push(prof[r][0] * p2[0], prof[r][1] * p2[1], prof[r][2]); }
+    for (var r2 = 0; r2 < prof.length - 1; r2++) for (var s3 = 0; s3 < seg; s3++) { var a = r2 * (seg + 1) + s3, b = a + 1, c = a + seg + 1, d = c + 1; idx.push(a, c, b, b, c, d); }
+    var geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    g.add(mesh(geo, white, 1000));
+    g.add(cyl(36, 36, 4, ML.make({ kind: 'ceramic', tone: '#ecebe6', rough: 0.15 }), 0, 0, fl, 32));   // central waste
+    return g;
+  };
+
   // Floor-standing tub filler (dark bronze) — spout reaches toward local +Y
   B.tubFiller = function (it, M) {
+    if (it.style === 'mettlach') return tubFillerMettlach(it, M);
     var g = group();
     var metal = M('metal');
     g.add(cyl(70, 70, 12, metal, 0, 0, 0, 32));
     g.add(cyl(16, 16, 960, metal, 0, 0, 12, 24));
     g.add(tube([[0, 0, 960], [0, 60, 1040], [0, 170, 1020], [0, 210, 960]], 13, metal));
     g.add(box(30, 40, 90, metal, 0, -25, 760));
+    return g;
+  };
+
+  // Villeroy & Boch Mettlach floor-standing single-lever bath mixer (TVT12600300076), from the product drawing:
+  // 140 × 140 floor rose, 45 × 45 square column, flat 42 mm spout arm (top at 838, 280 long, outlet 237 from
+  // the column axis), knurled lever on the side at 748, hand shower in a holder on the back.
+  // Local +Y = spout direction (over the tub); origin = column axis on the floor.
+  function tubFillerMettlach(it, M) {
+    var g = group();
+    var metal = M('metal');
+    var dark = paint('#2a2622', 0.6);
+    g.add(rbox(140, 140, 30, 4, metal, 0, 0, 0));                          // floor rose
+    g.add(box(45, 45, 682, metal, 0, 0, 30));                               // column 30..712
+    g.add(box(46, 46, 2, dark, 0, 0, 712));                                 // shadow joint
+    g.add(box(45, 45, 108, metal, 0, 0, 714));                              // mixer body 714..822
+    g.add(rbox(42, 280, 16, 3, metal, 0, 97, 822));                         // spout arm: y -43..237
+    g.add(box(24, 24, 4, dark, 0, 222, 818));                               // aerator
+    // knurled lever cartridge (horizontal, along local +X) with a slim T-handle
+    var knurl = cyl(21, 21, 46, ML.make({ kind: 'metal', tone: '#a98a55', rough: 0.55 }), 0, 0, 0, 20);
+    knurl.rotation.y = Math.PI / 2; knurl.position.set(22.5 + 23, 0, 748);
+    g.add(knurl);
+    var stem = cyl(5, 5, 22, metal, 0, 0, 0, 12);
+    stem.rotation.y = Math.PI / 2; stem.position.set(22.5 + 46 + 11, 0, 748);
+    g.add(stem);
+    g.add(rbox(8, 10, 110, 3, metal, 22.5 + 46 + 24, 0, 748 - 30));         // T-handle blade
+    // hand shower resting in a holder on the back of the column
+    g.add(box(30, 40, 30, metal, 0, -42, 760));                             // holder
+    g.add(cyl(15, 13, 230, metal, 0, -62, 560, 20));                        // handle
+    g.add(cyl(30, 30, 40, metal, 0, -62, 790, 24));                         // head
+    return g;
+  }
+
+  // Villeroy & Boch Elements Tender toilet-roll holder with cover (TVA15101300076): 134 × 132 mm square wall
+  // plate, flat cover over the roll. Back on the wall at local y = 0, projecting toward local +Y;
+  // `zMount` = height of the roll axis above the floor.
+  B.paperHolder = function (it, M) {
+    var g = group();
+    var metal = M('metal');
+    var z = it.zMount || 650;
+    g.add(rbox(134, 8, 132, 3, metal, 0, 4, z - 66));                        // wall plate
+    g.add(rbox(134, 124, 5, 2, metal, 0, 8 + 62, z + 66 - 5));               // cover (lid) over the roll
+    g.add(rbox(134, 5, 30, 2, metal, 0, 8 + 124 - 2.5, z + 66 - 30));        // lid front lip
+    var arm = cyl(7, 7, 100, metal, 0, 0, 0, 12);
+    arm.rotation.y = Math.PI / 2; arm.position.set(0, 8 + 60, z);
+    g.add(arm);
+    var roll = cyl(55, 55, 98, paint('#f4f2ee', 0.95), 0, 0, 0, 32);
+    roll.rotation.y = Math.PI / 2; roll.position.set(0, 8 + 60, z);
+    g.add(roll);
+    return g;
+  };
+
+  // Villeroy & Boch Elements Tender towel bar (TVA15100200076): 654 mm long, 85 mm projection, 54 mm high.
+  // Back on the wall at local y = 0, projecting toward +Y; `zMount` = bar height; optional folded towel.
+  B.towelBar = function (it, M) {
+    var g = group();
+    var metal = M('metal');
+    var w = it.w || 654, z = it.zMount || 1000;
+    [-1, 1].forEach(function (sx) {
+      g.add(rbox(30, 8, 54, 3, metal, sx * (w / 2 - 15), 4, z - 27));               // wall rosette
+      g.add(rbox(16, 77, 16, 4, metal, sx * (w / 2 - 15), 8 + 38.5, z - 8));       // arm
+    });
+    g.add(rbox(w, 16, 16, 6, metal, 0, 77, z - 8));                                 // bar
+    if (it.towel !== false) {
+      var lin = ML.make({ kind: 'linen', tone: it.towelTone || '#efe9df' });
+      var tw = Math.min(w - 90, it.towelW || 500), hang = it.towelHang || 420;
+      g.add(cushion(tw, 14, hang, 5, 3, lin, 0, 77 + 15, z - hang));               // front leaf
+      g.add(cushion(tw, 14, hang - 40, 5, 3, lin, 0, 77 - 15, z - hang + 40));     // back leaf
+      var top = cyl(22, 22, tw, lin, 0, 0, 0, 16);
+      top.rotation.y = Math.PI / 2; top.position.set(0, 77, z + 4);
+      g.add(top);
+    }
+    return g;
+  };
+
+  // Villeroy & Boch Elements Striking double towel hook (TVA15201200076): 80 × 45 mm plate, 44 mm projection.
+  // Back on the wall at local y = 0; `zMount` = hook height; optional hanging towel.
+  B.towelHook = function (it, M) {
+    var g = group();
+    var metal = M('metal');
+    var z = it.zMount || 1700;
+    g.add(rbox(80, 8, 45, 4, metal, 0, 4, z - 22));                                 // plate
+    [-1, 1].forEach(function (sx) {
+      g.add(rbox(12, 36, 12, 4, metal, sx * 22, 8 + 18, z - 6));                     // prong
+      g.add(rbox(12, 10, 22, 4, metal, sx * 22, 8 + 36 - 5, z - 6));                 // tip upturn
+    });
+    if (it.towel !== false) {
+      var lin = ML.make({ kind: 'linen', tone: it.towelTone || '#efe9df' });
+      var hang = it.towelHang || 650;
+      var tw = it.towelW || 380;
+      g.add(cushion(tw, 40, hang, 14, 8, lin, 0, 38, z - hang - 10));
+      g.add(cushion(Math.min(150, tw * 0.6), 50, 90, 20, 10, lin, 0, 34, z - 70));                       // gathered top
+    }
     return g;
   };
 
@@ -1015,8 +1181,9 @@
     var metal = M('metal');
     g.add(cyl(12, 12, h, metal, -w / 2, 30, z0, 16));
     g.add(cyl(12, 12, h, metal, w / 2, 30, z0, 16));
-    for (var i = 0; i < 6; i++) g.add(box(w, 18, 18, metal, 0, 30, z0 + 60 + i * (h - 120) / 5));
-    g.add(cushion(w - 60, 40, 520, 10, 6, ML.make({ kind: 'linen', tone: '#f1ede6' }), 0, 60, z0 + h - 600));
+    var nb = it.bars || 6, th = it.towelH || 520;
+    for (var i = 0; i < nb; i++) g.add(box(w, 18, 18, metal, 0, 30, z0 + 60 + i * (h - 120) / (nb - 1)));
+    if (it.towel !== false) g.add(cushion(w - 60, 40, th, 10, 6, ML.make({ kind: 'linen', tone: '#f1ede6' }), 0, 60, z0 + h - 80 - th));
     return g;
   };
 
@@ -1075,7 +1242,18 @@
     var lh = it.ledgeH || 1100, nh = it.nicheH || 300, nd = it.nicheD || 150;
     var lower = M('lower', 'stone'), upper = M('upper', 'stone2'), lining = M('lining', 'stone');
     var yb = -d / 2;
-    g.add(box(w, d, lh, lower, 0, 0, 0, 1200));                                    // lower block
+    // lower block, optionally with recesses { a, b (local x along the wall), z0, z1, depth } (e.g. a towel radiator)
+    var rec = (it.recesses || []).slice().sort(function (p, q) { return p.a - q.a; });
+    var cx0 = -w / 2;
+    rec.forEach(function (r) {
+      if (r.a > cx0) g.add(box(r.a - cx0, d, lh, lower, (cx0 + r.a) / 2, 0, 0, 1200));
+      var rw = r.b - r.a, rm = (r.a + r.b) / 2, rd = r.depth || 100;
+      if (r.z0 > 0) g.add(box(rw, d, r.z0, lower, rm, 0, 0, 1200));
+      if (r.z1 < lh) g.add(box(rw, d, lh - r.z1, lower, rm, 0, r.z1, 1200));
+      g.add(box(rw, d - rd, r.z1 - r.z0, lower, rm, yb + (d - rd) / 2, r.z0, 1200));
+      cx0 = r.b;
+    });
+    if (cx0 < w / 2) g.add(box(w / 2 - cx0, d, lh, lower, (cx0 + w / 2) / 2, 0, 0, 1200));
     g.add(box(w, d + 24, 30, M('ledge', 'stone'), 0, 12, lh - 30, 1200));         // stone ledge lip
     g.add(box(w, d - nd, nh, lining, 0, yb + (d - nd) / 2, lh, 1200));            // niche back
     var hu = h - lh - nh;

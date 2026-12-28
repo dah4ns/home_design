@@ -607,6 +607,11 @@
     // pre-pass must see the same surfaces as the colour pass, otherwise panels whose winding faces away are
     // skipped, AO samples the surfaces behind them and whole fronts flash dark as the camera moves.
     if (gtao.normalMaterial) gtao.normalMaterial.side = T.DoubleSide;
+    // Many legacy faces are wound opposite to their stored normal. With DoubleSide the normal pass flipped those
+    // normals to point AWAY from the camera, so GTAO treated whole flat surfaces (cabinet fronts, walls facing the
+    // viewer) as fully occluded and only the thin gaps between them stayed bright (shimmering seams). Flat shading
+    // derives the AO normal from screen-space derivatives, which always faces the camera regardless of winding.
+    if (gtao.normalMaterial) { gtao.normalMaterial.flatShading = true; gtao.normalMaterial.needsUpdate = true; }
     var outputPass = new A.OutputPass();
     composer.addPass(outputPass);
 

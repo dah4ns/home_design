@@ -247,3 +247,76 @@ Only curtains (mb_cur1/3, mbw_cur2) are closer to the glass, as intended. mb_cur
 2. `data/pipes.js` is still the base-layout MEP for 1.02, the same as in §8.5(1). The new WC position (12555, 5035), wall spout, vanity and shower drain have no stubs.
 3. The furniture_layout page now opens in the new viewer by default. The legacy configurator is behind its button.
 4. The bathroom floor-overlay depth artefact from §8.5(7) was not re-tested this round (no renderer change since).
+
+## 10. Round 5: common change in all versions (D_FW4_1 on FW_2a moved)
+
+**Verdict: PASS.** The only new architecture change is D_FW4_1 on FW_2a, in every version. Two minor follow-ups are at the end.
+
+### 10.1 Baseline (a)
+- HEAD is now 20ad610, and `tools/verify/BASELINE` = eae3fad.
+- `git diff eae3fad` is empty for the original data files: walls, windows, stairs, furniture, room_furniture, pipes, sockets, views, textures.
+- Also unchanged vs eae3fad: `js/wall-service.js`, `window-component.js`, `window-store.js`, `stair-component.js`, `coordinate-service.js`, `room-furniture-store.js`, `persistence.js`.
+- Under `data/` only new files exist (`interior_designs.js`, `project_versions.js`, `rooms.js`).
+- `walkthrough_3d_legacy.html` == `eae3fad:walkthrough_3d.html`.
+- The port script reproduces `walkthrough_3d.html` byte-for-byte. The new F2 patch only re-buckets the colour of cabinet carcass faces (geometry calls unchanged). The three-engine GTAO `flatShading` change is render-only.
+
+### 10.2 Version diffs vs the raw seed (b)
+Independent vm check (`/tmp/pvcheck/check5.mjs`): raw seed without the loader vs live globals with the loader.
+
+| Selection | Diffs | Entities touched |
+|---|---|---|
+| no pv | 13 | walls:FW_2a (12) + projectVersion tag |
+| `pv=base` | 13 | walls:FW_2a (12) + projectVersion tag |
+| `pv=bogus` | 13 | walls:FW_2a (12) + projectVersion tag |
+| `alt_master` | 26 | walls:FW_2a (12) + walls:FW_5 (13, unchanged from earlier rounds) + tag |
+| `alt_master_bedW` | 26 | walls:FW_2a (12) + walls:FW_5 (13) + tag |
+
+- No pv and `pv=base` are identical.
+- There are no window, stair or other wall changes.
+- `verify_versions.mjs` architecture section agrees.
+
+### 10.3 FW_2a consistency (c)
+- D_FW4_1: start 13855→13275, end 14755→14175, hingeStart false→true, swingDir −1 (unchanged), so it still opens into 1.03.
+- **FW_2a_NORTH** outerLoop indices 1–4 and **FW_2a_SOUTH** indices 5–8 move 13855→13275 and 14755→14175 at z 3330 and z 5430. That is 4 vertices per side, and both sides match the door record.
+- **D_FW2a_1** stays at 16255–17155 with swing −1 / hinge false, and its notch vertices (16255/17155) are untouched on both sides.
+- Piers in 1.03: 1.03 runs x 13175–15435, giving 100 mm (east, next to FW_3) / 900 door / 1260 mm (west), which matches the new specs (126+90+10).
+- Derived geometry: the swing clear zone is x 13275–14175 / y 6040–6940, hinge x=13275, opening into 1.03.
+
+### 10.4 Visual (d)
+All renders are in `r5/`. "Before" is `r5/wt_nocommon.html`: a scratch copy that loads `r5/project_versions_nocommon.js` with `common.architecture` emptied. In vm this resolves to D_FW4_1 13855–14755. The project files were not touched.
+- **Inside 1.03, looking south** (`cam=14300,4200,4950,90,-8`, design off): `in_before_id0` vs `in_after_id0`. The opening moves east next to the east wall. The diff `d_in.png` is confined to the union of the old and new openings; the walls, the corridor glazing beyond and the floor are unchanged.
+- **From 1.06** (`cam=14700,8200,4950,-90,-5`): `cor_before_id0` vs `cor_after_id0`. Only the opening position changes.
+- **Floor plan (pv=base):** `crop_fp_base.png` vs `crop_fp_r4.png`. The 1.03 door gap moves east, and the dimension chain now reads 126/90/10. The D_FW2a_1 gap under 1.05 is unchanged.
+- **`verify_interior.mjs`:** 0 errors in base (418 placements), alt_master (463) and alt_master_bedW (463), with the same 8 benign warnings.
+- **Design note (not architecture):** the 1.03 layout (`ba_*`, identical in all 3 styles) was drawn for the old door position.
+  - Nothing is in the new swing zone except the floor overlay.
+  - `ba_shower` (x 13200–14203, y 4600–5600) now stands straight ahead of the door, 1340 mm in front of it.
+  - The way into the room is the 704 mm gap between the shower and the vanity (x 14907).
+  - See `in_after_id1.png` / `in_bedW_id1.png`. Usable, but worth re-planning the 1.03 furniture.
+
+### 10.5 Pages and external edits (e)
+`verify_versions` reports 2 errors, both caused by external edits:
+- `index.html`: Front Fence card, plus the new untracked `fence_front.html`.
+- `floor_plan.html`: beyond the documented patches.
+
+**Floor-plan patch revert:**
+- Reverting `tools/page_patches/floor_plan.json` literally: pairs 0 (FW_5 chain) and 1 (FW_2a/1.03 chain) revert cleanly. **Pair 2 (the INTERNAL_WALLS sync IIFE) does not**, because its anchor text `// Room labels & dimensions ` was rewritten by the external edit (it now reads `// Room labels & finished/plastered clear dimensions …`).
+- With the anchor trimmed, all 3 pairs and the 2 loader lines revert. The remaining diff vs eae3fad is only the external edits:
+  - FLOOR_ROOMS labels/areas
+  - new `getWallFaceCoord` / `getWallSideCoord` / `getResolvedFloorRooms` helpers
+  - ground-floor dimension lines (Spiżarnia/Gabinet, GW_14, GW_15) read from WallService
+  - room labels drawn from `getResolvedFloorRooms`
+
+  These are read-only uses of WallService; none of them writes wall data.
+- **Fix:** re-anchor pair 2 in `floor_plan.json` (e.g. end it at `})();\n`) so `verify_versions` can revert it again.
+
+**Pages loading `data/walls.js`:**
+- Every page now also loads `js/project-version.js`, so the moved door shows everywhere.
+- The exception is `walkthrough_3d_legacy.html`, the frozen original, which correctly still shows the old door.
+- The only remaining hard-coded old coordinates are in `floor_plan.html`: the `INTERNAL_WALLS` copy (L1214), which is now synced at runtime, and the fallback `{13855, 14755}` inside the new chain patch.
+
+### 10.6 Minor / latent
+1. The floor_plan sync sets `swingDir = -d.swingDir` for **every** door of a touched wall, on the assumption that the page uses an inverted swing convention. That holds for FW_5 (page +1 vs model −1) but **not for FW_2a**: the page copy and the model both use −1 for D_FW4_1 and D_FW2a_1, so the sync flips both, including the untouched D_FW2a_1, to +1.
+   - Effect today: none. The page never reads `INTERNAL_WALLS` `swingDir`; arcs come from WallService.
+   - Recommendation: only sync doors whose start/end changed, and keep the page's own swingDir unless it is known to be inverted.
+2. MEP: `data/pipes.js` has no 1.03 dependency on the door. The 1.02 alt_master MEP caveat from §8.5 still applies.

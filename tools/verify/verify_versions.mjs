@@ -4,7 +4,7 @@
  *
  *  1. Every page that got the project-version loader differs from git HEAD ONLY by the two added
  *     <script> lines (data/project_versions.js, js/project-version.js).
- *  2. 'base' applies no change at all (patched data deep-equals the seed data).
+ *  2. 'base' applies only the changes approved for all versions (PROJECT_VERSIONS.common, declared walls).
  *  3. For every other version, the architecture diff vs base touches ONLY the entities declared in
  *     `allowedArchChanges` (e.g. 'walls:FW_5'); every changed field is listed in the report.
  *  4. Door patches are geometrically consistent: the notch in each wall side's outerLoop matches the
@@ -61,22 +61,25 @@ for (const f of changed.filter((f) => f.endsWith('.html') && f !== 'walkthrough_
 }
 
 // 2-4. data patches
-function loadData(pvId) {
+function loadData(pvId, withPV = true) {
   const sandbox = { console: { log() {}, warn() {}, error: (...a) => errors.push('page console.error: ' + a.join(' ')) }, localStorage: { getItem: () => null, setItem() {} },
     location: { search: pvId ? `?pv=${pvId}` : '' }, URLSearchParams };
   sandbox.window = sandbox; sandbox.self = sandbox;
   const ctx = vm.createContext(sandbox);
-  for (const f of ['data/walls.js', 'data/windows.js', 'data/stairs.js', 'data/project_versions.js', 'js/project-version.js']) {
+  const files = ['data/walls.js', 'data/windows.js', 'data/stairs.js'].concat(withPV ? ['data/project_versions.js', 'js/project-version.js'] : []);
+  for (const f of files) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
   }
   return sandbox;
 }
 
+// raw = the untouched seed data (no project-version loader); base = page-like context for the ProjectVersion API
+const raw = loadData(null, false);
 const base = loadData(null);
 const seed = {
-  walls: JSON.parse(JSON.stringify(base.DEFAULT_WALLS_DATA)),
-  windows: JSON.parse(JSON.stringify(base.DEFAULT_WINDOWS_DATA)),
-  stairs: JSON.parse(JSON.stringify(base.DEFAULT_STAIRS_DATA || base.BUILDING_STAIRS_DATA || null))
+  walls: JSON.parse(JSON.stringify(raw.DEFAULT_WALLS_DATA)),
+  windows: JSON.parse(JSON.stringify(raw.DEFAULT_WINDOWS_DATA)),
+  stairs: JSON.parse(JSON.stringify(raw.DEFAULT_STAIRS_DATA || raw.BUILDING_STAIRS_DATA || null))
 };
 
 function entityKey(top, p) {
@@ -100,7 +103,7 @@ function deepDiff(a, b, p, out) {
 const PV = base.ProjectVersion;
 for (const v of PV.list) {
   let patched;
-  try { patched = PV.applyPatches(base, v.id); }
+  try { patched = PV.applyPatches(raw, v.id); }
   catch (e) { errors.push(`[${v.id}] patch failed: ${e.message}`); continue; }
   const allowed = new Set(v.allowedArchChanges || []);
   const touched = new Set();
@@ -115,7 +118,8 @@ for (const v of PV.list) {
       if (!allowed.has(key)) errors.push(`[${v.id}] UNDECLARED architecture change ${key} at ${d.path.join('.')}`);
     }
   }
-  if (v.id === 'base' && touched.size) errors.push('[base] base version changes the model!');
+  // base may only carry the changes approved for all versions (PROJECT_VERSIONS.common), checked above via allowedArchChanges
+  if (v.id === 'base' && touched.size && !(v.architecture || []).length) errors.push('[base] base version changes the model without declared patches!');
   if (!touched.size) infos.push(`[${v.id}] architecture identical to base`);
   else infos.push(`[${v.id}] architecture changes limited to: ${[...touched].join(', ')} (declared: ${[...allowed].join(', ')})`);
 

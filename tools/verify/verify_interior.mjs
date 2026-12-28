@@ -21,6 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -85,7 +86,11 @@ function normalizeNew(s) {
     .replace(',\n              isRoomFurniture: !!isRoomFurniture\n            };', '\n            };')
     .replace('          if (isRoomFurniture) lineTarget = null; // no shared edge lines for swappable room furniture\n', '')
     .replace('if (lineTarget && Array.isArray(part.wireframeLines3D))', 'if (Array.isArray(part.wireframeLines3D))')
-    .replace(',\n              isRoomFurniture: bInfo.isRoomFurniture\n            }));', '\n            }));');
+    .replace(',\n              isRoomFurniture: bInfo.isRoomFurniture\n            }));', '\n            }));')
+    // F2 cabinet shadow-gap colouring (colour bucket only, geometry identical)
+    .replace("        function processFurniturePart(part, furnNormal, isFront, isRoomFurniture, edgeRgb) {", "        function processFurniturePart(part, furnNormal, isFront, isRoomFurniture) {")
+    .replace("          var edgeBuilder = null;\n          if (edgeRgb && !effectiveFront && !isRoomFurniture && role === 'carcass_panel') {\n            var edgeKey = 'S_P_EDGE_' + Math.round(edgeRgb[0] * 255) + '_' + Math.round(edgeRgb[1] * 255) + '_' + Math.round(edgeRgb[2] * 255);\n            if (!furnBuckets[edgeKey]) furnBuckets[edgeKey] = { builder: createBuilder(), color: [edgeRgb[0], edgeRgb[1], edgeRgb[2]], isFront: false, isMetallic: false, isReflectiveGlass: false, isRoomFurniture: false };\n            edgeBuilder = furnBuckets[edgeKey].builder;\n          }\n          (part.faces3D || []).forEach(function (face) {\n            var lb = face.noWireframe ? null : lineTarget;\n            var fnn = face.normal || [0, 0, 0];\n            var faceTarget = (edgeBuilder && (fnn[0] * furnNormal[0] + fnn[1] * furnNormal[1] + fnn[2] * furnNormal[2]) > 0.9) ? edgeBuilder : targetBuilder;\n            addFurnFaceLoop(faceTarget, face.loop3D, face.normal, face.vertexNormals3D, furnNormal, effectiveFront, lb, isRoomFurniture);\n          });", "          (part.faces3D || []).forEach(function (face) {\n            var lb = face.noWireframe ? null : lineTarget;\n            addFurnFaceLoop(targetBuilder, face.loop3D, face.normal, face.vertexNormals3D, furnNormal, effectiveFront, lb, isRoomFurniture);\n          });")
+    .replace("          var edgeRgb = null;\n          (furn.frontParts3D || []).some(function (p) {\n            if ((p.role === 'door_front' || p.role === 'drawer_front' || p.role === 'front_panel') && Array.isArray(p.colorRgb)) { edgeRgb = p.colorRgb; return true; }\n            return false;\n          });\n          (furn.skeletonParts3D || []).forEach(function (part) {\n            processFurniturePart(part, fn, false, isRoomFurn, edgeRgb);", "          (furn.skeletonParts3D || []).forEach(function (part) {\n            processFurniturePart(part, fn, false, isRoomFurn);");
 }
 
 const GEOMETRY_FUNCS = ['buildSceneMeshes', 'createBuilder', 'pushVertex', 'computeTriNormal', 'addTriangle3D', 'addQuad3D',
@@ -165,10 +170,48 @@ const shrink = (r, t) => ({ x0: r.x0 + t, x1: r.x1 - t, y0: r.y0 + t, y1: r.y1 -
 const ptInPoly = (x, y, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) c = !c; } return c; };
 
 const IGNORE_DOORS = new Set(['rug', 'floorFinish', 'pendant']);
+
+// Door stops declared by the project version (design.doorStops: { doorId: maxOpeningDegrees }). For such a door
+// the rectangular clear zone is replaced by the real swept sector (hinge, leaf length, 0..stop degrees).
+const DOOR_STOPS = (() => {
+  try {
+    const ctx = { console };
+    ctx.self = ctx;
+    vm.createContext(ctx);
+    for (const f of ['data/project_versions.js', 'js/project-version.js']) vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+    const v = ctx.ProjectVersion.byId(PV);
+    return (v && v.design && v.design.doorStops) || {};
+  } catch (e) { console.error('door stops: ' + e.message); return {}; }
+})();
+function sweptArea(d, r) {
+  const cz = d.swing.clearZone, stop = DOOR_STOPS[d.id];
+  const ix0 = Math.max(r.x0, cz.x0), ix1 = Math.min(r.x1, cz.x1), iy0 = Math.max(r.y0, cz.y0), iy1 = Math.min(r.y1, cz.y1);
+  if (ix1 <= ix0 || iy1 <= iy0) return 0;
+  if (stop === undefined) return (ix1 - ix0) * (iy1 - iy0);
+  const hingeAlong = Number(String(d.swing.hingeAt).split('=')[1]);
+  const otherAlong = hingeAlong === d.alongStart ? d.alongEnd : d.alongStart;
+  let h, closed, open;
+  if (d.axis === 'y') {
+    const intoPlus = cz.x0 >= d.wallFaces.x1 - 1;
+    h = [intoPlus ? cz.x0 : cz.x1, hingeAlong]; closed = [0, Math.sign(otherAlong - hingeAlong)]; open = [intoPlus ? 1 : -1, 0];
+  } else {
+    const intoPlus = cz.y0 >= d.wallFaces.y1 - 1;
+    h = [hingeAlong, intoPlus ? cz.y0 : cz.y1]; closed = [Math.sign(otherAlong - hingeAlong), 0]; open = [0, intoPlus ? 1 : -1];
+  }
+  const leaf = d.swing.leafMm || d.width, step = 5;
+  let hits = 0;
+  for (let x = ix0 + step / 2; x < ix1; x += step) for (let y = iy0 + step / 2; y < iy1; y += step) {
+    const dx = x - h[0], dy = y - h[1];
+    if (Math.hypot(dx, dy) > leaf) continue;
+    const ang = Math.atan2(dx * open[0] + dy * open[1], dx * closed[0] + dy * closed[1]) * 180 / Math.PI;
+    if (ang >= -0.5 && ang <= stop) hits++;
+  }
+  return hits * step * step;
+}
 const CURTAINS = new Set(['curtain']);
 const BACKGROUND = new Set(['rug', 'floorFinish', 'decor', 'tableLamp', 'pendant', 'wallPanel', 'headboardWall', 'artwork', 'wallLight', 'curtain', 'mirror']);
 const OK_PAIRS = [['diningChair', 'diningTable'], ['officeChair', 'desk'], ['ottoman', 'desk'], ['bed', 'headboardWall'], ['bed', 'nightstand'],
-  ['vanity', 'mirror'], ['toilet', 'wallPanel'], ['vanity', 'wallPanel'], ['shower', 'wallPanel'], ['tv', 'wallPanel'], ['nightstand', 'wallPanel'], ['nightstand', 'headboardWall'], ['sofa', 'sideTable'], ['bathtubLoop', 'tubFiller'], ['bathtub', 'tubFiller']];
+  ['vanity', 'mirror'], ['toilet', 'wallPanel'], ['vanity', 'wallPanel'], ['shower', 'wallPanel'], ['tv', 'wallPanel'], ['nightstand', 'wallPanel'], ['nightstand', 'headboardWall'], ['sofa', 'sideTable'], ['bathtubLoop', 'tubFiller'], ['bathtub', 'tubFiller'], ['featureWall', 'towelRail']];
 const okPair = (a, b) => OK_PAIRS.some(([p, q]) => (a === p && b === q) || (a === q && b === p));
 
 function floorOf(z) { return z > 2500 ? 'upper' : 'ground'; }
@@ -220,7 +263,7 @@ if (boxes) {
           const cz = d.swing && d.swing.clearZone;
           if (!cz) continue;
           if (!zOverlap(z0, z1, d.zBottom, d.zTop)) continue;
-          if (rectOverlap(r, cz) > 100) report(`${tag} obstructs swing zone of door ${d.id}`);
+          if (sweptArea(d, r) > 100) report(`${tag} obstructs swing zone of door ${d.id}` + (DOOR_STOPS[d.id] !== undefined ? ` (door stop ${DOOR_STOPS[d.id]}°)` : ''));
         }
       } else if (it.type === 'rug') {
         for (const d of fl.doors) { const cz = d.swing && d.swing.clearZone; if (cz && rectOverlap(r, cz) > 100) warn(`${tag} lies under the swing of door ${d.id} (check door undercut)`); }
