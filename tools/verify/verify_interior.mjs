@@ -211,7 +211,7 @@ function sweptArea(d, r) {
 const CURTAINS = new Set(['curtain']);
 const BACKGROUND = new Set(['rug', 'floorFinish', 'decor', 'tableLamp', 'pendant', 'wallPanel', 'headboardWall', 'artwork', 'wallLight', 'curtain', 'mirror']);
 const OK_PAIRS = [['diningChair', 'diningTable'], ['officeChair', 'desk'], ['ottoman', 'desk'], ['bed', 'headboardWall'], ['bed', 'nightstand'],
-  ['vanity', 'mirror'], ['toilet', 'wallPanel'], ['vanity', 'wallPanel'], ['shower', 'wallPanel'], ['tv', 'wallPanel'], ['nightstand', 'wallPanel'], ['nightstand', 'headboardWall'], ['sofa', 'sideTable'], ['bathtubLoop', 'tubFiller'], ['bathtub', 'tubFiller'], ['featureWall', 'towelRail']];
+  ['vanity', 'mirror'], ['toilet', 'wallPanel'], ['vanity', 'wallPanel'], ['shower', 'wallPanel'], ['tv', 'wallPanel'], ['nightstand', 'wallPanel'], ['nightstand', 'headboardWall'], ['sofa', 'sideTable'], ['bathtubLoop', 'tubFiller'], ['bathtub', 'tubFiller'], ['featureWall', 'towelRail'], ['toilet', 'paperHolder'], ['toiletSubway3', 'paperHolder']];
 const okPair = (a, b) => OK_PAIRS.some(([p, q]) => (a === p && b === q) || (a === q && b === p));
 
 function floorOf(z) { return z > 2500 ? 'upper' : 'ground'; }
@@ -243,8 +243,11 @@ if (boxes) {
       if (!CURTAINS.has(it.type) && it.type !== 'floorFinish' && it.type !== 'rug' && it.type !== 'windowSeat') {
         for (const wnd of fl.windows) {
           if (!wnd.active) continue;
-          if (!zOverlap(z0, z1, wnd.sillZ, wnd.headZ)) continue;
-          if (z1 <= wnd.sillZ + 10) continue;
+          // item.counterZNearWindow: declared height of the part of the item that reaches the window zone (e.g. a
+          // vanity counter running into the window corner while its basin and taps stand well away from the glass)
+          const zw = it.item.counterZNearWindow ? Math.min(z1, (it.item.z || 0) + it.item.counterZNearWindow) : z1;
+          if (!zOverlap(z0, zw, wnd.sillZ, wnd.headZ)) continue;
+          if (zw <= wnd.sillZ + 10) continue;
           const depth = 150;
           let zr;
           if (wnd.axis === 'x') {

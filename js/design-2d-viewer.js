@@ -301,14 +301,14 @@
     var rb = room.bbox;
     if ((S.view === 'N' && b.min.y > rb.y1 - 250) || (S.view === 'S' && b.max.y < rb.y0 + 250) ||
         (S.view === 'E' && b.min.x > rb.x1 - 250) || (S.view === 'W' && b.max.x < rb.x0 + 250)) return false;
-    // Shallow wall-hung items (vanities, WCs, consoles ≤ 700 mm deep) standing against the wall behind the
+    // Shallow wall-hung items (vanities, WCs, consoles, back-to-wall baths ≤ 800 mm deep) standing against the wall behind the
     // viewer: we would only see their backs, and they hide the wall being drawn
     var backGap, deep;
     if (S.view === 'N') { backGap = rb.y1 - b.max.y; deep = b.max.y - b.min.y; }
     else if (S.view === 'S') { backGap = b.min.y - rb.y0; deep = b.max.y - b.min.y; }
     else if (S.view === 'E') { backGap = rb.x1 - b.max.x; deep = b.max.x - b.min.x; }
     else { backGap = b.min.x - rb.x0; deep = b.max.x - b.min.x; }
-    if (backGap < 250 && deep <= 700) return false;
+    if (backGap < 250 && deep <= 800) return false;
     if (S.elevDepth === 'wall') {
       // only items within 1.2 m of the wall being viewed
       var bb = room.bbox, d;

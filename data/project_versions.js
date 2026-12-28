@@ -141,6 +141,53 @@
           ]
         }
       }
+    },
+    {
+      // 1.03 Łazienka variant: WC next to the shower on the west wall; vanity + tall cabinet move north
+      id: 'bath103_wc_shower',
+      name: '1.03 bath — WC next to the shower',
+      tagline: 'Base design with the 1.03 bathroom re-planned: WC on the west wall beside the shower, tall cabinet and vanity moved north. No architecture changes beyond those applied to all versions.',
+      changes: [
+        '1.03 Łazienka: WC moved from the east wall to the west wall right next to the shower (axis 420 mm from the 5 cm shower wall, 845 mm WC zone between the tall cabinet and the shower) on an 840 mm wide, 1200 mm high tiled pre-wall that runs from the tall cabinet to the shower wall (shelf on top); oak wall cabinet above the WC from 1450 mm to the ceiling; roll holder on the shower wall.',
+        '1.03 Łazienka: tall Dyson cabinet (450 × 500, floor to ceiling) moved north to y 4390–4840; 1200 single-basin vanity + mirror cabinet moved north, running to the north wall (counter at 840 mm, below the 850 mm window sill).',
+        '1.03 Łazienka: heated towel ladder moved to the east wall next to the door (85° door stop); towel hook on the south wall at the shower exit; laundry basket + robe hook moved to the east wall where the WC was; the floor-length sheer is replaced by a roller blind in the window reveal (the vanity now sits in the window corner).'
+      ],
+      architecture: [],
+      allowedArchChanges: [],
+      design: {
+        removeItems: ['ba_toilet', 'ba_paper', 'ba_vanity', 'ba_mirrorcab', 'ba_vanity_decor', 'ba_mat', 'ba_tall', 'ba_basket', 'ba_hook', 'ba_sheer', 'ba_radiator'],
+        // 85° floor stop on the 1.03 door: the open leaf stays clear of the towel radiator behind it on the east wall
+        doorStops: { D_FW4_1: 85 },
+        addItems: {
+          bath: [
+            { id: 'bwc_vanity', type: 'vanity', basins: 1, x: 15155, y: 3790, z: UF, facing: 'E', w: 1200, d: 500, h: 840, counterZNearWindow: 840,
+              product: 'Wall-hung oak vanity 1200 × 500 mm running to the north wall; counter at 840 mm, just below the 850 mm window sill, so it slides under the window corner; one vessel basin centred 620 mm from the window wall' },
+            { id: 'bwc_mirrorcab', type: 'mirrorCabinet', x: 15330, y: 3790, z: UF, facing: 'E', w: 1200, h: 750, d: 150, z0: 1150, doors: 3,
+              product: 'Mirror cabinet 1200 × 750 × 150 mm running to the north wall (clear of the window reveal), warm LED down-light, shaver socket inside' },
+            { id: 'bwc_vanity_decor', type: 'decor', x: 15290, y: 4240, z: UF, z0: 840 },
+            { id: 'bwc_mat', type: 'rug', x: 14600, y: 3790, z: UF, w: 500, d: 800, radius: 40 },
+            { id: 'bwc_tall', type: 'tallCabinet', x: 15155, y: 4615, z: UF, facing: 'E', w: 450, d: 500, h: 2965, splitZ: 1200,
+              mat: { carcass: 'wood', front: 'wood' },
+              product: 'Tall cabinet 450 × 500 × 2965 mm, floor to ceiling: 1200 mm Dyson compartment (socket inside) + shelves' },
+            { id: 'bwc_toilet', type: 'toilet', x: 15130, y: 5262, z: UF, facing: 'E', panelW: 840, panelH: 1200, mat: { panel: 'tiles' },
+              product: 'Wall-hung WC on a tiled 840 × 160 × 1200 mm pre-wall (concealed cistern) spanning from the tall cabinet to the shower wall, axis 420 mm from the shower wall' },
+            { id: 'bwc_wallcab', type: 'wallCabinet', x: 15280, y: 5262, z: UF, facing: 'E', w: 840, d: 250, h: 1515, z0: 1450, doors: 2,
+              mat: { carcass: 'wood', front: 'wood' },
+              product: 'Wall cabinet above the WC, 840 × 250 mm, from 1450 mm to the ceiling, between the shower wall and the tall cabinet; 2 flush oak doors' },
+            { id: 'bwc_paper', type: 'paperHolder', x: 14990, y: 5685, z: UF, facing: 'N', zMount: 650,
+              product: 'Toilet-roll holder with cover on the shower wall beside the WC, 650 mm' },
+            { id: 'bwc_basket', type: 'laundryBasket', x: 13400, y: 5350, z: UF, r: 200, h: 560 },
+            { id: 'bwc_hook', type: 'towelHook', x: 13195, y: 5350, z: UF, facing: 'W', zMount: 1650,
+              product: 'Double robe hook above the laundry basket (east wall)' },
+            // Heated towel ladder moved to the east wall by the door (behind the open door leaf, 85° door stop)
+            { id: 'bwc_radiator', type: 'towelRail', x: 13195, y: 6450, z: UF, facing: 'W', w: 500, h: 1200, z0: 350,
+              product: 'Heated towel ladder 500 × 1200 mm on the east wall by the door (y 6200–6700, 350–1550 mm); slim (≤ 80 mm incl. towel) so it fits behind the open door leaf' },
+            // Hook on the south wall between the shower and the door (no towel shown)
+            { id: 'bwc_hook_s', type: 'towelHook', x: 14400, y: 6940, z: UF, facing: 'N', zMount: 1700, towel: false,
+              product: 'Double towel hook on the south wall between the shower glass and the door frame, 1700 mm — right at the shower exit' }
+          ]
+        }
+      }
     }
   ];
 

@@ -256,8 +256,12 @@
     bath: [
       { id: 'ba_floor', type: 'floorFinish', x: 14305, y: 5055, z: UF, w: 2260, d: 3770, mat: { floor: 'tiles' } },
       { id: 'ba_wallW', type: 'wallPanel', x: 15420, y: 5055, z: UF, facing: 'E', w: 3770, h: 2960, t: 30, mat: { panel: 'tiles' } },
+      // Wet-zone tiling: whole east wall (bath + WC), north wall behind the bath end, south wall inside the shower
+      { id: 'ba_wallE', type: 'wallPanel', x: 13185, y: 5055, z: UF, facing: 'W', w: 3770, h: 2960, t: 20, mat: { panel: 'tiles' } },
+      { id: 'ba_wallN', type: 'wallPanel', x: 13590, y: 3180, z: UF, facing: 'S', w: 830, h: 2960, t: 20, mat: { panel: 'tiles' } },
+      { id: 'ba_wallS_shower', type: 'wallPanel', x: 15005, y: 6930, z: UF, facing: 'N', w: 800, h: 2960, t: 20, mat: { panel: 'tiles' } },
       // V&B Loop & Friends corner bath (left) in the north-east corner, long side along the east wall
-      { id: 'ba_tub', type: 'bathtubLoopCorner', x: 13552, y: 4022, z: UF, facing: 'W', w: 1700, d: 750, h: 600, wallEnd: 1,
+      { id: 'ba_tub', type: 'bathtubLoopCorner', x: 13572, y: 4042, z: UF, facing: 'W', w: 1700, d: 750, h: 600, wallEnd: 1,
         product: 'Villeroy & Boch Loop & Friends back-to-wall bath for corner installation, left (UBA170LOF9CL00V), 1700 × 750 × 600 mm, Stone White' },
       // Shower 80 × 120 cm in the south-west corner (sliding glass facing east into the room)
       { id: 'ba_shower', type: 'shower', x: 15005, y: 6335, z: UF, facing: 'E', w: 1200, d: 800, glassMode: 'sliding',
@@ -271,7 +275,30 @@
       { id: 'ba_tall', type: 'tallCabinet', x: 15155, y: 5457, z: UF, facing: 'E', w: 450, d: 500, h: 2965, splitZ: 1200,
         mat: { carcass: 'wood', front: 'wood' },
         product: 'Tall cabinet 450 × 500 × 2965 mm, floor to ceiling, front flush with the thin shower wall: lower compartment 1200 mm high for a Dyson stick vacuum + charging dock (socket inside), shelves behind the upper door' },
-      { id: 'ba_toilet', type: 'toilet', x: 13470, y: 5350, z: UF, facing: 'W' }
+      // Wall-mounted bath mixer with spout centred on the long side of the bath (east wall)
+      { id: 'ba_spout', type: 'wallSpout', x: 13195, y: 4042, z: UF, facing: 'W', zMount: 760, len: 200,
+        product: 'Wall-mounted single-lever bath mixer + 200 mm spout, centred on the bath, outlet 160 mm above the rim' },
+      { id: 'ba_candles', type: 'decor', style: 'candles', x: 13232, y: 3290, z: UF, z0: 600, rot: 90 },
+      { id: 'ba_toilet', type: 'toilet', x: 13470, y: 5350, z: UF, facing: 'W', concealed: true, plateZ: 1000,
+        product: 'Flush-mounted wall-hung WC: slim in-wall cistern frame (e.g. Geberit Sigma 8 cm) inside the 12 cm wall, bowl hung directly off the tiled wall, flush plate on the wall at 1000 mm' },
+      { id: 'ba_paper', type: 'paperHolder', x: 13195, y: 5700, z: UF, facing: 'W', zMount: 650,
+        product: 'Toilet-roll holder with cover beside the WC (east wall, 650 mm), clear of the open door leaf' },
+      // Vanity run on the west wall: 1200 single-basin vanity flush with the tall cabinet (both 500 deep) + mirror cabinet
+      { id: 'ba_vanity', type: 'vanity', basins: 1, x: 15155, y: 4632, z: UF, facing: 'E', w: 1200, d: 500, h: 860,
+        product: 'Wall-hung oak vanity 1200 × 500 mm (front flush with the tall cabinet), stone top, one centred vessel basin with wall-side mixer, worktop space both sides' },
+      { id: 'ba_mirrorcab', type: 'mirrorCabinet', x: 15330, y: 4632, z: UF, facing: 'E', w: 1200, h: 750, d: 150, z0: 1150, doors: 3,
+        product: 'Mirror cabinet 1200 × 750 × 150 mm, 3 mirrored doors, warm LED down-light onto the basin, shaver socket inside' },
+      { id: 'ba_vanity_decor', type: 'decor', x: 15290, y: 5030, z: UF, z0: 860 },
+      { id: 'ba_mat', type: 'rug', x: 14600, y: 4632, z: UF, w: 500, d: 800, radius: 40 },
+      // North-west corner beside the window: laundry basket + robe/towel hook above it
+      { id: 'ba_basket', type: 'laundryBasket', x: 15195, y: 3410, z: UF, r: 200, h: 560 },
+      { id: 'ba_hook', type: 'towelHook', x: 15405, y: 3800, z: UF, facing: 'E', zMount: 1650,
+        product: 'Double robe hook above the laundry basket' },
+      // Heated towel ladder on the north wall behind the bath (beside the window), centred on the bath, above the rim
+      { id: 'ba_radiator', type: 'towelRail', x: 13572, y: 3190, z: UF, facing: 'S', w: 500, h: 1000, z0: 750,
+        product: 'Heated towel ladder 500 × 1000 mm on the tiled north wall behind the bath, centred on the bath, 750–1750 mm (150 mm above the rim), next to the window' },
+      // Window: light linen sheer for privacy
+      { id: 'ba_sheer', type: 'curtain', sheer: true, x: 14515, y: 3250, z: UF, facing: 'S', w: 1100, h: 2850 }
     ],
     bedNW: [
       { id: 'nw_rug', type: 'rug', x: 17700, y: 4800, z: UF, w: 2200, d: 1600 },

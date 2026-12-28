@@ -922,6 +922,53 @@
     return g;
   };
 
+  // Wall-hung mirror cabinet: carcass, mirrored doors (split in `doors` leaves), warm LED under-light onto the
+  // basins and a slim top LED line. Back on the wall at local -Y; z0 = bottom edge height.
+  B.mirrorCabinet = function (it, M) {
+    var g = group();
+    var w = it.w || 1200, h = it.h || 750, d = it.d || 150, z0 = it.z0 || 1150, n = it.doors || 3;
+    var y0 = -d / 2;
+    g.add(rbox(w, d - 6, h, 3, M('carcass', 'wood'), 0, y0 + (d - 6) / 2, z0));
+    var mir = ML.make({ kind: 'mirror' }), lw = w / n;
+    for (var i = 0; i < n; i++) {
+      g.add(box(lw - 3, 6, h - 3, mir, -w / 2 + lw * (i + 0.5), d / 2 - 3, z0 + 1.5));
+    }
+    var led = box(w - 40, 10, 6, ML.make({ kind: 'emissive', tone: '#ffe1b8' }), 0, d / 2 - 30, z0 - 6);
+    led.castShadow = false;
+    g.add(led);
+    addLight(g, -w / 4, d / 2 - 20, z0 - 40, '#ffd9a8', 0.5, 1.6);
+    addLight(g, w / 4, d / 2 - 20, z0 - 40, '#ffd9a8', 0.5, 1.6);
+    return g;
+  };
+
+  // Wall-hung cabinet (e.g. above a WC): carcass + `doors` side-by-side flush doors with finger-pull grooves.
+  // Back on the wall at local y = -d/2; z0 = bottom edge height above the floor.
+  B.wallCabinet = function (it, M) {
+    var g = group();
+    var w = it.w || 800, d = it.d || 250, h = it.h || 700, z0 = it.z0 || 1450, n = it.doors || 2;
+    var front = M('front', 'wood');
+    g.add(rbox(w, d - 20, h, 3, M('carcass', 'wood'), 0, -10, z0));
+    var gap = 3, dw = w / n;
+    for (var i = 0; i < n; i++) {
+      var cx = -w / 2 + dw * (i + 0.5);
+      g.add(rbox(dw - gap, 19, h - gap, 2, front, cx, d / 2 - 10, z0 + gap / 2));
+      var side = (i < n / 2) ? 1 : -1;   // grooves on the meeting edges
+      g.add(box(4, 4, h - 60, paint('#1e1a17', 0.8), cx + side * (dw / 2 - 25), d / 2, z0 + 30));
+    }
+    return g;
+  };
+
+  // Lidded laundry basket (woven look): lathe body + loose lid
+  B.laundryBasket = function (it, M) {
+    var g = group();
+    var r = it.r || 200, h = it.h || 560;
+    var weave = ML.make({ kind: 'rug', tone: it.tone || '#c9b28e' });
+    g.add(lathe([[0, 0], [r * 0.86, 0], [r, h * 0.2], [r * 0.97, h - 20], [r * 0.95, h - 20], [r * 0.83, 20], [0, 22]], weave, 0, 0, 0, 40));
+    g.add(lathe([[0, 0], [r * 1.0, 0], [r * 1.0, 18], [r * 0.6, 34], [0, 38]], weave, 0, 0, h - 22, 40));
+    g.add(cyl(18, 18, 30, paint('#6d5a48', 0.9), 0, 0, h + 14, 16));
+    return g;
+  };
+
   B.wallPanel = function (it, M) {
     var g = group();
     var w = it.w || 2000, h = it.h || 2700, t = it.t || 30, z0 = it.z0 || 0;
@@ -1407,13 +1454,16 @@
     var g = group();
     var cer = M('basin', 'ceramic');
     // concealed-cistern pre-wall; may be widened / shifted sideways (e.g. to run into an adjacent partition)
+    // `concealed: true` = flush-mounted: cistern inside the wall, bowl hung straight off the wall (wall plane at
+    // local y = -275), only the flush plate shows on the wall
     var pw = it.panelW || 560, ps = it.panelShift || 0;
-    g.add(box(pw, 160, it.panelH || 1200, M('panel', 'stone'), ps, -275 + 80, 0, 1200));
+    if (!it.concealed) g.add(box(pw, 160, it.panelH || 1200, M('panel', 'stone'), ps, -275 + 80, 0, 1200));
     var bowl = mesh(cushionGeom(370, 540, 330, 150, 8, 4), cer, 400);
     bowl.position.set(0, 0, 250 + 165);
     g.add(bowl);
     g.add(rbox(380, 500, 20, 8, cer, 0, 10, 580));
-    g.add(rbox(240, 10, 160, 4, M('metal'), 0, -110, (it.panelH || 1200) - 220));
+    if (it.concealed) g.add(rbox(240, 8, 160, 4, M('metal'), 0, -275 + 4, it.plateZ || 1000));
+    else g.add(rbox(240, 10, 160, 4, M('metal'), 0, -110, (it.panelH || 1200) - 220));
     return g;
   };
 
