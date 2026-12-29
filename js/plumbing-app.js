@@ -70,7 +70,7 @@
         activeDuctType: 'peflex',
         activeInsulated: false,
 
-        routeZMm: 3310, // Jastrych / Screed top (+3.31 m) — default for unattached sewage pipes & 88° floor start elbows
+        routeZMm: 3215, // Default sewage insulation/concrete Z (+3.215 m for Ø110; Ø50/Ø75 inside 8 cm insulation)
         customZOverride: false,
         routeSlopePct: 2,
         routeSlopeDir: 'down', // 'down' (1st point higher -> 2nd point lower) | 'up' (1st lower -> 2nd higher)
@@ -86,8 +86,8 @@
         wallSnap: true,    // Wall-face magnetic hugging for HRV units, wall risers & wall runs
 
         // Vertical Wall Riser state (available across ALL 3 trades)
-        wallRiserZ1: 3200,
-        wallRiserZ2: 6100,
+        wallRiserZ1: 3215,
+        wallRiserZ2: 3310,
         wallRiserPreview: null,
 
         // Fittings & Recuperation Equipment catalog state
@@ -390,10 +390,26 @@
     }
 
     function getUnattachedStartZMm() {
-        if (state.customZOverride) return state.routeZMm;
         const sc = getActiveScope();
         const isFirstLike = !sc || sc.floor === 'first' || sc.floor === 'all';
         const isBasement = sc && sc.floor === 'basement';
+        const fl = isBasement ? 'basement' : (sc && sc.floor === 'ground' ? 'ground' : 'first');
+        if (state.customZOverride) {
+            if (state.activeSystem === 'sewage') {
+                if (state.toolMode === 'elbow') {
+                    return PipeStore.clampSewageFittingZ(
+                        state.routeZMm,
+                        state.activeFittingType,
+                        getEffectiveFittingPrimaryDn(state.activeFittingType),
+                        getEffectiveSecondaryDn(),
+                        state.fittingFlip,
+                        getActiveFittingOpts()
+                    );
+                }
+                return PipeStore.clampSewageHorizontalZ(state.routeZMm, state.activeDiameterMm, fl);
+            }
+            return state.routeZMm;
+        }
         // Floor-standing equipment (Heat Pump, Tanks, Water Softener) ALWAYS stands directly on the finished flooring!
         if (state.toolMode === 'elbow' && (state.activeFittingType === 'hp_nibe_s1157' || state.activeFittingType === 'hp_tank_bast9030' || state.activeFittingType === 'ws_ecowater_400_boost')) {
             if (isBasement) return -2470;
@@ -423,21 +439,35 @@
             return 2820; // Ground floor ceiling void
         }
         const effHalfMm = getActiveEffectiveHalfHeightMm();
-        if (isFirstLike) {
-            if (state.activeSystem === 'sewage') {
-                return PipeStore.SCREED_Z_TOP; // Jastrych / screed (+3,310 mm)
+        if (state.activeSystem === 'sewage') {
+            // Vertical floor-entry elbow (toilet / bathtub / shower stub): mouth sits at exact screed top (+3,310 / -20 mm)
+            if (state.toolMode === 'elbow' && state.activeFittingType === 'elbow_88_floor') {
+                if (isBasement) return Math.round(-2470 + effHalfMm);
+                return fl === 'ground' ? PipeStore.LOWER_SCREED_Z_TOP : PipeStore.SCREED_Z_TOP;
             }
+            // Horizontal sewage pipes & fittings default inside the floor thermal insulation layer
+            // (resting on concrete when Ø > insulation thickness, e.g. Ø110/Ø160 on 8 cm upper insulation)
+            const defHorizZ = PipeStore.getDefaultSewageHorizontalZ(fl, state.activeDiameterMm, state.routeSlopeDir);
+            if (state.toolMode === 'elbow') {
+                return PipeStore.clampSewageFittingZ(
+                    defHorizZ,
+                    state.activeFittingType,
+                    getEffectiveFittingPrimaryDn(state.activeFittingType),
+                    getEffectiveSecondaryDn(),
+                    state.fittingFlip,
+                    getActiveFittingOpts()
+                );
+            }
+            return defHorizZ;
+        }
+        if (isFirstLike) {
             // Water lines inside 8 cm thermal insulation (respecting lagging so outer lagging never clips into concrete below +3,160 mm)
             return Math.max(3200, Math.round(PipeStore.CONCRETE_Z_TOP + effHalfMm));
         }
         if (isBasement) {
             return Math.round(-2470 + effHalfMm);
         }
-        // Ground Floor (Parter): Water and Sewage pipes rest directly on FLOOR_LOWER_CONCRETE (Z = -220 mm)!
-        // (88° vertical floor stub elbow starts at Lower Jastrych Z = -20 mm and curves down onto FLOOR_LOWER_CONCRETE)
-        if (state.activeSystem === 'sewage' && state.toolMode === 'elbow' && state.activeFittingType === 'elbow_88_floor') {
-            return PipeStore.LOWER_SCREED_Z_TOP; // Lower Jastrych (-20 mm)
-        }
+        // Ground Floor (Parter): Water pipes rest directly on FLOOR_LOWER_CONCRETE (Z = -220 mm)!
         return Math.round(PipeStore.LOWER_CONCRETE_Z_TOP + effHalfMm);
     }
 
@@ -626,8 +656,12 @@
                 state.lastFittingByTrade[state.activeTrade] = fit.id;
                 state.fittingAttachPortOffset = 0;
                 state.fittingSecondaryDn = PipeStore.getDefaultSecondaryDn(state.activeDiameterMm, state.activeSystem, fit.id);
+                if (state.activeSystem === 'sewage' && !state.activeChain) {
+                    state.customZOverride = false;
+                }
                 setToolMode('elbow');
                 if (!state.customZOverride) syncDefaultRouteZForUnattached();
+                syncView2DSubbarUI();
                 renderElbowCatalogMenu();
                 showToast(fit.id === 'water_shutoff_valve'
                     ? 'Selected Water Shut-Off Valve — click onto any existing water pipe to place (T: rotate, F: flip lever)'
@@ -746,14 +780,16 @@
             label: `${sysSpec.shortName} wall riser (${(wr.z1 / 1000).toFixed(2)}m → ${(wr.z2 / 1000).toFixed(2)}m)`
         }, extraProps));
         if (seg) {
-            ensureWallsVisibleForZ(Math.max(wr.z1, wr.z2));
-            state.routeZMm = wr.z2;
+            const actualZ1 = seg.p1[2];
+            const actualZ2 = seg.p2[2];
+            ensureWallsVisibleForZ(Math.max(actualZ1, actualZ2));
+            state.routeZMm = actualZ2;
             state.customZOverride = true;
             const inp = document.getElementById('route-z-input');
-            if (inp) inp.value = String(wr.z2);
-            state.activeChain = { pipeId: targetPipeId, pt: [wr.x, wr.y, wr.z2] };
+            if (inp) inp.value = String(actualZ2);
+            state.activeChain = { pipeId: targetPipeId, pt: seg.p2.slice() };
             setToolMode('route');
-            showToast(`Placed ${sysSpec.shortName} vertical wall riser (${(wr.z1 / 1000).toFixed(2)}m → ${(wr.z2 / 1000).toFixed(2)}m) — click to continue horizontal run!`);
+            showToast(`Placed ${sysSpec.shortName} vertical wall riser (${(actualZ1 / 1000).toFixed(2)}m → ${(actualZ2 / 1000).toFixed(2)}m) — click to continue horizontal run!`);
         }
     }
 
@@ -2112,10 +2148,12 @@
         });
         actGrid.appendChild(contBtn);
 
-        const riseP2Btn = createEl('button', 'ctrl-btn wall-riser-tool', '⬆️ Wall Riser from P2');
+        const riseP2Btn = createEl('button', 'ctrl-btn wall-riser-tool', selSeg.system === 'sewage' ? '⬆️ Floor Stub from P2' : '⬆️ Wall Riser from P2');
         riseP2Btn.type = 'button';
         riseP2Btn.addEventListener('click', () => {
-            const targetZ = selSeg.p2[2] < 2500 ? 2820 : (selSeg.p2[2] < 4800 ? 6080 : 3200);
+            const targetZ = selSeg.system === 'sewage'
+                ? (selSeg.p2[2] < 2500 ? PipeStore.LOWER_SCREED_Z_TOP : PipeStore.SCREED_Z_TOP)
+                : (selSeg.p2[2] < 2500 ? 2820 : (selSeg.p2[2] < 4800 ? 6080 : 3200));
             const segProps = selSeg.isRecuperation ? {
                 profile: selSeg.profile || 'round',
                 widthMm: selSeg.widthMm,
@@ -2129,17 +2167,20 @@
                 p1: selSeg.p2.slice(),
                 p2: [selSeg.p2[0], selSeg.p2[1], targetZ],
                 diameterMm: selSeg.diameterMm,
-                kind: 'wall_riser',
-                label: `${selSysSpec.shortName} vertical wall riser`
+                kind: selSeg.system === 'sewage' ? 'riser' : 'wall_riser',
+                label: selSeg.system === 'sewage'
+                    ? `${selSysSpec.shortName} vertical floor stub`
+                    : `${selSysSpec.shortName} vertical wall riser`
             }, segProps));
             if (created) {
-                ensureWallsVisibleForZ(Math.max(selSeg.p2[2], targetZ));
-                state.routeZMm = targetZ;
+                const endZ = created.p2[2];
+                ensureWallsVisibleForZ(Math.max(created.p1[2], endZ));
+                state.routeZMm = endZ;
                 state.customZOverride = true;
-                document.getElementById('route-z-input').value = String(targetZ);
-                state.activeChain = { pipeId: selPipe.id, pt: [selSeg.p2[0], selSeg.p2[1], targetZ] };
+                document.getElementById('route-z-input').value = String(endZ);
+                state.activeChain = { pipeId: selPipe.id, pt: created.p2.slice() };
                 setToolMode('route');
-                showToast(`Added vertical wall riser from P2 to Z=${targetZ} mm`);
+                showToast(`Added vertical ${selSeg.system === 'sewage' ? 'floor stub' : 'wall riser'} from P2 to Z=${endZ} mm`);
             }
         });
         actGrid.appendChild(riseP2Btn);
@@ -2247,11 +2288,23 @@
         if (state.customZOverride) {
             if (Math.abs(state.routeZMm - (PipeStore.CONCRETE_Z_TOP + prevHalf)) <= 8) {
                 state.routeZMm = Math.round(PipeStore.CONCRETE_Z_TOP + nextHalf);
-                document.getElementById('route-z-input').value = String(state.routeZMm);
             } else if (Math.abs(state.routeZMm - (PipeStore.LOWER_CONCRETE_Z_TOP + prevHalf)) <= 8) {
                 state.routeZMm = Math.round(PipeStore.LOWER_CONCRETE_Z_TOP + nextHalf);
-                document.getElementById('route-z-input').value = String(state.routeZMm);
             }
+            if (state.activeSystem === 'sewage') {
+                const fl = getActivePlanFloor();
+                state.routeZMm = state.toolMode === 'elbow'
+                    ? PipeStore.clampSewageFittingZ(
+                        state.routeZMm,
+                        state.activeFittingType,
+                        getEffectiveFittingPrimaryDn(state.activeFittingType),
+                        getEffectiveSecondaryDn(),
+                        state.fittingFlip,
+                        getActiveFittingOpts()
+                    )
+                    : PipeStore.clampSewageHorizontalZ(state.routeZMm, state.activeDiameterMm, fl);
+            }
+            document.getElementById('route-z-input').value = String(state.routeZMm);
         } else if (!state.activeChain) {
             syncDefaultRouteZForUnattached();
         }
@@ -3282,7 +3335,10 @@
         state.fittingCategoryFilter = 'all';
         state.customZOverride = false;
         setActiveSystem(targetSys);
+        syncWallRiserPresetsForFloor();
+        syncFloorLayerSidebarUI();
         syncTradeUI();
+        syncView2DSubbarUI();
         renderAll();
         scheduleSaveLocation(true);
         if (!silent) {
@@ -3351,6 +3407,10 @@
         const uBtn = document.getElementById('slope-dir-up-btn');
         if (dBtn) dBtn.classList.toggle('active', state.routeSlopeDir === 'down');
         if (uBtn) uBtn.classList.toggle('active', state.routeSlopeDir === 'up');
+        if (state.activeSystem === 'sewage' && !state.activeChain && !state.customZOverride) {
+            syncDefaultRouteZForUnattached();
+            syncView2DSubbarUI();
+        }
         if (state.hoverWorld2D && state.toolMode === 'route') {
             state.snappedPreview2D = computeSnappedTarget2D(state.hoverWorld2D[0], state.hoverWorld2D[1]);
         }
@@ -3409,8 +3469,14 @@
     function syncWallRiserPresetsForFloor() {
         const sc = getActiveScope();
         const isGround = (sc && sc.floor === 'ground');
-        state.wallRiserZ1 = isGround ? -210 : 3200;
-        state.wallRiserZ2 = isGround ? 2820 : 6080;
+        if (state.activeSystem === 'sewage') {
+            const fl = isGround ? 'ground' : (sc && sc.floor === 'basement' ? 'basement' : 'first');
+            state.wallRiserZ1 = PipeStore.getDefaultSewageHorizontalZ(fl, state.activeDiameterMm, 'up');
+            state.wallRiserZ2 = isGround ? PipeStore.LOWER_SCREED_Z_TOP : PipeStore.SCREED_Z_TOP;
+        } else {
+            state.wallRiserZ1 = isGround ? -210 : 3200;
+            state.wallRiserZ2 = isGround ? 2820 : 6080;
+        }
         const z1El = document.getElementById('wall-riser-z1');
         const z2El = document.getElementById('wall-riser-z2');
         if (z1El) z1El.value = String(state.wallRiserZ1);
@@ -3418,10 +3484,16 @@
     }
 
     function setToolMode(mode) {
+        const prevMode = state.toolMode;
         state.toolMode = mode;
         if (mode !== 'route') state.activeChain = null;
         if (mode !== 'elbow') state.elbowPreview = null;
         if (mode !== 'wall_riser') state.wallRiserPreview = null;
+        if (state.activeSystem === 'sewage' && !state.activeChain && prevMode !== mode && (mode === 'route' || mode === 'elbow')) {
+            state.customZOverride = false;
+            syncDefaultRouteZForUnattached();
+            syncView2DSubbarUI();
+        }
         document.getElementById('tool-route-btn').classList.toggle('active', mode === 'route');
         document.getElementById('tool-elbow-btn').classList.toggle('active', mode === 'elbow');
         document.getElementById('tool-wall-riser-btn').classList.toggle('active', mode === 'wall_riser');
@@ -3557,10 +3629,28 @@
     });
     document.getElementById('btn-jump-vert-ceiling').addEventListener('click', () => {
         const fl = getActivePlanFloor();
+        if (state.activeSystem === 'sewage') {
+            if (fl === 'ground') {
+                const curZ = (state.activeChain && state.activeChain.pt) ? state.activeChain.pt[2] : state.routeZMm;
+                if (curZ < PipeStore.LOWER_SCREED_Z_TOP) {
+                    jumpVerticalToElevation(PipeStore.LOWER_SCREED_Z_TOP, 'Lower Screed Top (-0.02 m)');
+                } else {
+                    jumpVerticalToElevation(getCeilingPlaneZ('ground'), 'Ground Ceiling');
+                }
+            } else {
+                jumpVerticalToElevation(PipeStore.SCREED_Z_TOP, 'Screed Top (+3.31 m)');
+            }
+            return;
+        }
         jumpVerticalToElevation(getCeilingPlaneZ(fl), 'Ceiling');
     });
     document.getElementById('btn-jump-vert-floor').addEventListener('click', () => {
         const fl = getActivePlanFloor();
+        if (state.activeSystem === 'sewage') {
+            const zFlr = PipeStore.getDefaultSewageHorizontalZ(fl, state.activeDiameterMm, 'up');
+            jumpVerticalToElevation(zFlr, fl === 'ground' ? 'Lower Insulation' : 'Floor Insulation');
+            return;
+        }
         const halfH = getActiveEffectiveHalfHeightMm();
         const zFlr = fl === 'ground'
             ? Math.round(PipeStore.LOWER_CONCRETE_Z_TOP + halfH)
@@ -3569,8 +3659,10 @@
     });
     document.getElementById('btn-jump-vert-other-floor').addEventListener('click', () => {
         const fl = getActivePlanFloor();
-        const zOther = fl === 'ground' ? 3200 : getCeilingPlaneZ('ground');
-        jumpVerticalToElevation(zOther, fl === 'ground' ? '2nd Floor (+3.20m)' : '1st Floor Ceiling');
+        const zOther = state.activeSystem === 'sewage'
+            ? (fl === 'ground' ? PipeStore.getDefaultSewageHorizontalZ('first', state.activeDiameterMm, 'up') : getCeilingPlaneZ('ground'))
+            : (fl === 'ground' ? 3200 : getCeilingPlaneZ('ground'));
+        jumpVerticalToElevation(zOther, fl === 'ground' ? '2nd Floor Insulation' : '1st Floor Ceiling');
     });
     document.getElementById('elev-cut-slider').addEventListener('input', e => {
         setElevDepthCoord(Number(e.target.value));
@@ -3769,8 +3861,26 @@
     }
 
     // Wall Riser configuration listeners
-    document.getElementById('wall-riser-z1').addEventListener('change', e => { state.wallRiserZ1 = Math.round(Number(e.target.value) || 0); render2DPlan(); render3D(); });
-    document.getElementById('wall-riser-z2').addEventListener('change', e => { state.wallRiserZ2 = Math.round(Number(e.target.value) || 0); render2DPlan(); render3D(); });
+    function applyWallRiserZInputs(rawZ1, rawZ2) {
+        let z1 = Math.round(Number(rawZ1) || 0);
+        let z2 = Math.round(Number(rawZ2) || 0);
+        if (state.activeSystem === 'sewage') {
+            const [c1, c2] = PipeStore.clampSewageSegmentPoints([0, 0, z1], [0, 0, z2], state.activeDiameterMm);
+            if (c1[2] !== z1 || c2[2] !== z2) {
+                showToast(`Sewage vertical height clamped to ${c1[2]}..${c2[2]} mm (max screed top: +3.31 m upper / -0.02 m lower)`);
+            }
+            z1 = c1[2];
+            z2 = c2[2];
+        }
+        state.wallRiserZ1 = z1;
+        state.wallRiserZ2 = z2;
+        document.getElementById('wall-riser-z1').value = String(z1);
+        document.getElementById('wall-riser-z2').value = String(z2);
+        render2DPlan();
+        render3D();
+    }
+    document.getElementById('wall-riser-z1').addEventListener('change', e => applyWallRiserZInputs(e.target.value, state.wallRiserZ2));
+    document.getElementById('wall-riser-z2').addEventListener('change', e => applyWallRiserZInputs(state.wallRiserZ1, e.target.value));
     document.getElementById('btn-wall-riser-flip').addEventListener('click', () => {
         const tmp = state.wallRiserZ1; state.wallRiserZ1 = state.wallRiserZ2; state.wallRiserZ2 = tmp;
         document.getElementById('wall-riser-z1').value = String(state.wallRiserZ1);
@@ -3779,10 +3889,17 @@
     });
     document.getElementById('wr-preset-floor-ceil').addEventListener('click', () => {
         syncWallRiserPresetsForFloor();
-        showToast(`Wall Riser: Floor (${state.wallRiserZ1}) → Ceiling (${state.wallRiserZ2})`);
+        showToast(state.activeSystem === 'sewage'
+            ? `Sewage Floor Stub: Insulation (${state.wallRiserZ1}) → Screed Top (${state.wallRiserZ2})`
+            : `Wall Riser: Floor (${state.wallRiserZ1}) → Ceiling (${state.wallRiserZ2})`);
     });
     document.getElementById('wr-preset-floor-mid').addEventListener('click', () => {
         const isG = getActiveScope().floor === 'ground';
+        if (state.activeSystem === 'sewage') {
+            syncWallRiserPresetsForFloor();
+            showToast(`Sewage Floor Stub capped at Screed Top (${state.wallRiserZ1} → ${state.wallRiserZ2} mm)`);
+            return;
+        }
         state.wallRiserZ1 = isG ? 150 : 3200;
         state.wallRiserZ2 = isG ? 1550 : 4500;
         document.getElementById('wall-riser-z1').value = String(state.wallRiserZ1);
@@ -3790,6 +3907,16 @@
         showToast(`Wall Riser: Floor (${state.wallRiserZ1}) → Mid-Wall (${state.wallRiserZ2})`);
     });
     document.getElementById('wr-preset-slab').addEventListener('click', () => {
+        if (state.activeSystem === 'sewage') {
+            const zLower = PipeStore.getDefaultSewageHorizontalZ('ground', state.activeDiameterMm, 'up');
+            const zUpper = PipeStore.getDefaultSewageHorizontalZ('first', state.activeDiameterMm, 'up');
+            state.wallRiserZ1 = zLower;
+            state.wallRiserZ2 = zUpper;
+            document.getElementById('wall-riser-z1').value = String(zLower);
+            document.getElementById('wall-riser-z2').value = String(zUpper);
+            showToast(`Sewage Main Stack: Lower Insul (${zLower}) → Upper Insul (${zUpper} mm) through slab`);
+            return;
+        }
         state.wallRiserZ1 = 2820;
         state.wallRiserZ2 = 6080;
         document.getElementById('wall-riser-z1').value = '2820';
@@ -3918,9 +4045,27 @@
 
     document.getElementById('route-z-input').addEventListener('change', e => {
         const parsedZ = Number(e.target.value);
-        state.routeZMm = Number.isFinite(parsedZ) ? Math.round(parsedZ) : PipeStore.SCREED_Z_TOP;
-        state.customZOverride = true;
         const fl = getActivePlanFloor();
+        let nextZ = Number.isFinite(parsedZ) ? Math.round(parsedZ) : getUnattachedStartZMm();
+        if (state.activeSystem === 'sewage') {
+            const clampedZ = state.toolMode === 'elbow'
+                ? PipeStore.clampSewageFittingZ(
+                    nextZ,
+                    state.activeFittingType,
+                    getEffectiveFittingPrimaryDn(state.activeFittingType),
+                    getEffectiveSecondaryDn(),
+                    state.fittingFlip,
+                    getActiveFittingOpts()
+                )
+                : PipeStore.clampSewageHorizontalZ(nextZ, state.activeDiameterMm, fl);
+            if (clampedZ !== nextZ) {
+                nextZ = clampedZ;
+                e.target.value = String(nextZ);
+                showToast(`Sewage Z clamped to ${nextZ} mm (cannot exceed finished floor; vertical floor stubs stop at screed top)`);
+            }
+        }
+        state.routeZMm = nextZ;
+        state.customZOverride = true;
         const jBtn = document.getElementById('z-preset-jastrych');
         if (jBtn) {
             const jTarget = fl === 'ground' ? PipeStore.LOWER_SCREED_Z_TOP : PipeStore.SCREED_Z_TOP;
@@ -3945,6 +4090,14 @@
 
     document.getElementById('z-preset-jastrych').addEventListener('click', () => {
         const isG = getActiveScope().floor === 'ground';
+        if (state.activeSystem === 'sewage' && !(state.toolMode === 'elbow' && state.activeFittingType === 'elbow_88_floor')) {
+            const maxHorizZ = PipeStore.getMaxSewageHorizontalCenterZ(isG ? 'ground' : 'first', state.activeDiameterMm);
+            setWorkingPlaneZ(
+                maxHorizZ,
+                isG ? `Max Lower Screed Centerline (Ø${state.activeDiameterMm})` : `Max Screed Centerline (Ø${state.activeDiameterMm})`
+            );
+            return;
+        }
         setWorkingPlaneZ(
             isG ? PipeStore.LOWER_SCREED_Z_TOP : PipeStore.SCREED_Z_TOP,
             isG ? 'Lower Jastrych (-0.02 m)' : 'Jastrych (+3.31 m)'
@@ -3952,6 +4105,11 @@
     });
     document.getElementById('z-preset-insulation').addEventListener('click', () => {
         const isG = getActiveScope().floor === 'ground';
+        if (state.activeSystem === 'sewage') {
+            const zVal = PipeStore.getDefaultSewageHorizontalZ(isG ? 'ground' : 'first', state.activeDiameterMm, state.routeSlopeDir);
+            setWorkingPlaneZ(zVal, isG ? 'Lower Thermal Insulation (-0.22..-0.09 m)' : 'Thermal Insulation (+3.16..+3.24 m)');
+            return;
+        }
         const halfH = getActiveEffectiveHalfHeightMm();
         if (isG) {
             const zVal = Math.round(Math.min(-110, Math.max(-210, PipeStore.LOWER_CONCRETE_Z_TOP + halfH + 10)));
@@ -3989,6 +4147,13 @@
     document.getElementById('z-preset-ground').addEventListener('click', () => {
         const isG = getActiveScope().floor === 'ground';
         if (isG) {
+            if (state.activeSystem === 'sewage') {
+                const zVal = (state.toolMode === 'elbow' && state.activeFittingType === 'elbow_88_floor')
+                    ? PipeStore.LOWER_SCREED_Z_TOP
+                    : PipeStore.getDefaultSewageHorizontalZ('ground', state.activeDiameterMm, state.routeSlopeDir);
+                setWorkingPlaneZ(zVal, zVal === PipeStore.LOWER_SCREED_Z_TOP ? 'Lower Screed Top (-0.02 m)' : 'Lower Insulation');
+                return;
+            }
             setWorkingPlaneZ(PipeStore.LOWER_FLOORING_Z_TOP, 'Ground Finished Flooring (±0.00 m)');
         } else {
             const halfH = getActiveEffectiveHalfHeightMm();
@@ -4029,19 +4194,23 @@
         state.selectedPipeId = null;
         state.selectedSegId = null;
         state.selectedFittingId = null;
+        state.customZOverride = false;
         syncDefaultRouteZForUnattached();
         setToolMode('route');
-        showToast('Ready for new pipe run — unattached sewage starts at Jastrych (+3.31 m)');
+        syncView2DSubbarUI();
+        showToast(state.activeSystem === 'sewage'
+            ? `Ready for new sewage run — starting in floor insulation at Z = ${state.routeZMm} mm`
+            : `Ready for new pipe run at Z = ${state.routeZMm} mm`);
     });
     document.getElementById('btn-reset-sample').addEventListener('click', () => {
         state.activeChain = null;
         PipeStore.resetDefaults();
-        showToast('Loaded starter 1.02 Łazienka sewage layout');
+        showToast('Reset pipes to canonical defaults (sewage cleared, water drop preserved)');
     });
     document.getElementById('btn-clear-all').addEventListener('click', () => {
         state.activeChain = null;
         PipeStore.clearAll();
-        showToast('Cleared all sewage pipes');
+        showToast('Cleared all pipes');
     });
 
     // 2D SVG Interactions (Pan, Zoom, Route, Drop Penetration, Drag Node)
@@ -4202,7 +4371,7 @@
                     : ((Math.min(a[2], snap.z) >= 5650 || (getActiveScope().floor === 'ground' && Math.min(a[2], snap.z) >= 2450)) ? 'ceiling_run' : 'branch');
                 const sp = PipeStore.getSystemSpec(state.activeSystem);
                 const ductProps = buildActiveDuctProps();
-                appendSegmentToPipe(state.activeChain.pipeId, Object.assign({
+                const createdSeg = appendSegmentToPipe(state.activeChain.pipeId, Object.assign({
                     id: nextUid('SEG'),
                     system: state.activeSystem,
                     p1: a.slice(),
@@ -4211,11 +4380,14 @@
                     kind: segKind,
                     label: `${sp.shortName} Ø${state.activeDiameterMm} (${Math.round(segLen / 10)} cm)`
                 }, ductProps));
-                ensureWallsVisibleForZ(Math.max(a[2], snap.z));
-                state.activeChain = { pipeId: state.activeChain.pipeId, pt: [snap.x, snap.y, snap.z] };
-                state.routeZMm = snap.z;
-                state.customZOverride = true;
-                document.getElementById('route-z-input').value = String(snap.z);
+                if (createdSeg) {
+                    const nextPt = createdSeg.p2.slice();
+                    ensureWallsVisibleForZ(Math.max(createdSeg.p1[2], nextPt[2]));
+                    state.activeChain = { pipeId: state.activeChain.pipeId, pt: nextPt };
+                    state.routeZMm = nextPt[2];
+                    state.customZOverride = true;
+                    document.getElementById('route-z-input').value = String(nextPt[2]);
+                }
                 render2DPlan();
                 render3D();
                 return;
@@ -4294,7 +4466,7 @@
             const segKind = (Math.min(a[2], endZ) >= 5650 || (getActiveScope().floor === 'ground' && Math.min(a[2], endZ) >= 2450))
                 ? 'ceiling_run'
                 : (snap.snappedToWall ? 'wall_run' : 'branch');
-            appendSegmentToPipe(state.activeChain.pipeId, Object.assign({
+            const createdSeg = appendSegmentToPipe(state.activeChain.pipeId, Object.assign({
                 id: segId,
                 system: state.activeSystem,
                 p1: a.slice(),
@@ -4303,10 +4475,13 @@
                 kind: segKind,
                 label: `${sp.shortName} ${ductProps.profile && ductProps.profile !== 'round' ? `${ductProps.heightMm}×${ductProps.widthMm}` : `Ø${state.activeDiameterMm}`} (${Math.round(segLen / 10)} cm)`
             }, ductProps));
-            ensureWallsVisibleForZ(Math.max(a[2], endZ));
-            state.activeChain = { pipeId: state.activeChain.pipeId, pt: [snap.x, snap.y, endZ] };
-            state.routeZMm = endZ;
-            document.getElementById('route-z-input').value = String(endZ);
+            if (createdSeg) {
+                const nextPt = createdSeg.p2.slice();
+                ensureWallsVisibleForZ(Math.max(createdSeg.p1[2], nextPt[2]));
+                state.activeChain = { pipeId: state.activeChain.pipeId, pt: nextPt };
+                state.routeZMm = nextPt[2];
+                document.getElementById('route-z-input').value = String(nextPt[2]);
+            }
         } else if (state.toolMode === 'select') {
             // Pan on empty canvas drag in select mode
             state.pan2D = { startX: e.clientX, startY: e.clientY, vbX: state.vb.x, vbY: state.vb.y };
@@ -5200,8 +5375,8 @@
         document.querySelectorAll('#water-system-btn-group .ctrl-btn, #recup-system-btn-group .ctrl-btn').forEach(btn => {
             btn.classList.toggle('active', btn.getAttribute('data-sys') === state.activeSystem);
         });
-        syncDefaultRouteZForUnattached();
     }
+    syncDefaultRouteZForUnattached();
     syncView2DSubbarUI();
     syncVersionSwitcherUI();
     initWebGL();

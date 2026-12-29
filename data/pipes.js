@@ -746,67 +746,9 @@
         }
     ];
 
-    // Realistic starter example in 1.02 Łazienka showing:
-    // 1) Ø 50 mm horizontal sloped branch resting on top of the 20 cm concrete slab (inside 8 cm insulation)
-    // 2) Ø 110 mm WC branch meeting the main stack
-    // 3) Ø 110 mm vertical floor penetration punching straight through the 20 cm concrete slab (3,160 -> 2,960 mm) down into 0.03 Kotłownia below
+    // Default starter layout (sewage starts empty — sewage pipes are routed inside the floor insulation layer
+    // and vertical floor connections terminate at screed top: +3,310 mm upper / -20 mm lower, never above finished floor).
     const defaultPipes = [
-        {
-            id: 'PIPE_BATH_102',
-            name: '1.02 Łazienka — Starter Drain & Floor Penetration Stack',
-            system: 'sewage',
-            roomId: '1.02',
-            floor: 'first',
-            material: 'pvc_u_kg_orange',
-            colorHex: '#ea580c',
-            segments: [
-                {
-                    id: 'SEG_1',
-                    system: 'sewage',
-                    p1: [11050, 3550, 3215],
-                    p2: [12250, 3550, 3191],
-                    diameterMm: 50,
-                    kind: 'branch',
-                    label: 'Shower / Basin Ø50 branch (2% slope inside 8 cm insulation)'
-                },
-                {
-                    id: 'SEG_2',
-                    system: 'sewage',
-                    p1: [12250, 3550, 3191],
-                    p2: [12850, 4150, 3185],
-                    diameterMm: 50,
-                    kind: 'branch',
-                    label: '45° Ø50 connector to main Ø110 stack'
-                },
-                {
-                    id: 'SEG_3',
-                    system: 'sewage',
-                    p1: [12850, 4650, 3225],
-                    p2: [12850, 4150, 3215],
-                    diameterMm: 110,
-                    kind: 'branch',
-                    label: 'WC Ø110 horizontal drain on concrete slab'
-                },
-                {
-                    id: 'SEG_4',
-                    system: 'sewage',
-                    p1: [12850, 4150, 3215],
-                    p2: [12850, 4150, 2860],
-                    diameterMm: 110,
-                    kind: 'floor_penetration',
-                    label: 'Ø110 vertical penetration through 20 cm concrete slab into 0.03 Kotłownia'
-                },
-                {
-                    id: 'SEG_5',
-                    system: 'sewage',
-                    p1: [12850, 4150, 2860],
-                    p2: [12850, 4150, 0],
-                    diameterMm: 110,
-                    kind: 'riser',
-                    label: 'Ø110 vertical stack in 0.03 Kotłownia down to ground slab'
-                }
-            ]
-        },
         {
             id: 'PIPE_WATER_102',
             name: '1.02 Łazienka — 3-Pipe Water Riser (Cold / Hot / Recirculation)',

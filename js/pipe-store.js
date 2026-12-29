@@ -331,17 +331,237 @@
         return str.replace(/[\u0000-\u001f]/g, '').trim().slice(0, maxLen || 120);
     }
 
+    // =========================================================================
+    // SEWAGE VERTICAL BOUNDS & INSULATION-LAYER PLACEMENT HELPERS
+    // Upper Floor (FLOOR_UPPER): Concrete 2960..3160, Insulation 3160..3240 (8 cm),
+    //   Screed 3240..3310 (7 cm), Flooring 3310..3330 (2 cm).
+    // Lower Floor (FLOOR_LOWER): Concrete -420..-220, Insulation -220..-90 (13 cm),
+    //   Screed -90..-20 (7 cm), Flooring -20..0 (2 cm).
+    // Rules enforced symmetrically on BOTH floors:
+    //   1. Horizontal sewage pipes default into the thermal insulation layer (resting
+    //      on concrete when pipe Ø > insulation thickness, e.g. Ø110/Ø160 on 8 cm upper).
+    //   2. Sewage pipes & fittings CANNOT protrude above finished floor level
+    //      (3330 mm upper / 0 mm lower), including sockets, gaskets, and hubs.
+    //   3. Vertical floor connections (stubs, elbow_88_floor, upward elbows, P-traps)
+    //      stop at screed top (3310 mm upper / -20 mm lower), never higher.
+    // =========================================================================
+    function getSewageSocketMaxRadiusMm(diameterMm) {
+        const D = Math.max(12, Number(diameterMm) || 110);
+        const dnSpec = DIAMETER_CATALOG[D] || DIAMETER_CATALOG[110];
+        const sockR = ((dnSpec && dnSpec.socketOuterMm) ? dnSpec.socketOuterMm : (D + 14)) * 0.5;
+        return sockR + 1.4; // includes EPDM seal lip (+1.4 mm on fittings, +1.2 mm on segments)
+    }
+
+    function getMaxSewageHorizontalCenterZ(floorZone, diameterMm) {
+        const D = Math.max(12, Number(diameterMm) || 110);
+        const r = D * 0.5;
+        const maxSockR = getSewageSocketMaxRadiusMm(D);
+        if (floorZone === 'ground' || floorZone === 'lower') {
+            const byFlooring = Math.floor(LOWER_FLOORING_Z_TOP - maxSockR);
+            const byScreed = Math.floor(LOWER_SCREED_Z_TOP - r);
+            const onConcrete = Math.round(LOWER_CONCRETE_Z_TOP + r);
+            return Math.min(byFlooring, Math.max(onConcrete, byScreed));
+        }
+        const byFlooring = Math.floor(FLOORING_Z_TOP - maxSockR);
+        const byScreed = Math.floor(SCREED_Z_TOP - r);
+        const onConcrete = Math.round(CONCRETE_Z_TOP + r);
+        return Math.min(byFlooring, Math.max(onConcrete, byScreed));
+    }
+
+    function getDefaultSewageHorizontalZ(floorZone, diameterMm, slopeDir) {
+        const D = Math.max(12, Number(diameterMm) || 110);
+        const r = D * 0.5;
+        if (floorZone === 'basement') {
+            return Math.round(-2470 + r);
+        }
+        if (floorZone === 'ground' || floorZone === 'lower') {
+            const maxZ = getMaxSewageHorizontalCenterZ('ground', D);
+            const insThick = LOWER_INSULATION_Z_TOP - LOWER_CONCRETE_Z_TOP; // 130 mm
+            if (D <= insThick) {
+                const z = (slopeDir === 'up')
+                    ? Math.ceil(LOWER_CONCRETE_Z_TOP + r)
+                    : Math.floor(LOWER_INSULATION_Z_TOP - r);
+                return Math.min(z, maxZ);
+            }
+            return Math.min(Math.round(LOWER_CONCRETE_Z_TOP + r), maxZ);
+        }
+        const maxZ = getMaxSewageHorizontalCenterZ('first', D);
+        const insThick = INSULATION_Z_TOP - CONCRETE_Z_TOP; // 80 mm
+        if (D <= insThick) {
+            const z = (slopeDir === 'up')
+                ? Math.ceil(CONCRETE_Z_TOP + r)
+                : Math.floor(INSULATION_Z_TOP - r);
+            return Math.min(z, maxZ);
+        }
+        return Math.min(Math.round(CONCRETE_Z_TOP + r), maxZ);
+    }
+
+    function clampSewageHorizontalZ(zVal, diameterMm, floorHint) {
+        const z = Math.round(Number(zVal));
+        if (!Number.isFinite(z)) return getDefaultSewageHorizontalZ(floorHint || 'first', diameterMm, 'down');
+        const D = Math.max(12, Number(diameterMm) || 110);
+        if (z > CONCRETE_Z_BOT) {
+            return Math.min(z, getMaxSewageHorizontalCenterZ('first', D));
+        }
+        if (z >= LOWER_CONCRETE_Z_BOT - 50 && z <= 450) {
+            return Math.min(z, getMaxSewageHorizontalCenterZ('ground', D));
+        }
+        return z;
+    }
+
+    function clampSewageSegmentPoints(p1, p2, diameterMm) {
+        if (!Array.isArray(p1) || !Array.isArray(p2)) return [p1, p2];
+        const a = [p1[0], p1[1], p1[2]];
+        const b = [p2[0], p2[1], p2[2]];
+        const D = Math.max(12, Number(diameterMm) || 110);
+        const horizLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const dzAbs = Math.abs(b[2] - a[2]);
+        const isVert = horizLen < 15 && dzAbs >= 15;
+
+        if (isVert) {
+            if (a[2] > SCREED_Z_TOP) a[2] = SCREED_Z_TOP;
+            if (b[2] > SCREED_Z_TOP) b[2] = SCREED_Z_TOP;
+            const minZ = Math.min(a[2], b[2]);
+            const maxZ = Math.max(a[2], b[2]);
+            if (maxZ > LOWER_SCREED_Z_TOP && maxZ <= 450 && minZ < 450) {
+                if (a[2] > LOWER_SCREED_Z_TOP) a[2] = LOWER_SCREED_Z_TOP;
+                if (b[2] > LOWER_SCREED_Z_TOP) b[2] = LOWER_SCREED_Z_TOP;
+            }
+            return [a, b];
+        }
+
+        const maxUpper = getMaxSewageHorizontalCenterZ('first', D);
+        const maxLower = getMaxSewageHorizontalCenterZ('ground', D);
+        if (a[2] > CONCRETE_Z_BOT && a[2] > maxUpper) a[2] = maxUpper;
+        if (b[2] > CONCRETE_Z_BOT && b[2] > maxUpper) b[2] = maxUpper;
+
+        const minZ = Math.min(a[2], b[2]);
+        const maxZ = Math.max(a[2], b[2]);
+        if (minZ >= LOWER_CONCRETE_Z_BOT - 50 && maxZ <= 450) {
+            if (a[2] > maxLower) a[2] = maxLower;
+            if (b[2] > maxLower) b[2] = maxLower;
+        }
+        return [a, b];
+    }
+
+    function computeFittingLocalTopOffsetsMm(type, diameterMm, secondaryDiameterMm, flip, fitOpts) {
+        if (type === 'elbow_88_floor') {
+            return { barrelTop: 0, fullTop: 0 };
+        }
+        const geom = computeFittingLocalGeom(type, diameterMm, secondaryDiameterMm, flip, fitOpts);
+        if (!geom) {
+            const r = (Math.max(12, Number(diameterMm) || 110)) * 0.5;
+            return { barrelTop: r, fullTop: getSewageSocketMaxRadiusMm(diameterMm) };
+        }
+        let barrelTop = -Infinity;
+        let fullTop = -Infinity;
+
+        (geom.branches || []).forEach(br => {
+            const pts = br.pts || [];
+            const n = pts.length;
+            if (n === 0) return;
+            for (let k = 0; k < n; k++) {
+                const p = pts[k];
+                const r = (br.radii && Number.isFinite(br.radii[k])) ? br.radii[k] : ((br.dn || diameterMm || 110) * 0.5);
+                const pPrev = pts[Math.max(0, k - 1)];
+                const pNext = pts[Math.min(n - 1, k + 1)];
+                const tang = normalizeVec3([pNext[0] - pPrev[0], pNext[1] - pPrev[1], pNext[2] - pPrev[2]]);
+                const zExt = r * Math.hypot(tang[0], tang[1]);
+                const top = p[2] + zExt;
+                if (top > barrelTop) barrelTop = top;
+                if (top > fullTop) fullTop = top;
+            }
+        });
+
+        (geom.sockets || []).forEach(sk => {
+            const dn = sk.dn || diameterMm || 110;
+            const maxSockR = getSewageSocketMaxRadiusMm(dn);
+            const dnSpec = DIAMETER_CATALOG[dn] || DIAMETER_CATALOG[110];
+            const sockLen = Math.max(12, Math.min((dnSpec && dnSpec.socketLengthMm) || 34, dn * 0.36));
+            const d = normalizeVec3(sk.dir || [1, 0, 0]);
+            const zExt = maxSockR * Math.hypot(d[0], d[1]);
+            const z0 = sk.pt[2] + zExt;
+            const z1 = (sk.pt[2] + d[2] * sockLen) + zExt;
+            const top = Math.max(z0, z1);
+            if (top > fullTop) fullTop = top;
+        });
+
+        (geom.caps || []).forEach(cp => {
+            const dn = cp.dn || diameterMm || 110;
+            const capR = dn * 0.56;
+            const capLen = Math.max(14, dn * 0.24);
+            const d = normalizeVec3(cp.dir || [0, 0, 1]);
+            const zExt = capR * Math.hypot(d[0], d[1]);
+            const z0 = cp.pt[2] + zExt;
+            const z1 = (cp.pt[2] + d[2] * capLen) + zExt;
+            const top = Math.max(z0, z1);
+            if (top > barrelTop) barrelTop = top;
+            if (top > fullTop) fullTop = top;
+        });
+
+        (geom.boxes || []).forEach(bx => {
+            if (Number.isFinite(bx.z1)) {
+                if (bx.z1 > barrelTop) barrelTop = bx.z1;
+                if (bx.z1 > fullTop) fullTop = bx.z1;
+            }
+        });
+
+        if (!Number.isFinite(barrelTop)) barrelTop = (Math.max(12, Number(diameterMm) || 110)) * 0.5;
+        if (!Number.isFinite(fullTop)) fullTop = barrelTop;
+        return { barrelTop, fullTop };
+    }
+
+    function clampSewageFittingZ(zVal, type, diameterMm, secondaryDiameterMm, flip, fitOpts) {
+        const z = Math.round(Number(zVal));
+        if (!Number.isFinite(z)) return zVal;
+        const D = Math.max(12, Number(diameterMm) || 110);
+        const { barrelTop, fullTop } = computeFittingLocalTopOffsetsMm(type, D, secondaryDiameterMm, flip, fitOpts);
+        const isFloorMouthFit = (
+            type === 'elbow_88_floor' ||
+            type === 'elbow_90_up' ||
+            type === 'elbow_45_up' ||
+            type === 'p_trap' ||
+            type === 'cleanout'
+        );
+
+        if (z + fullTop > CONCRETE_Z_BOT) {
+            if (isFloorMouthFit) {
+                return Math.min(z, Math.floor(SCREED_Z_TOP - fullTop));
+            }
+            const byFlooring = Math.floor(FLOORING_Z_TOP - fullTop);
+            const byScreed = Math.floor(SCREED_Z_TOP - barrelTop);
+            const onConcrete = Math.round(CONCRETE_Z_TOP + D * 0.5);
+            return Math.min(z, Math.min(byFlooring, Math.max(onConcrete, byScreed)));
+        }
+
+        if (z >= LOWER_CONCRETE_Z_BOT - 50 && z <= 450) {
+            if (isFloorMouthFit) {
+                return Math.min(z, Math.floor(LOWER_SCREED_Z_TOP - fullTop));
+            }
+            const byFlooring = Math.floor(LOWER_FLOORING_Z_TOP - fullTop);
+            const byScreed = Math.floor(LOWER_SCREED_Z_TOP - barrelTop);
+            const onConcrete = Math.round(LOWER_CONCRETE_Z_TOP + D * 0.5);
+            return Math.min(z, Math.min(byFlooring, Math.max(onConcrete, byScreed)));
+        }
+
+        return z;
+    }
+
     function normalizeSegment(seg, idx, parentSystem) {
         if (!seg || typeof seg !== 'object') return null;
-        const p1 = sanitizePoint3D(seg.p1);
-        const p2 = sanitizePoint3D(seg.p2);
+        let p1 = sanitizePoint3D(seg.p1);
+        let p2 = sanitizePoint3D(seg.p2);
         if (!p1 || !p2) return null;
-        const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]);
-        if (len < 5) return null;
 
         const system = sanitizeSegmentSystem(seg.system, parentSystem);
         const sysSpec = getSystemSpec(system);
         const diameterMm = sanitizeDiameter(seg.diameterMm, system);
+        if (system === 'sewage') {
+            [p1, p2] = clampSewageSegmentPoints(p1, p2, diameterMm);
+        }
+        const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]);
+        if (len < 5) return null;
+
         const laggingMm = sanitizeLaggingMm(seg.laggingMm, system);
         const kind = ALLOWED_KINDS.includes(seg.kind) ? seg.kind : 'branch';
         const id = sanitizeText(seg.id, 48) || `SEG_${idx + 1}`;
@@ -399,6 +619,9 @@
         const yawDeg = Number.isFinite(rawYaw) ? Math.round((((rawYaw % 360) + 360) % 360) * 10) / 10 : 0;
         const id = sanitizeText(fit.id, 48) || `FIT_${idx + 1}`;
         const label = sanitizeText(fit.label, 140) || `${fitSpec.name} Ø${diameterMm}`;
+        if (system === 'sewage') {
+            pos[2] = clampSewageFittingZ(pos[2], type, diameterMm, secondaryDiameterMm, Boolean(fit.flip), fit);
+        }
         const out = {
             id,
             type,
@@ -643,6 +866,79 @@
         }
     });
 
+    // One-time browser localStorage cleanup: remove legacy sewage pipes/fittings so users start
+    // clean under the updated floor-insulation & screed-top Z limits, while preserving all water
+    // and recuperation runs/equipment and never touching newly drawn sewage pipes afterwards.
+    function stripSewageFromPipeList(list) {
+        if (!Array.isArray(list)) return { pipes: [], changed: false };
+        let changed = false;
+        const next = [];
+        list.forEach(pipe => {
+            if (!pipe || typeof pipe !== 'object') return;
+            const fallbackSys = pipe.system === 'water_bundle'
+                ? 'cold_water'
+                : (pipe.system === 'recuperation' ? 'recup_supply' : (pipe.system || 'sewage'));
+            const origSegs = Array.isArray(pipe.segments) ? pipe.segments : [];
+            const origFits = Array.isArray(pipe.fittings) ? pipe.fittings : [];
+            const keptSegs = origSegs.filter(s => sanitizeSegmentSystem(s && s.system, fallbackSys) !== 'sewage');
+            const keptFits = origFits.filter(f => sanitizeSegmentSystem(f && f.system, fallbackSys) !== 'sewage');
+            if (keptSegs.length !== origSegs.length || keptFits.length !== origFits.length) {
+                changed = true;
+            }
+            if (keptSegs.length === 0 && keptFits.length === 0) {
+                if (pipe.system === 'sewage' || origSegs.length > 0 || origFits.length > 0) {
+                    changed = true;
+                }
+                return;
+            }
+            const copy = { ...pipe, segments: keptSegs };
+            if (keptFits.length > 0) copy.fittings = keptFits;
+            else delete copy.fittings;
+            if (copy.system === 'sewage') {
+                const firstSys = (keptSegs[0] && keptSegs[0].system) || (keptFits[0] && keptFits[0].system) || 'cold_water';
+                copy.system = firstSys;
+                changed = true;
+            }
+            next.push(copy);
+        });
+        return { pipes: next, changed };
+    }
+
+    (function runClearSewageMigrationOnce() {
+        const MIGRATION_KEY = 'jetski_pipe_migration_clear_sewage_v1';
+        try {
+            if (typeof window === 'undefined' || !window.localStorage) return;
+            if (PersistenceService.getAdapterName() !== 'localStorage') return;
+            if (window.localStorage.getItem(MIGRATION_KEY) === '1') return;
+
+            const curPipes = PersistenceService.getAll(ENTITY_TYPE);
+            const cleanedPipes = stripSewageFromPipeList(curPipes);
+            if (cleanedPipes.changed) {
+                PersistenceService.saveAll(ENTITY_TYPE, cleanedPipes.pipes);
+            }
+
+            const curVersions = PersistenceService.getAll(VERSIONS_ENTITY_TYPE);
+            if (Array.isArray(curVersions) && curVersions.length > 0) {
+                let anyVerChanged = false;
+                const nextVersions = curVersions.map(ver => {
+                    const res = stripSewageFromPipeList(ver && ver.pipes);
+                    if (res.changed) {
+                        anyVerChanged = true;
+                        return { ...ver, pipes: res.pipes };
+                    }
+                    return ver;
+                });
+                if (anyVerChanged) {
+                    PersistenceService.saveAll(VERSIONS_ENTITY_TYPE, nextVersions);
+                }
+            }
+
+            window.localStorage.setItem(MIGRATION_KEY, '1');
+        } catch (err) {
+            // Non-fatal in restricted storage environments
+        }
+    }());
+
     // =========================================================================
     // GEOMETRY HELPERS: POINT-IN-SLAB, LAYER CLEARANCE, 3D CYLINDERS & HUBS
     // =========================================================================
@@ -668,9 +964,11 @@
         const isNonCircular = (seg.profile === 'oval' || seg.profile === 'rect');
         const isoPad = seg.insulated ? 22 : 0;
         const laggingPad = sanitizeLaggingMm(seg.laggingMm, seg.system);
-        const vertHalfMm = (isNonCircular && !isVertical)
-            ? ((seg.heightMm || seg.diameterMm) * 0.5 + isoPad)
-            : (seg.diameterMm * 0.5 + isoPad + laggingPad);
+        const vertHalfMm = isVertical
+            ? 0
+            : (isNonCircular
+                ? ((seg.heightMm || seg.diameterMm) * 0.5 + isoPad)
+                : (seg.diameterMm * 0.5 + isoPad + laggingPad));
         const zCenterMin = Math.min(seg.p1[2], seg.p2[2]);
         const zCenterMax = Math.max(seg.p1[2], seg.p2[2]);
         const zOuterMin = zCenterMin - vertHalfMm;
@@ -710,6 +1008,14 @@
             layerStatus = 'concrete_penetration';
             layerBadge = `Floor Penetration (through 20 cm Concrete +2.96..+3.16 m)`;
             layerSeverity = 'penetration';
+        } else if (isVertical && seg.system === 'sewage' && zCenterMin >= CONCRETE_Z_TOP - 5 && zCenterMax <= SCREED_Z_TOP + 1) {
+            layerStatus = 'sewage_floor_stub_upper';
+            layerBadge = `Vertical Sewage Floor Stub (stops at +${(zCenterMax / 1000).toFixed(2)} m, max screed top +3.31 m)`;
+            layerSeverity = 'ok';
+        } else if (isVertical && seg.system === 'sewage' && zCenterMin >= LOWER_CONCRETE_Z_TOP - 5 && zCenterMax <= LOWER_SCREED_Z_TOP + 1) {
+            layerStatus = 'sewage_floor_stub_lower';
+            layerBadge = `Lower Vertical Sewage Stub (stops at ${(zCenterMax / 1000).toFixed(2)} m, max screed top -0.02 m)`;
+            layerSeverity = 'ok';
         } else if (zOuterMin >= CONCRETE_Z_TOP - 1 && zOuterMax <= INSULATION_Z_TOP + 1) {
             layerStatus = 'inside_insulation';
             layerBadge = `Fits inside 8 cm Insulation (+3.16..+3.24 m)`;
@@ -4833,6 +5139,11 @@
         getFittingSpec: getFittingSpec,
         getFittingsCatalog: function () { return FITTINGS_CATALOG.slice(); },
         getDefaultSecondaryDn: getDefaultSecondaryDn,
+        getMaxSewageHorizontalCenterZ: getMaxSewageHorizontalCenterZ,
+        getDefaultSewageHorizontalZ: getDefaultSewageHorizontalZ,
+        clampSewageHorizontalZ: clampSewageHorizontalZ,
+        clampSewageSegmentPoints: clampSewageSegmentPoints,
+        clampSewageFittingZ: clampSewageFittingZ,
         computeFittingLocalGeom: computeFittingLocalGeom,
         computeFittingWorldGeom: computeFittingWorldGeom,
 
