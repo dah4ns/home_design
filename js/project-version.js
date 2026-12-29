@@ -63,6 +63,16 @@
       var allowedC = (cm.allowedArchChanges || []).slice();
       (v.allowedArchChanges || []).forEach(function (a) { if (allowedC.indexOf(a) < 0) allowedC.push(a); });
       out.allowedArchChanges = allowedC;
+      if (cm.doorStops) {
+        var dsC = {};
+        Object.keys(cm.doorStops).forEach(function (k) { dsC[k] = cm.doorStops[k]; });
+        var vd = v.design || {};
+        Object.keys(vd.doorStops || {}).forEach(function (k) { dsC[k] = vd.doorStops[k]; });
+        var dC = {};
+        Object.keys(vd).forEach(function (k) { dC[k] = vd[k]; });
+        dC.doorStops = dsC;
+        out.design = dC;
+      }
     }
     resolvedCache[id] = out;
     return out;

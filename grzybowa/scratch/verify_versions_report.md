@@ -1,6 +1,6 @@
 # Project versions verification
 
-Generated 2026-12-28T15:07:34.644Z
+Generated 2026-12-28T23:31:26.759Z
 
 **3 errors**
 
@@ -72,18 +72,18 @@ Generated 2026-12-28T15:07:34.644Z
 - [alt_master_bedW] walls:FW_5 walls.42.sides.1.outerLoop.2.1: 4560 → 5940
 - [alt_master_bedW] walls:FW_5 walls.42.sides.1.outerLoop.3.1: 5460 → 6840
 - [alt_master_bedW] walls:FW_5 walls.42.sides.1.outerLoop.4.1: 5460 → 6840
-- [bath103_wc_shower] walls:FW_2a walls.38.specs: "9,750 × 180 mm (18 cm structural wall) • Continuous from UW_WEST (20,325) to East end of 1.02 Łazienka (10,575); 68+90+68 cm in 1.03 Łazienka, 70+90+317 cm in 1.05 Pokój" → "9,750 × 180 mm (18 cm structural wall) • Continuous from UW_WEST (20,325) to East end of 1.02 Łazienka (10,575); 126+90+10 cm in 1.03 Łazienka (door 10 cm from its East wall), 70+90+317 cm in 1.05 Pokój • ALL VERSIONS"
-- [bath103_wc_shower] walls:FW_2a walls.38.doors.0.start: 13855 → 13275
-- [bath103_wc_shower] walls:FW_2a walls.38.doors.0.end: 14755 → 14175
-- [bath103_wc_shower] walls:FW_2a walls.38.doors.0.hingeStart: false → true
-- [bath103_wc_shower] walls:FW_2a walls.38.sides.0.outerLoop.1.0: 13855 → 13275
-- [bath103_wc_shower] walls:FW_2a walls.38.sides.0.outerLoop.2.0: 13855 → 13275
-- [bath103_wc_shower] walls:FW_2a walls.38.sides.0.outerLoop.3.0: 14755 → 14175
-- [bath103_wc_shower] walls:FW_2a walls.38.sides.0.outerLoop.4.0: 14755 → 14175
-- [bath103_wc_shower] walls:FW_2a walls.38.sides.1.outerLoop.5.0: 14755 → 14175
-- [bath103_wc_shower] walls:FW_2a walls.38.sides.1.outerLoop.6.0: 14755 → 14175
-- [bath103_wc_shower] walls:FW_2a walls.38.sides.1.outerLoop.7.0: 13855 → 13275
-- [bath103_wc_shower] walls:FW_2a walls.38.sides.1.outerLoop.8.0: 13855 → 13275
+- [bath103_wc_mid] walls:FW_2a walls.38.specs: "9,750 × 180 mm (18 cm structural wall) • Continuous from UW_WEST (20,325) to East end of 1.02 Łazienka (10,575); 68+90+68 cm in 1.03 Łazienka, 70+90+317 cm in 1.05 Pokój" → "9,750 × 180 mm (18 cm structural wall) • Continuous from UW_WEST (20,325) to East end of 1.02 Łazienka (10,575); 126+90+10 cm in 1.03 Łazienka (door 10 cm from its East wall), 70+90+317 cm in 1.05 Pokój • ALL VERSIONS"
+- [bath103_wc_mid] walls:FW_2a walls.38.doors.0.start: 13855 → 13275
+- [bath103_wc_mid] walls:FW_2a walls.38.doors.0.end: 14755 → 14175
+- [bath103_wc_mid] walls:FW_2a walls.38.doors.0.hingeStart: false → true
+- [bath103_wc_mid] walls:FW_2a walls.38.sides.0.outerLoop.1.0: 13855 → 13275
+- [bath103_wc_mid] walls:FW_2a walls.38.sides.0.outerLoop.2.0: 13855 → 13275
+- [bath103_wc_mid] walls:FW_2a walls.38.sides.0.outerLoop.3.0: 14755 → 14175
+- [bath103_wc_mid] walls:FW_2a walls.38.sides.0.outerLoop.4.0: 14755 → 14175
+- [bath103_wc_mid] walls:FW_2a walls.38.sides.1.outerLoop.5.0: 14755 → 14175
+- [bath103_wc_mid] walls:FW_2a walls.38.sides.1.outerLoop.6.0: 14755 → 14175
+- [bath103_wc_mid] walls:FW_2a walls.38.sides.1.outerLoop.7.0: 13855 → 13275
+- [bath103_wc_mid] walls:FW_2a walls.38.sides.1.outerLoop.8.0: 13855 → 13275
 
 ## Passed checks
 - walkthrough_3d_legacy.html: identical to the baseline walkthrough_3d.html
@@ -103,5 +103,5 @@ Generated 2026-12-28T15:07:34.644Z
 - [alt_master_bedW] architecture changes limited to: walls:FW_2a, walls:FW_5 (declared: walls:FW_2a, walls:FW_5)
 - [alt_master_bedW] D_FW4_1 on FW_2a: 13275..14175 (900 mm), swingDir -1, hingeStart true
 - [alt_master_bedW] D_FW5_1 on FW_5: 5940..6840 (900 mm), swingDir 1, hingeStart false
-- [bath103_wc_shower] architecture changes limited to: walls:FW_2a (declared: walls:FW_2a)
-- [bath103_wc_shower] D_FW4_1 on FW_2a: 13275..14175 (900 mm), swingDir -1, hingeStart true
+- [bath103_wc_mid] architecture changes limited to: walls:FW_2a (declared: walls:FW_2a)
+- [bath103_wc_mid] D_FW4_1 on FW_2a: 13275..14175 (900 mm), swingDir -1, hingeStart true

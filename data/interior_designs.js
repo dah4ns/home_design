@@ -271,34 +271,36 @@
         product: '50 mm thin tiled wall, 500 mm long, full height, closing the north end of the shower from the west wall' },
       { id: 'ba_shower_glass', type: 'glassPanel', x: 14772, y: 5731, z: UF, facing: 'N', w: 265, h: 2070, t: 8, profileEdge: -1,
         product: 'Fixed 8 mm clear glass panel, 265 mm, between the thin wall and the sliding door' },
-      // Tall utility cabinet on the west wall right next to the shower: 50 cm deep (flush with the thin shower wall), floor to ceiling
-      { id: 'ba_tall', type: 'tallCabinet', x: 15155, y: 5457, z: UF, facing: 'E', w: 450, d: 500, h: 2965, splitZ: 1200,
-        mat: { carcass: 'wood', front: 'wood' },
-        product: 'Tall cabinet 450 × 500 × 2965 mm, floor to ceiling, front flush with the thin shower wall: lower compartment 1200 mm high for a Dyson stick vacuum + charging dock (socket inside), shelves behind the upper door' },
       // Wall-mounted bath mixer with spout centred on the long side of the bath (east wall)
       { id: 'ba_spout', type: 'wallSpout', x: 13195, y: 4042, z: UF, facing: 'W', zMount: 760, len: 200,
         product: 'Wall-mounted single-lever bath mixer + 200 mm spout, centred on the bath, outlet 160 mm above the rim' },
       { id: 'ba_candles', type: 'decor', style: 'candles', x: 13232, y: 3290, z: UF, z0: 600, rot: 90 },
-      { id: 'ba_toilet', type: 'toilet', x: 13470, y: 5350, z: UF, facing: 'W', concealed: true, plateZ: 1000,
-        product: 'Flush-mounted wall-hung WC: slim in-wall cistern frame (e.g. Geberit Sigma 8 cm) inside the 12 cm wall, bowl hung directly off the tiled wall, flush plate on the wall at 1000 mm' },
-      { id: 'ba_paper', type: 'paperHolder', x: 13195, y: 5700, z: UF, facing: 'W', zMount: 650,
-        product: 'Toilet-roll holder with cover beside the WC (east wall, 650 mm), clear of the open door leaf' },
-      // Vanity run on the west wall: 1200 single-basin vanity flush with the tall cabinet (both 500 deep) + mirror cabinet
-      { id: 'ba_vanity', type: 'vanity', basins: 1, x: 15155, y: 4632, z: UF, facing: 'E', w: 1200, d: 500, h: 860,
-        product: 'Wall-hung oak vanity 1200 × 500 mm (front flush with the tall cabinet), stone top, one centred vessel basin with wall-side mixer, worktop space both sides' },
-      { id: 'ba_mirrorcab', type: 'mirrorCabinet', x: 15330, y: 4632, z: UF, facing: 'E', w: 1200, h: 750, d: 150, z0: 1150, doors: 3,
-        product: 'Mirror cabinet 1200 × 750 × 150 mm, 3 mirrored doors, warm LED down-light onto the basin, shaver socket inside' },
-      { id: 'ba_vanity_decor', type: 'decor', x: 15290, y: 5030, z: UF, z0: 860 },
-      { id: 'ba_mat', type: 'rug', x: 14600, y: 4632, z: UF, w: 500, d: 800, radius: 40 },
-      // North-west corner beside the window: laundry basket + robe/towel hook above it
-      { id: 'ba_basket', type: 'laundryBasket', x: 15195, y: 3410, z: UF, r: 200, h: 560 },
-      { id: 'ba_hook', type: 'towelHook', x: 15405, y: 3800, z: UF, facing: 'E', zMount: 1650,
-        product: 'Double robe hook above the laundry basket' },
-      // Heated towel ladder on the north wall behind the bath (beside the window), centred on the bath, above the rim
-      { id: 'ba_radiator', type: 'towelRail', x: 13572, y: 3190, z: UF, facing: 'S', w: 500, h: 1000, z0: 750,
-        product: 'Heated towel ladder 500 × 1000 mm on the tiled north wall behind the bath, centred on the bath, 750–1750 mm (150 mm above the rim), next to the window' },
-      // Window: light linen sheer for privacy
-      { id: 'ba_sheer', type: 'curtain', sheer: true, x: 14515, y: 3250, z: UF, facing: 'S', w: 1100, h: 2850 }
+      // West wall, north → south: vanity + mirror cabinet (to the north wall), tall Dyson cabinet, WC beside the shower
+      { id: 'ba_vanity', type: 'vanity', basins: 1, x: 15155, y: 3790, z: UF, facing: 'E', w: 1200, d: 500, h: 840, counterZNearWindow: 840,
+        product: 'Wall-hung oak vanity 1200 × 500 mm running to the north wall; counter at 840 mm, just below the 850 mm window sill, so it slides under the window corner; one vessel basin centred 620 mm from the window wall' },
+      { id: 'ba_mirrorcab', type: 'mirrorCabinet', x: 15330, y: 3790, z: UF, facing: 'E', w: 1200, h: 750, d: 150, z0: 1150, doors: 3,
+        product: 'Mirror cabinet 1200 × 750 × 150 mm running to the north wall (clear of the window reveal), warm LED down-light, shaver socket inside' },
+      { id: 'ba_vanity_decor', type: 'decor', x: 15290, y: 4240, z: UF, z0: 840 },
+      { id: 'ba_mat', type: 'rug', x: 14600, y: 3790, z: UF, w: 500, d: 800, radius: 40 },
+      { id: 'ba_tall', type: 'tallCabinet', x: 15155, y: 4615, z: UF, facing: 'E', w: 450, d: 500, h: 2965, splitZ: 1200,
+        mat: { carcass: 'wood', front: 'wood' },
+        product: 'Tall cabinet 450 × 500 × 2965 mm, floor to ceiling: 1200 mm Dyson compartment (socket inside) + shelves' },
+      { id: 'ba_toilet', type: 'toilet', x: 15130, y: 5262, z: UF, facing: 'E', panelW: 840, panelH: 1200, mat: { panel: 'tiles' },
+        product: 'Wall-hung WC on a tiled 840 × 160 × 1200 mm pre-wall (concealed cistern) spanning from the tall cabinet to the shower wall, axis 420 mm from the shower wall' },
+      { id: 'ba_wallcab', type: 'wallCabinet', x: 15280, y: 5262, z: UF, facing: 'E', w: 840, d: 250, h: 1515, z0: 1450, doors: 2,
+        mat: { carcass: 'wood', front: 'wood' },
+        product: 'Wall cabinet above the WC, 840 × 250 mm, from 1450 mm to the ceiling, between the shower wall and the tall cabinet; 2 flush oak doors' },
+      { id: 'ba_paper', type: 'paperHolder', x: 14990, y: 5685, z: UF, facing: 'N', zMount: 650,
+        product: 'Toilet-roll holder with cover on the shower wall beside the WC, 650 mm' },
+      // East wall: laundry basket + robe hook (former WC spot), heated towel ladder by the door (85° door stop)
+      { id: 'ba_basket', type: 'laundryBasket', x: 13400, y: 5350, z: UF, r: 200, h: 560 },
+      { id: 'ba_hook', type: 'towelHook', x: 13195, y: 5350, z: UF, facing: 'W', zMount: 1650,
+        product: 'Double robe hook above the laundry basket (east wall)' },
+      { id: 'ba_radiator', type: 'towelRail', x: 13195, y: 6450, z: UF, facing: 'W', w: 500, h: 1200, z0: 350,
+        product: 'Heated towel ladder 500 × 1200 mm on the east wall by the door (y 6200–6700, 350–1550 mm); slim (≤ 80 mm incl. towel) so it fits behind the open door leaf' },
+      // South wall between the shower and the door: hook (no towel shown)
+      { id: 'ba_hook_s', type: 'towelHook', x: 14400, y: 6940, z: UF, facing: 'N', zMount: 1700, towel: false,
+        product: 'Double towel hook on the south wall between the shower glass and the door frame, 1700 mm — right at the shower exit' }
     ],
     bedNW: [
       { id: 'nw_rug', type: 'rug', x: 17700, y: 4800, z: UF, w: 2200, d: 1600 },
