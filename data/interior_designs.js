@@ -15,6 +15,8 @@
   'use strict';
 
   var UF = 3330; // upper floor level
+  // Brushed Gold fittings in the master bath (matches the V&B Mettlach bath mixer finish)
+  var GOLD = { kind: 'metal', tone: '#c9a66b', rough: 0.36 };
 
   // ---------------------------------------------------------------------------
   // Palettes (MaterialLib specs)
@@ -241,17 +243,47 @@
       { id: 'mb_lamp', type: 'floorLamp', x: 6950, y: 4750, z: UF },
       { id: 'mb_cur1', type: 'curtain', sheer: true, x: 9520, y: 3260, z: UF, facing: 'S', w: 1900, h: 2850 },
       { id: 'mb_cur2', type: 'curtain', x: 10250, y: 3320, z: UF, facing: 'S', w: 400, h: 2850 },
-      { id: 'mb_cur3', type: 'curtain', sheer: true, x: 7000, y: 3260, z: UF, facing: 'S', w: 880, h: 2850 }
+      { id: 'mb_cur3', type: 'curtain', sheer: true, x: 7000, y: 3260, z: UF, facing: 'S', w: 880, h: 2850 },
+      // dresser on the west wall where the old bathroom door was
+      { id: 'am_dresser', type: 'tvConsole', x: 10330, y: 4900, z: UF, facing: 'E', w: 1400, d: 450, h: 780 },
+      { id: 'am_dresser_mirror', type: 'mirror', round: true, x: 10560, y: 4900, z: UF, facing: 'E', w: 800, h: 800, z0: 1150 },
+      { id: 'am_dresser_vase', type: 'decor', style: 'vaseBranch', x: 10330, y: 4600, z: UF, z0: 780 },
+      { id: 'am_dresser_lamp', type: 'tableLamp', x: 10330, y: 5350, z: UF, z0: 780 }
     ],
     masterBath: [
-      { id: 'mba_floor', type: 'floorFinish', x: 11875, y: 5055, z: UF, w: 2360, d: 3770, mat: { floor: 'stone' } },
-      { id: 'mba_wallW', type: 'wallPanel', x: 13040, y: 5055, z: UF, facing: 'E', w: 3770, h: 2960, t: 30 },
-      { id: 'mba_wallS', type: 'wallPanel', x: 11875, y: 6925, z: UF, facing: 'N', w: 2300, h: 2960, t: 30 },
-      { id: 'mba_tub', type: 'bathtub', x: 11875, y: 3800, z: UF, w: 1700, d: 800 },
-      { id: 'mba_vanity', type: 'vanity', basins: 2, x: 12770, y: 5100, z: UF, facing: 'E', w: 1600, d: 500 },
-      { id: 'mba_mirror', type: 'mirror', x: 13015, y: 5100, z: UF, facing: 'E', w: 1400, h: 900, z0: 1150 },
-      { id: 'mba_shower', type: 'shower', x: 11365, y: 6420, z: UF, facing: 'N', w: 1300, d: 1000, glassW: 900 },
-      { id: 'mba_toilet', type: 'toilet', x: 12400, y: 6620, z: UF, facing: 'N' },
+      // 1.02 master bath (merged from the former “Alternative master bedroom” version; door D_FW5_1 at the south end of FW_5)
+      { id: 'amb_floor', type: 'floorFinish', x: 11875, y: 5055, z: UF, w: 2360, d: 3770, mat: { floor: 'stone' } },
+      // West wall: full-height 200 mm pre-wall with a continuous lit niche (lower smooth / niche / upper fluted)
+      { id: 'amb_feature', type: 'featureWall', x: 12955, y: 4302, z: UF, facing: 'E', w: 2265, d: 200, h: 2960, ledgeH: 1100, nicheH: 300, nicheD: 150,
+        product: 'Feature pre-wall: honed travertine below 1100, 300 mm recessed lit niche (2700K LED grazing light), vertical fluted travertine above; houses the concealed WC cistern and the bath spout supply' },
+      { id: 'amb_wallW_shower', type: 'wallPanel', x: 13040, y: 6227, z: UF, facing: 'E', w: 1425, h: 2960, t: 30 },
+      { id: 'amb_niche_candles', type: 'decor', style: 'candles', x: 12930, y: 3560, z: UF, z0: 1100 },
+      { id: 'amb_niche_bowl', type: 'decor', style: 'ceramics', x: 12930, y: 4180, z: UF, z0: 1100 },
+      { id: 'amb_niche_towels', type: 'decor', style: 'books', x: 12930, y: 5030, z: UF, z0: 1100, rot: 90 },
+      { id: 'amb_wallS', type: 'wallPanel', x: 11875, y: 6925, z: UF, facing: 'N', w: 2300, h: 2960, t: 30 },
+      { id: 'amb_wallE', type: 'wallPanel', x: 10710, y: 4540, z: UF, facing: 'W', w: 2700, h: 2960, t: 30 },
+      { id: 'amb_tub', type: 'bathtubLoop', x: 11850, y: 3720, z: UF, w: 1800, d: 800, h: 590, product: 'Villeroy & Boch Loop & Friends freestanding oval bath UBA180LOF9PD00V01, 1800 × 800 × 590 mm, White Alpin' },
+      { id: 'amb_filler', type: 'tubFiller', style: 'mettlach', x: 10822, y: 3720, z: UF, facing: 'W', mat: { metal: GOLD },
+        product: 'Villeroy & Boch Mettlach floor-standing single-lever bath mixer TVT12600300076, Brushed Gold — 140 × 140 rose, H 838 mm, spout reach 237 mm, with hand shower; needs a floor-mounted installation box set in the screed before tiling' },
+      { id: 'amb_toilet', type: 'toiletSubway3', x: 12555, y: 5000, z: UF, facing: 'E', w: 370, d: 600, h: 400, plateZ: 930, mat: { plate: GOLD },
+        product: 'Villeroy & Boch Subway 3.0 back-to-wall WC, rimless TwistFlush (4671T001), 370 × 600 × 400 mm, concealed cistern + Brushed Gold flush plate; bowl side 250 mm from the shower partition (axis 435 mm)' },
+      { id: 'amb_paper', type: 'paperHolder', x: 12420, y: 5435, z: UF, facing: 'N', zMount: 650, mat: { metal: GOLD },
+        product: 'Villeroy & Boch Elements Tender toilet-roll holder with cover TVA15101300076, Brushed Gold, 134 × 132 mm; on the partition beside the WC, roll axis 650 mm above the floor, 165 mm behind the bowl front' },
+      { id: 'amb_shower', type: 'shower', x: 12625, y: 6215, z: UF, facing: 'E', w: 1400, d: 800, glassMode: 'sliding', mat: { metal: GOLD },
+        product: 'Walk-in shower 800 × 1400 mm, full-length 2-leaf sliding glass door (fixed + sliding leaf), Brushed Gold profiles & pull handle' },
+      { id: 'amb_partition', type: 'wallPanel', x: 12625, y: 5475, z: UF, facing: 'S', w: 800, h: 2960, t: 80,
+        product: '80 mm tiled partition (stud wall) closing the north end of the shower; full height, travertine both sides' },
+      { id: 'amb_vanity', type: 'vanity', basins: 1, basinW: 700, basinD: 420, basinH: 150, x: 10995, y: 5000, z: UF, facing: 'W', w: 1700, d: 500, mat: { metal: GOLD },
+        product: '1.7 m oak vanity with one large 700 × 420 mm oval vessel basin centred on it (single wall-side mixer, Brushed Gold), worktop space both sides' },
+      { id: 'amb_mirror', type: 'mirror', x: 10740, y: 5000, z: UF, facing: 'W', w: 1500, h: 900, z0: 1150, radius: 30, mat: { frame: GOLD } },
+      // Towel radiator on the east wall behind the tub's filler end, centred on the tub axis (y 3720), above the mixer
+      { id: 'amb_radiator', type: 'towelRail', x: 10725, y: 3720, z: UF, facing: 'W', w: 450, h: 900, z0: 950, bars: 7, mat: { metal: GOLD },
+        product: 'Ladder towel radiator 450 × 900 mm, Brushed Gold, on the east wall centred on the bathtub axis (y 3495–3945), 950–1850 mm above the floor — clear above the 838 mm Mettlach mixer' },
+      // South wall beside the shower: two stacked V&B Elements Tender towel bars
+      { id: 'amb_towelbar_lo', type: 'towelBar', x: 11883, y: 6910, z: UF, facing: 'N', w: 654, zMount: 1000, mat: { metal: GOLD },
+        product: 'Villeroy & Boch Elements Tender towel bar TVA15100200076, Brushed Gold, 654 × 85 × 54 mm; ends 15 mm short of the shower track' },
+      { id: 'amb_towelbar_hi', type: 'towelBar', x: 11883, y: 6910, z: UF, facing: 'N', w: 654, zMount: 1500, towelTone: '#e4dccf', mat: { metal: GOLD },
+        product: 'Villeroy & Boch Elements Tender towel bar TVA15100200076, Brushed Gold, 654 × 85 × 54 mm' }
     ],
     bath: [
       { id: 'ba_floor', type: 'floorFinish', x: 14305, y: 5055, z: UF, w: 2260, d: 3770, mat: { floor: 'tiles' } },
@@ -339,8 +371,8 @@
       { id: 'wd_pendant', type: 'pendant', style: 'dome', x: 8450, y: 9300, z: UF, ceilingZ: 2970, drop: 650 }
     ],
     gallery: [
-      { id: 'gal_console', type: 'bookcase', x: 12275, y: 7290, z: UF, facing: 'S', w: 3000, d: 300, h: 850, lowH: 0, leds: false },
-      { id: 'gal_art', type: 'artwork', x: 12275, y: 7160, z: UF, facing: 'S', w: 1400, h: 700, zCenter: 1650, seed: 57 }
+      { id: 'gal_console', type: 'bookcase', x: 11975, y: 7290, z: UF, facing: 'S', w: 2400, d: 300, h: 850, lowH: 0, leds: false },
+      { id: 'gal_art', type: 'artwork', x: 11975, y: 7160, z: UF, facing: 'S', w: 1400, h: 700, zCenter: 1650, seed: 57 }
     ],
     balcony: [
       { id: 'bal_lounge', type: 'outdoorLounge', x: 3800, y: 4300, z: UF, facing: 'E', w: 2200 },
@@ -411,7 +443,12 @@
       { id: 'magm_tvslab', type: 'wallPanel', x: 7990, y: 3200, z: UF, facing: 'S', w: 950, h: 2900, t: 30, mat: { panel: 'stone2' } },
       { id: 'magm_tv', type: 'tv', x: 7990, y: 3240, z: UF, facing: 'S', w: 900, z0: 1150 },
       { id: 'magm_cur1', type: 'curtain', x: 9520, y: 3270, z: UF, facing: 'S', w: 1900, h: 2850, sheer: true },
-      { id: 'magm_cur2', type: 'curtain', x: 7000, y: 3270, z: UF, facing: 'S', w: 880, h: 2850 }
+      { id: 'magm_cur2', type: 'curtain', x: 7000, y: 3270, z: UF, facing: 'S', w: 880, h: 2850 },
+      // dresser on the west wall where the old bathroom door was
+      { id: 'am_dresser', type: 'tvConsole', x: 10330, y: 4900, z: UF, facing: 'E', w: 1400, d: 450, h: 780 },
+      { id: 'am_dresser_mirror', type: 'mirror', round: true, x: 10560, y: 4900, z: UF, facing: 'E', w: 800, h: 800, z0: 1150 },
+      { id: 'am_dresser_vase', type: 'decor', style: 'vaseBranch', x: 10330, y: 4600, z: UF, z0: 780 },
+      { id: 'am_dresser_lamp', type: 'tableLamp', x: 10330, y: 5350, z: UF, z0: 780 }
     ],
     wardrobe: [
       { id: 'magw_runE', type: 'wardrobe', style: 'glass', x: 6815, y: 9160, z: UF, facing: 'W', w: 4060, d: 600, h: 2750, mat: { carcass: 'woodDark' } },

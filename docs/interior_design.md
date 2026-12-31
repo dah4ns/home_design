@@ -81,7 +81,7 @@ own fields are layered on top:
 | `changes` | only the fork's own list; index.html shows the parent's under "Inherited changes" |
 
 `ProjectVersion.byId()`, `.version` and `.list` always return the resolved (merged) version.
-Example: `alt_master_bedW` forks `alt_master` and re-plans only the bedroom furniture.
+Example: `alt_master_bedW` (bed on the west wall) only re-plans the master-bedroom furniture on top of base; a fork would add `extends: 'alt_master_bedW'`.
 
 Model types added for the master bath: `toiletSubway3` (V&B Subway 3.0 back-to-wall WC, `plateZ` =
 height of the flush plate), `featureWall` (pre-wall with a lit niche: `w`, `d`, `h`, `ledgeH`, `nicheH`,
@@ -117,7 +117,7 @@ drag-and-drop configurator is still available from the header button **🧩 Lega
   - **F fit**, **Esc clear**, wheel to zoom, drag to pan.
 - **Options:** layers (design, joinery, pendants in plan, dimensions, grid, labels), rendered or line-drawing style,
   and elevation depth (whole room, or only items within 1.2 m of the wall).
-- **Deep links:** `furniture_layout.html?pv=alt_master&floor=upper&room=1.02&view=N&design=pines&select=amb_tub`.
+- **Deep links:** `furniture_layout.html?pv=base&floor=upper&room=1.02&view=N&design=pines&select=amb_tub`.
   Add `&qa=1` to run the built-in self-test, which writes results to `#d2-qa`.
 - **Room data:** room polygons come from `data/rooms.js`, which `tools/geometry/export_rooms.mjs` generates from the
   model survey. Regenerate it after any change to the base walls.

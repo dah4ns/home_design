@@ -1012,7 +1012,10 @@
     g.add(slab(roundedRectShape(w + 20, d + 20, 8), 30, M('top', 'stone'), h - 30, 3));
     for (var b = 0; b < basins; b++) {
       var bx = basins === 1 ? 0 : (b === 0 ? -w / 4 : w / 4);
-      g.add(lathe([[0, 0], [180, 0], [200, 140], [190, 145], [170, 10], [0, 12]], M('basin', 'ceramic'), bx, 30, h, 48));
+      var bas = lathe([[0, 0], [180, 0], [200, 140], [190, 145], [170, 10], [0, 12]], M('basin', 'ceramic'), bx, 30, h, 64);
+      // optional basin size (default Ø400 round vessel): basinW along the vanity, basinD front-to-back
+      if (it.basinW || it.basinD) bas.scale.set((it.basinW || 400) / 400, (it.basinD || 400) / 400, it.basinH ? it.basinH / 145 : 1);
+      g.add(bas);
       g.add(tube([[bx, -d / 2 + 40, h], [bx, -d / 2 + 40, h + 220], [bx, -d / 2 + 150, h + 240]], 12, M('metal')));
     }
     return g;
