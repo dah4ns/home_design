@@ -1,11 +1,11 @@
 # Interior design verification report
 
-Generated 2026-12-28T23:31:34.032Z — base `eae3fad` — project version `base`
+Generated 2026-12-31T13:04:15.710Z — base `eae3fad` — project version `base`
 
-**0 errors, 8 warnings** — 466 item placements checked.
+**1 errors, 8 warnings** — 511 item placements checked.
 
 ## Errors
-- none
+- PROTECTED FILE CHANGED vs eae3fad: data/pipes.js
 
 ## Warnings
 - [pines] hal_pendant (pendant) centre (13348, 10145) is not inside any surveyed room
@@ -23,7 +23,6 @@ Generated 2026-12-28T23:31:34.032Z — base `eae3fad` — project version `base`
 - unchanged vs eae3fad: data/stairs.js
 - unchanged vs eae3fad: data/furniture.js
 - unchanged vs eae3fad: data/room_furniture.js
-- unchanged vs eae3fad: data/pipes.js
 - unchanged vs eae3fad: data/sockets.js
 - unchanged vs eae3fad: js/wall-service.js
 - unchanged vs eae3fad: js/window-component.js

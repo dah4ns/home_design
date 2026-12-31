@@ -1,7 +1,7 @@
 {
  "meta": {
   "generatedBy": "tools/geometry/dump_geometry.mjs",
-  "generatedAt": "2026-12-28T23:31:49.369Z",
+  "generatedAt": "2026-12-29T13:21:55.866Z",
   "units": "mm",
   "axes": "X: East(-285) -> West(20705); Y: North(-290) -> South(21130); Z up. \"N wall\" of a room = boundary at its min-Y edge, \"S\" = max-Y, \"E\" = min-X, \"W\" = max-X.",
   "levels": {
@@ -11392,21 +11392,16 @@
         {
          "type": "door",
          "id": "D_FW5_1",
-         "from": 4560,
-         "to": 5460,
+         "from": 5940,
+         "to": 6840,
          "block": true
         }
        ],
        "freeFullHeight": [
         {
          "from": 3170,
-         "to": 4560,
-         "length": 1390
-        },
-        {
-         "from": 5460,
-         "to": 6940,
-         "length": 1480
+         "to": 5940,
+         "length": 2770
         }
        ],
        "freeBelowWindowSill": []
@@ -11519,21 +11514,16 @@
         {
          "type": "door",
          "id": "D_FW5_1",
-         "from": 4560,
-         "to": 5460,
+         "from": 5940,
+         "to": 6840,
          "block": true
         }
        ],
        "freeFullHeight": [
         {
          "from": 3170,
-         "to": 4560,
-         "length": 1390
-        },
-        {
-         "from": 5460,
-         "to": 6940,
-         "length": 1480
+         "to": 5940,
+         "length": 2770
         }
        ],
        "freeBelowWindowSill": []
@@ -11588,12 +11578,20 @@
        "length": 2360,
        "type": "wall",
        "target": "FW_2a",
-       "items": [],
+       "items": [
+        {
+         "type": "door-swing",
+         "id": "D_FW5_1",
+         "from": 10695,
+         "to": 11595,
+         "block": true
+        }
+       ],
        "freeFullHeight": [
         {
-         "from": 10695,
+         "from": 11595,
          "to": 13055,
-         "length": 2360
+         "length": 1460
         }
        ],
        "freeBelowWindowSill": []
@@ -14193,10 +14191,10 @@
      "axis": "y",
      "center": [
       10635,
-      5010
+      6390
      ],
-     "alongStart": 4560,
-     "alongEnd": 5460,
+     "alongStart": 5940,
+     "alongEnd": 6840,
      "width": 900,
      "height": 2100,
      "zBottom": 3330,
@@ -14214,16 +14212,16 @@
       "W (+x)"
      ],
      "swing": {
-      "swingDir": -1,
-      "hingeStart": true,
-      "hingeAt": "y=4560",
-      "opensInto": "1.01",
+      "swingDir": 1,
+      "hingeStart": false,
+      "hingeAt": "y=6840",
+      "opensInto": "1.02",
       "leafMm": 900,
       "clearZone": {
-       "x0": 9675,
-       "x1": 10575,
-       "y0": 4560,
-       "y1": 5460
+       "x0": 10695,
+       "x1": 11595,
+       "y0": 5940,
+       "y1": 6840
       },
       "source": "walls.js swingDir/hingeStart (as drawn by plumbing-2d.js)"
      }
