@@ -537,6 +537,12 @@
             cursor: not-allowed;
         }
 
+        .mini-btn.toggle-active {
+            background: rgba(245, 158, 11, 0.22);
+            border-color: rgba(245, 158, 11, 0.72);
+            color: #fde68a;
+        }
+
         .view2d-tabs {
             display: inline-flex;
             align-items: center;
@@ -2304,6 +2310,7 @@
                 <div class="pane-toolbar">
                     <span class="pane-title">🧊 3D Room Cutaway <span class="meta-tag">(Drag: Orbit • Shift/Right: Pan • Wheel: Zoom)</span></span>
                     <div class="pane-actions">
+                        <button type="button" class="mini-btn" id="cam-toggle-walls-btn" aria-pressed="true" title="Hide or show 3D room walls for an unobstructed view of pipes &amp; ducts">🧱 Walls: ON</button>
                         <button type="button" class="mini-btn" id="cam-iso-btn">Iso</button>
                         <button type="button" class="mini-btn" id="cam-layers-btn">Layers</button>
                         <button type="button" class="mini-btn" id="cam-ceiling-btn">Ceiling</button>

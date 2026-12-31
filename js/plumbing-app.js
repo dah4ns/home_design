@@ -38,6 +38,7 @@
         layoutMode: 'split', // 'split' | '2d' | '3d'
         roomScopeId: '1.02_1.03',
         showFloorBelow: true,
+        showWalls3D: true,
         cutWallsLow: true,
         ghostWalls: false,
         showDrawingLabels: false, // Clean drawings by default (toggleable)
@@ -4182,6 +4183,26 @@
         showToast('Finished active chain');
     });
 
+    function syncShowWalls3DUI() {
+        const btn = document.getElementById('cam-toggle-walls-btn');
+        if (!btn) return;
+        const wallsOn = state.showWalls3D !== false;
+        btn.textContent = wallsOn ? '🧱 Walls: ON' : '🧱 Walls: OFF';
+        btn.classList.toggle('toggle-active', !wallsOn);
+        btn.setAttribute('aria-pressed', wallsOn ? 'true' : 'false');
+    }
+
+    function setShowWalls3D(enabled) {
+        state.showWalls3D = !!enabled;
+        syncShowWalls3DUI();
+        render3D();
+        scheduleSaveLocation(true);
+    }
+
+    document.getElementById('cam-toggle-walls-btn').addEventListener('click', () => {
+        setShowWalls3D(state.showWalls3D === false);
+    });
+
     document.getElementById('cam-iso-btn').addEventListener('click', () => { fit3DToScope('iso'); scheduleSaveLocation(true); });
     document.getElementById('cam-layers-btn').addEventListener('click', () => { fit3DToScope('layers'); scheduleSaveLocation(true); });
     document.getElementById('cam-ceiling-btn').addEventListener('click', () => { fit3DToScope('ceiling'); scheduleSaveLocation(true); });
@@ -4976,6 +4997,7 @@
                 }
             },
             showFloorBelow: Boolean(state.showFloorBelow),
+            showWalls3D: state.showWalls3D !== false,
             cutWallsLow: Boolean(state.cutWallsLow),
             ghostWalls: Boolean(state.ghostWalls),
             showDrawingLabels: Boolean(state.showDrawingLabels),
@@ -5135,6 +5157,10 @@
                     if (el) el.checked = saved[prop];
                 }
             });
+            if (typeof saved.showWalls3D === 'boolean') {
+                state.showWalls3D = saved.showWalls3D;
+                syncShowWalls3DUI();
+            }
             if (typeof saved.showDrawingLabels === 'boolean') {
                 state.showDrawingLabels = saved.showDrawingLabels;
                 const chk = document.getElementById('toggle-drawing-labels');

@@ -377,6 +377,7 @@
         // B. ROOM WALLS (WITH TRUE DOOR & WINDOW OPENING CUTOUTS) + WALL-PROJECTED FLOOR BUILDUP HIGHLIGHTS
         let labelAnchorPtUpper = null;
         let labelAnchorPtLower = null;
+        if (state.showWalls3D !== false) {
         ALL_WALLS.forEach(w => {
             if (w.id === 'WALL_BAND') return;
             if (!wallOverlapsScope(w, sc)) return;
@@ -631,6 +632,7 @@
                 }
             });
         });
+        }
 
         if (state.showDrawingLabels && labelAnchorPtUpper && state.showWallLayerGuides && sc.floor !== 'ground' && sc.floor !== 'basement') {
             hudLabels.push({ pt: [labelAnchorPtUpper[0], labelAnchorPtUpper[1], 3330], text: '+3.33m Flooring (2 cm)', color: '#fbbf24' });
@@ -827,7 +829,7 @@
         hudCtx.restore();
 
         document.getElementById('gl-info-hud').textContent =
-            `Room: ${sc.code} • Concrete: ${state.showConcreteSolid ? 'SOLID' : 'OFF'} • Wall Guides: ${state.showWallLayerGuides ? 'ON' : 'OFF'} • ${totalPipeTris} pipe tris`;
+            `Room: ${sc.code} • Walls: ${state.showWalls3D === false ? 'OFF' : (state.ghostWalls ? 'X-RAY' : (state.cutWallsLow ? 'LOW' : 'FULL'))} • Concrete: ${state.showConcreteSolid ? 'SOLID' : 'OFF'} • Wall Guides: ${state.showWallLayerGuides ? 'ON' : 'OFF'} • ${totalPipeTris} pipe tris`;
     }
 
         return {
