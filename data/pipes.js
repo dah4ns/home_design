@@ -746,90 +746,231 @@
         }
     ];
 
-    // Default starter layout (sewage starts empty — sewage pipes are routed inside the floor insulation layer
-    // and vertical floor connections terminate at screed top: +3,310 mm upper / -20 mm lower, never above finished floor).
+    // =========================================================================
+    // UPPER BATHROOMS (1.02 + 1.03) — COLD / HOT / CIRCULATION / SEWAGE DESIGN
+    // Valid for project versions `base` and `alt_master_bedW` (identical bathrooms). See docs/water_upper_floor.md.
+    //
+    // Fixed by the owner, never move:
+    //   water riser   x 12,154, y 4,283 / 4,373 / 4,463 (hot / circulation / cold), in the open floor of 1.02
+    //   sewage drop A x 12,958, y 3,267 (Ø110, in the 1.02 pre-wall)
+    //   sewage drop B x 13,996, y 4,344 (Ø110, in the floor of 1.03)
+    // Sewage first: gravity runs at 2 %, Ø110 for WCs and Ø50 for the rest, joined with 45° branches. Ø110 rests on the
+    // concrete at the drops (centre 3,215). Floor connections end at the screed top (3,310).
+    // Water second: in the floor insulation, up a wall only at the tap. It never crosses a Ø110 pipe and passes UNDER the
+    // Ø50 drains; between water pipes, hot passes over cold and circulation over both, inside the 8 cm layer.
+    // =========================================================================
+
+    // Polyline → consecutive segments sharing system / Ø / lagging. Points are [x, y, z] in mm.
+    function waterRun(idBase, system, diameterMm, laggingMm, label, points) {
+        const segs = [];
+        for (let i = 0; i + 1 < points.length; i++) {
+            const a = points[i], b = points[i + 1];
+            const isVertical = a[0] === b[0] && a[1] === b[1];
+            const seg = {
+                id: `${idBase}_${i + 1}`,
+                system,
+                p1: a.slice(),
+                p2: b.slice(),
+                diameterMm,
+                kind: isVertical ? 'wall_riser' : (Math.max(a[2], b[2]) > 3330 ? 'wall_run' : 'branch'),
+                label
+            };
+            if (laggingMm > 0) seg.laggingMm = laggingMm;
+            segs.push(seg);
+        }
+        return segs;
+    }
+
+    function riserPipe(id, system, y, diameterMm, laggingMm, label) {
+        return {
+            id, system, p1: [12154, y, 3190], p2: [12154, y, 2840], diameterMm, laggingMm, kind: 'floor_penetration',
+            slotGroupId: 'SLOT_WATER_UP', slotAxis: 'y', slotPitchMm: 90,
+            customSlotPitch: true, // keep the owner's spacing; never auto-respaced
+            label
+        };
+    }
+
+    function sewageDrop(id, x, y, label) {
+        return { id, system: 'sewage', p1: [x, y, 3215], p2: [x, y, 2840], diameterMm: 110, kind: 'floor_penetration', label };
+    }
+
+    // Gravity run at 2 %: `points` go downstream [x, y]; heights are computed back from the outlet height.
+    // `stubTop` adds the vertical floor connection at the upstream end.
+    function drainRun(idBase, diameterMm, outletZ, label, points, stubTop) {
+        const z = [outletZ];
+        for (let i = points.length - 2; i >= 0; i--) {
+            z.unshift(z[0] + 0.02 * Math.hypot(points[i][0] - points[i + 1][0], points[i][1] - points[i + 1][1]));
+        }
+        const at = (i) => [points[i][0], points[i][1], Math.round(z[i] * 10) / 10];
+        const segs = points.slice(1).map((_, i) => ({
+            id: `${idBase}_${i + 1}`, system: 'sewage', p1: at(i), p2: at(i + 1), diameterMm, kind: 'branch', label
+        }));
+        if (stubTop) {
+            segs.unshift({
+                id: `${idBase}_UP`, system: 'sewage', p1: [points[0][0], points[0][1], stubTop], p2: at(0), diameterMm,
+                kind: 'riser', label: `${label}: floor connection`
+            });
+        }
+        return segs;
+    }
+
+    function sewageFitting(id, type, diameterMm, secondaryDiameterMm, pos, yawDeg, flip, label) {
+        return { id, type, system: 'sewage', diameterMm, secondaryDiameterMm, pos, yawDeg, flip, label };
+    }
+
+    // Water pipe centres in the floor: lagging rests on the concrete (3,160). A hot or circulation pipe crossing a cold
+    // one is lifted over it with a 10 mm gap and still ends at or below the top of the insulation (3,240).
+    const Z_COLD = 3176;   // up to Ø20 + 6 mm lagging
+    const Z_COLD25 = 3179; // Ø25 + 6 mm lagging
+    const Z_HOT25 = 3182;  // Ø25 + 9 mm lagging
+    const Z_HOT = 3179;   // up to Ø20 + 9 mm lagging
+    const Z_CIRC = 3177;  // Ø16 + 9 mm lagging
+
     const defaultPipes = [
         {
-            id: 'PIPE_WATER_102',
-            name: '1.02 Łazienka — 3-Pipe Water Riser (Cold / Hot / Recirculation)',
+            id: 'PIPE_WATER_UP_RISER',
+            name: 'Upper bathrooms — Water riser & mains in the floor',
             system: 'water_bundle',
             roomId: '1.02',
             floor: 'first',
             material: 'pex_ppr_water',
             colorHex: '#2563eb',
+            segments: [].concat(
+                riserPipe('W_RISER_HOT', 'hot_water', 4283, 20, 20, 'Hot riser from 0.03 Kotłownia (fixed position)'),
+                riserPipe('W_RISER_CIRC', 'recirculation', 4373, 20, 4, 'Circulation riser to 0.03 Kotłownia (fixed position)'),
+                riserPipe('W_RISER_COLD', 'cold_water', 4463, 20, 9, 'Cold riser from 0.03 Kotłownia (fixed position)'),
+                // East → 1.02 bath mixer & basin
+                waterRun('ME_H', 'hot_water', 16, 9, 'Hot east main in the floor', [
+                    [12154, 4283, 3190], [12040, 4283, Z_HOT], [10765, 4283, Z_HOT]]),
+                waterRun('ME_C', 'cold_water', 20, 6, 'Cold east main in the floor', [
+                    [12154, 4463, 3190], [12060, 4463, Z_COLD], [10880, 4463, Z_COLD]]),
+                // South, then west between the 1.02 WC and shower → 1.02 shower & WC, all of 1.03
+                waterRun('MS_H', 'hot_water', 25, 9, 'Hot south main in the floor', [
+                    [12154, 4283, 3190], [12274, 4283, Z_HOT25], [12274, 5240, Z_HOT25], [13030, 5240, Z_HOT25]]),
+                waterRun('MS_H2', 'hot_water', 20, 9, 'Hot main to 1.03 in the floor', [[13030, 5240, Z_HOT25], [13180, 5240, Z_HOT], [13400, 5240, Z_HOT]]),
+                waterRun('MS_H3', 'hot_water', 16, 9, 'Hot to the 1.03 shower, in the floor', [
+                    [13400, 5240, Z_HOT], [13640, 5240, Z_HOT], [13935, 5535, Z_HOT], [15415, 5535, Z_HOT]]),
+                waterRun('MS_R', 'recirculation', 16, 9, 'Circulation main in the floor', [
+                    [12154, 4373, 3190], [12214, 4373, Z_CIRC], [12214, 5340, Z_CIRC], [13460, 5340, Z_CIRC]]),
+                waterRun('MS_C', 'cold_water', 25, 6, 'Cold south main in the floor', [
+                    [12154, 4463, 3190], [12154, 4560, Z_COLD25], [12154, 5420, Z_COLD25], [12960, 5420, Z_COLD25], [13340, 5420, Z_COLD25]]),
+                waterRun('MS_C2', 'cold_water', 20, 6, 'Cold to the 1.03 WC & shower, in the floor', [
+                    [13340, 5420, Z_COLD25], [13520, 5420, Z_COLD], [13745, 5645, Z_COLD], [15335, 5645, Z_COLD]])
+            )
+        },
+        {
+            id: 'PIPE_WATER_UP_102',
+            name: '1.02 Łazienka — Water tap connections',
+            system: 'water_bundle',
+            roomId: '1.02',
+            floor: 'first',
+            material: 'pex_ppr_water',
+            colorHex: '#2563eb',
+            segments: [].concat(
+                // Bath mixer: floor box, no wall pipe at all
+                waterRun('A_H_BATH', 'hot_water', 16, 9, 'Bath mixer: hot, in the floor', [[10765, 4283, Z_HOT], [10765, 3690, Z_HOT], [10822, 3690, Z_HOT]]),
+                waterRun('A_C_BATH', 'cold_water', 16, 6, 'Bath mixer: cold, in the floor', [[10880, 4463, Z_COLD], [10880, 3760, Z_COLD], [10822, 3760, Z_COLD]]),
+                waterRun('A_H_TUB', 'hot_water', 16, 0, 'Bath mixer floor box: hot', [[10822, 3690, Z_HOT], [10822, 3690, 3330]]),
+                waterRun('A_C_TUB', 'cold_water', 16, 0, 'Bath mixer floor box: cold', [[10822, 3760, Z_COLD], [10822, 3760, 3330]]),
+                // Single basin in the middle of the vanity (y 5,000): straight up on both sides of its drain
+                waterRun('A_H_B', 'hot_water', 16, 6, 'Basin: hot (left)', [[10765, 4283, Z_HOT], [10765, 4950, Z_HOT], [10708, 4950, Z_HOT], [10708, 4950, 3950], [10760, 4950, 3950]]),
+                waterRun('A_C_B', 'cold_water', 16, 6, 'Basin: cold (right)', [[10880, 4463, Z_COLD], [10880, 5050, Z_COLD], [10708, 5050, Z_COLD], [10708, 5050, 3870], [10760, 5050, 3870]]),
+                // Shower & WC cistern: up in the pre-wall between the cistern frame and the shower
+                waterRun('A_H_SH', 'hot_water', 16, 6, 'Shower mixer: hot (left)', [
+                    [13030, 5240, Z_HOT25], [13030, 5290, Z_HOT25], [13030, 5290, 4290], [13040, 5450, 4290], [13040, 6290, 4290], [13040, 6290, 4380], [13015, 6290, 4380]]),
+                waterRun('A_C_UP', 'cold_water', 20, 6, 'WC & shower: cold riser', [[12960, 5420, Z_COLD25], [12960, 5420, 4230]]),
+                waterRun('A_C_WC', 'cold_water', 16, 0, 'WC cistern: cold', [[12960, 5420, 4230], [12960, 5210, 4230]]),
+                waterRun('A_C_SH', 'cold_water', 16, 6, 'Shower mixer: cold (right)', [
+                    [12960, 5420, 4230], [12960, 5420, 4380], [13040, 5420, 4380], [13040, 6140, 4380], [13015, 6140, 4380]])
+            )
+        },
+        {
+            id: 'PIPE_WATER_UP_103',
+            name: '1.03 Łazienka — Water tap connections',
+            system: 'water_bundle',
+            roomId: '1.03',
+            floor: 'first',
+            material: 'pex_ppr_water',
+            colorHex: '#2563eb',
+            segments: [].concat(
+                // Bath mixer & basin: north between FW_3 and drop B, in the floor
+                waterRun('B_C_N', 'cold_water', 16, 6, 'Cold to the 1.03 bath mixer & basin, in the floor', [
+                    [13340, 5420, Z_COLD25], [13340, 5390, Z_COLD], [13340, 4117, Z_COLD], [15250, 4117, Z_COLD], [15250, 3900, Z_COLD], [15419, 3900, Z_COLD]]),
+                waterRun('B_H_N', 'hot_water', 16, 9, 'Hot to the 1.03 bath mixer & basin, in the floor', [
+                    [13400, 5240, Z_HOT], [13400, 4400, Z_HOT], [13400, 4172, Z_HOT], [15340, 4172, Z_HOT], [15340, 3960, Z_HOT], [15419, 3960, Z_HOT]]),
+                waterRun('B_R_N', 'recirculation', 16, 6, 'Circulation from the 1.03 basin, in the floor', [
+                    [15419, 4030, Z_CIRC], [15400, 4030, Z_CIRC], [15400, 4227, Z_CIRC], [13460, 4227, Z_CIRC], [13460, 5340, Z_CIRC]]),
+                // Bath mixer: up on the 1.03 side of FW_3, right behind the bath (shallow chase under the tiles)
+                waterRun('B_H_TUB', 'hot_water', 16, 6, '1.03 bath mixer: hot', [
+                    [13400, 4400, Z_HOT], [13215, 4400, Z_HOT], [13215, 3967, Z_HOT], [13178, 3967, Z_HOT], [13178, 3967, 4090], [13200, 3967, 4090]]),
+                waterRun('B_C_TUB', 'cold_water', 16, 6, '1.03 bath mixer: cold', [
+                    [13340, 4117, Z_COLD], [13178, 4117, Z_COLD], [13178, 4117, 4090], [13200, 4117, 4090]]),
+                // Basin: up behind the vanity; circulation starts at the hot valve
+                waterRun('B_H_VAN', 'hot_water', 16, 6, '1.03 basin: hot', [[15419, 3960, Z_HOT], [15419, 3960, 3950], [15419, 3840, 3950], [15375, 3840, 3950]]),
+                waterRun('B_C_VAN', 'cold_water', 16, 6, '1.03 basin: cold', [[15419, 3900, Z_COLD], [15419, 3900, 3870], [15419, 3740, 3870], [15375, 3740, 3870]]),
+                waterRun('B_R_VAN', 'recirculation', 16, 6, 'Circulation: starts at the 1.03 basin valve (single loop)', [[15419, 3960, 3950], [15419, 4030, 3950], [15419, 4030, Z_CIRC]]),
+                // WC & shower: up in the WC pre-wall, right beside the tray
+                waterRun('B_H_SH', 'hot_water', 16, 6, '1.03 shower mixer: hot (left)', [
+                    [15415, 5535, Z_HOT], [15415, 5535, 4370], [15419, 5650, 4370], [15419, 6410, 4370], [15419, 6410, 4450], [15395, 6410, 4450]]),
+                waterRun('B_C_UP', 'cold_water', 20, 6, '1.03 WC & shower: cold riser', [[15335, 5645, Z_COLD], [15335, 5645, 4230]]),
+                waterRun('B_C_WC', 'cold_water', 16, 0, '1.03 WC cistern: cold', [[15335, 5645, 4230], [15335, 5480, 4230]]),
+                waterRun('B_C_SH', 'cold_water', 16, 6, '1.03 shower mixer: cold (right)', [
+                    [15335, 5645, 4230], [15335, 5645, 4450], [15419, 5645, 4450], [15419, 6260, 4450], [15395, 6260, 4450]])
+            )
+        },
+        {
+            id: 'PIPE_SEWAGE_UP_A',
+            name: 'Sewage drop A — 1.02 WC, shower, basin, bath + 1.03 bath',
+            system: 'sewage',
+            roomId: '1.02',
+            floor: 'first',
+            material: 'pvc_u_kg_orange',
+            colorHex: '#ea580c',
+            segments: [].concat(
+                sewageDrop('S_DROP_A', 12958, 3267, 'Ø110 drop into 0.03 Kotłownia (fixed position)'),
+                drainRun('SA_WC', 110, 3215, '1.02 WC Ø110, 2 %', [[12958, 5000], [12958, 4600], [12958, 3900], [12958, 3590], [12958, 3267]], 3310),
+                drainRun('SA_SH', 50, 3241.7, '1.02 shower Ø50, 2 %', [[12965, 6215], [12965, 5640], [12840, 5515], [12840, 4718], [12958, 4600]], 3310),
+                drainRun('SA_BASIN', 50, 3227.7, '1.02 basin Ø50, 2 %', [[10705, 5000], [11858, 5000], [12958, 3900]], 3310),
+                drainRun('SA_BATH', 50, 3221.5, '1.02 bath Ø50, 2 %', [[11850, 3720], [12828, 3720], [12958, 3590]], 3310),
+                drainRun('SA_BATH103', 50, 3221.5, '1.03 bath Ø50, 2 %', [[13572, 4042], [13410, 4042], [12958, 3590]], 3310)
+            ),
+            fittings: [
+                sewageFitting('SF_A_SH', 'wye_45', 110, 50, [12958, 4600, 3242], 90, false, '45° branch 110/50: 1.02 shower'),
+                sewageFitting('SF_A_BASIN', 'wye_45', 110, 50, [12958, 3900, 3228], 90, false, '45° branch 110/50: 1.02 basin'),
+                sewageFitting('SF_A_BATHS', 'cross_45', 110, 50, [12958, 3590, 3222], 90, false, 'Double 45° branch 110/50/50: both baths')
+            ]
+        },
+        {
+            id: 'PIPE_SEWAGE_UP_B',
+            name: 'Sewage drop B — 1.03 WC, shower, basin',
+            system: 'sewage',
+            roomId: '1.03',
+            floor: 'first',
+            material: 'pvc_u_kg_orange',
+            colorHex: '#ea580c',
+            segments: [].concat(
+                sewageDrop('S_DROP_B', 13996, 4344, 'Ø110 drop into 0.03 Kotłownia (fixed position)'),
+                drainRun('SB_WC', 110, 3215, '1.03 WC Ø110, 2 %', [[15355, 5262], [14914, 5262], [14700, 5048], [14216, 4564], [13996, 4344]], 3310),
+                drainRun('SB_SH', 50, 3234.9, '1.03 shower Ø50, 2 %', [[15345, 6335], [14700, 5690], [14700, 5048]], 3310),
+                drainRun('SB_BASIN', 50, 3221.2, '1.03 basin Ø50, 2 %', [[15425, 3790], [15290, 3790], [14516, 4564], [14216, 4564]], 3310)
+            ),
+            fittings: [
+                sewageFitting('SF_B_SH', 'wye_45', 110, 50, [14700, 5048, 3235], 45, false, '45° branch 110/50: 1.03 shower'),
+                sewageFitting('SF_B_BASIN', 'wye_45', 110, 50, [14216, 4564, 3221], 45, true, '45° branch 110/50: 1.03 basin')
+            ]
+        },
+        {
+            // Same x / y as drop B: straight down through 0.03 and out through the ground-floor slab (-220..-420)
+            id: 'PIPE_SEWAGE_STACK_B',
+            name: 'Sewage stack B — 0.03 Kotłownia, straight below drop B',
+            system: 'sewage',
+            roomId: '0.03',
+            floor: 'ground',
+            material: 'pvc_u_kg_orange',
+            colorHex: '#ea580c',
             segments: [
-                {
-                    id: 'W_DROP_COLD',
-                    system: 'cold_water',
-                    p1: [12920, 3410, 3200],
-                    p2: [12920, 3410, 2400],
-                    diameterMm: 20,
-                    kind: 'floor_penetration',
-                    slotGroupId: 'SLOT_WATER_102',
-                    slotAxis: 'y',
-                    slotPitchMm: 90,
-                    label: 'Cold Water Ø20 vertical drop (3-pipe slot into 0.03 Kotłownia)'
-                },
-                {
-                    id: 'W_DROP_HOT',
-                    system: 'hot_water',
-                    p1: [12920, 3500, 3200],
-                    p2: [12920, 3500, 2400],
-                    diameterMm: 20,
-                    kind: 'floor_penetration',
-                    slotGroupId: 'SLOT_WATER_102',
-                    slotAxis: 'y',
-                    slotPitchMm: 90,
-                    label: 'Hot Water Ø20 vertical drop (3-pipe slot into 0.03 Kotłownia)'
-                },
-                {
-                    id: 'W_DROP_RECIRC',
-                    system: 'recirculation',
-                    p1: [12920, 3590, 3200],
-                    p2: [12920, 3590, 2400],
-                    diameterMm: 16,
-                    kind: 'floor_penetration',
-                    slotGroupId: 'SLOT_WATER_102',
-                    slotAxis: 'y',
-                    slotPitchMm: 90,
-                    label: 'Recirculation Ø16 vertical return (3-pipe slot into 0.03 Kotłownia)'
-                },
-                {
-                    id: 'W_BR_COLD',
-                    system: 'cold_water',
-                    p1: [12920, 3410, 3200],
-                    p2: [11350, 3410, 3200],
-                    diameterMm: 20,
-                    kind: 'branch',
-                    label: 'Cold Water Ø20 branch inside 8 cm insulation'
-                },
-                {
-                    id: 'W_BR_HOT',
-                    system: 'hot_water',
-                    p1: [12920, 3500, 3200],
-                    p2: [11350, 3500, 3200],
-                    diameterMm: 20,
-                    kind: 'branch',
-                    label: 'Hot Water Ø20 branch inside 8 cm insulation'
-                },
-                {
-                    id: 'W_BR_RECIRC',
-                    system: 'recirculation',
-                    p1: [12920, 3590, 3200],
-                    p2: [11350, 3590, 3200],
-                    diameterMm: 16,
-                    kind: 'branch',
-                    label: 'Recirculation Ø16 return inside 8 cm insulation'
-                },
-                {
-                    id: 'W_STUB_HOT_BASIN',
-                    system: 'hot_water',
-                    p1: [11850, 3500, 3200],
-                    p2: [11850, 3240, 3200],
-                    diameterMm: 20,
-                    kind: 'branch',
-                    label: 'Hot Water Ø20 basin branch (arches over Cold Water Ø20)'
-                }
+                { id: 'STACK_B', system: 'sewage', p1: [13996, 4344, 2840], p2: [13996, 4344, -165], diameterMm: 110, kind: 'riser', label: 'Ø110 vertical stack, upper drop to ground-floor drop' },
+                { id: 'GROUND_DROP_B', system: 'sewage', p1: [13996, 4344, -165], p2: [13996, 4344, -520], diameterMm: 110, kind: 'floor_penetration', label: 'Ø110 drop through the ground-floor slab, directly below drop B' }
             ]
         }
     ];

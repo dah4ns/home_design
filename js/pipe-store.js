@@ -939,6 +939,176 @@
         }
     }());
 
+    // One-time activation of the upper-bathroom water & sewage design (data/pipes.js) for browsers that already hold
+    // saved pipes: existing MEP setups stay untouched and selectable, the design becomes a new active setup.
+    // The owner's own water riser and sewage drops through the slab are kept as drawn; the design only connects to them.
+    // Also carried over: sewage, recuperation, equipment, and water pipes below the upper slab.
+    (function activateUpperWaterDesignOnce() {
+        const MIGRATION_KEY = 'jetski_pipe_migration_upper_water_v4';
+        const DESIGN_VERSION_ID = 'VER_upper_water_v4';
+        const EQUIPMENT_TYPES = ['hp_nibe_s1157', 'hp_tank_bast9030', 'hp_buffer_ukv100', 'ws_ecowater_400_boost'];
+        const V1_VALVES = ['V_MAIN_C', 'V_MAIN_H', 'V_MAIN_R'];
+        const isWater = (sys) => Boolean(getSystemSpec(sys).isWater);
+
+        // Replace the seed water riser and sewage drops by the saved ones (position and size exactly as drawn by the
+        // owner) and connect the design to them. Returns the adopted segments so they are not carried over twice.
+        function adoptFixedPipes(design, previous) {
+            const all = previous.flatMap(p => p.segments || []);
+            const seeds = design.flatMap(p => p.segments).filter(g => /^(W_RISER|S_DROP)_/.test(g.id));
+            const find = (seed) => all
+                .filter(g => g.system === seed.system && Math.hypot(g.p1[0] - g.p2[0], g.p1[1] - g.p2[1]) < 1 &&
+                    Math.min(g.p1[2], g.p2[2]) < CONCRETE_Z_BOT && Math.max(g.p1[2], g.p2[2]) > CONCRETE_Z_TOP)
+                .map(g => ({ g, d: Math.hypot(g.p1[0] - seed.p1[0], g.p1[1] - seed.p1[1]) }))
+                .filter(c => c.d <= (seed.system === 'sewage' ? 40 : 5))
+                .sort((a, b) => a.d - b.d).map(c => c.g)[0];
+            const saved = seeds.map(find);
+            const riserComplete = seeds.every((seed, i) => seed.system === 'sewage' || saved[i]);
+            const adopted = [];
+            seeds.forEach((seed, i) => {
+                const own = saved[i];
+                if (!own || (seed.system !== 'sewage' && !riserComplete)) return;
+                const copy = { ...own, p1: own.p1.slice(), p2: own.p2.slice() };
+                const topPt = copy.p1[2] >= copy.p2[2] ? copy.p1 : copy.p2;
+                // Sewage enters at a set height, so a lower drop end is extended up to it; x and y never change.
+                const joinZ = seed.system === 'sewage' ? seed.p1[2] : topPt[2];
+                if (topPt[2] < joinZ) topPt[2] = joinZ;
+                const from = seed.p1.slice();
+                design.forEach(p => {
+                    p.segments = p.segments.map(g => (g === seed ? copy : g));
+                    p.segments.forEach(g => [g.p1, g.p2].forEach(pt => {
+                        if (g !== copy && g.system === seed.system && pt.every((v, k) => v === from[k])) {
+                            pt.splice(0, 3, topPt[0], topPt[1], joinZ);
+                        }
+                    }));
+                });
+                adopted.push(own);
+            });
+            return adopted;
+        }
+
+        try {
+            if (typeof window === 'undefined' || !window.localStorage) return;
+            if (PersistenceService.getAdapterName() !== 'localStorage') return;
+            if (window.localStorage.getItem(MIGRATION_KEY) === '1') return;
+
+            const hasSavedPipes = PersistenceService.getAdapter().readRaw(ENTITY_TYPE) !== null;
+            const versions = PersistenceService.getAll(VERSIONS_ENTITY_TYPE) || [];
+            if (hasSavedPipes || versions.length > 0) {
+                const activeVersion = versions.find(v => v.isActive) || versions[0] || null;
+                const previous = hasSavedPipes ? PersistenceService.getAll(ENTITY_TYPE) : activeVersion.pipes;
+                const nowIso = new Date().toISOString();
+                if (activeVersion) {
+                    activeVersion.pipes = previous;
+                } else {
+                    versions.push({ id: 'VER_default', name: 'Default Setup', createdAt: nowIso, updatedAt: nowIso, pipes: previous });
+                }
+
+                const design = PersistenceService.getDefaults(ENTITY_TYPE);
+                const adopted = adoptFixedPipes(design, previous);
+                const designIds = design.map(p => p.id);
+                const carried = previous.map(p => ({
+                    ...p,
+                    id: designIds.includes(p.id) ? `${p.id}_KEPT` : p.id,
+                    segments: (p.segments || []).filter(g => !adopted.includes(g) && (!isWater(g.system) || Math.max(g.p1[2], g.p2[2]) <= CONCRETE_Z_BOT)),
+                    fittings: (p.fittings || []).filter(f => EQUIPMENT_TYPES.includes(f.type) || !isWater(f.system) ||
+                        (f.pos[2] <= CONCRETE_Z_BOT && !V1_VALVES.includes(f.id)))
+                })).filter(p => p.segments.length > 0 || p.fittings.length > 0);
+
+                const nextPipes = design.concat(carried);
+                const nextVersions = versions.filter(v => v.id !== DESIGN_VERSION_ID).map(v => ({ ...v, isActive: false }));
+                nextVersions.push({
+                    id: DESIGN_VERSION_ID,
+                    name: 'Upper bathrooms — water + sewage v4',
+                    isActive: true,
+                    createdAt: nowIso,
+                    updatedAt: nowIso,
+                    pipes: nextPipes
+                });
+                PersistenceService.saveAll(VERSIONS_ENTITY_TYPE, nextVersions);
+                PersistenceService.saveAll(ENTITY_TYPE, nextPipes);
+            }
+            window.localStorage.setItem(MIGRATION_KEY, '1');
+        } catch (err) {
+            console.warn('PipeStore: could not activate the upper-bathroom water & sewage design');
+        }
+    }());
+
+    // One-time correction inside setups that already hold the design above: the 1.03 bath mixer pipes rise on the
+    // 1.03 side of FW_3 instead of passing through the wall and back. Only untouched pipes are moved.
+    (function straightenKidsBathMixerOnce() {
+        const MIGRATION_KEY = 'jetski_pipe_migration_kids_bath_mixer_v1';
+        const NEW_X = { 13036: 13178, 13185: 13200 };
+        try {
+            if (typeof window === 'undefined' || !window.localStorage) return;
+            if (PersistenceService.getAdapterName() !== 'localStorage') return;
+            if (window.localStorage.getItem(MIGRATION_KEY) === '1') return;
+            const fix = (pipes) => {
+                let changed = false;
+                (pipes || []).forEach(p => (p.segments || []).forEach(g => {
+                    if (!/^B_[HC]_TUB_[1-5]$/.test(g.id)) return;
+                    [g.p1, g.p2].forEach(pt => {
+                        if (NEW_X[pt[0]] && (pt[1] === 3967 || pt[1] === 4117)) {
+                            pt[0] = NEW_X[pt[0]];
+                            changed = true;
+                        }
+                    });
+                }));
+                return changed;
+            };
+            if (PersistenceService.getAdapter().readRaw(ENTITY_TYPE) !== null) {
+                const pipes = PersistenceService.getAll(ENTITY_TYPE);
+                if (fix(pipes)) PersistenceService.saveAll(ENTITY_TYPE, pipes);
+            }
+            const versions = PersistenceService.getAll(VERSIONS_ENTITY_TYPE) || [];
+            if (versions.map(v => fix(v.pipes)).some(Boolean)) {
+                PersistenceService.saveAll(VERSIONS_ENTITY_TYPE, versions);
+            }
+            window.localStorage.setItem(MIGRATION_KEY, '1');
+        } catch (err) {
+            console.warn('PipeStore: could not correct the 1.03 bath mixer pipes');
+        }
+    }());
+
+    // One-time addition to setups that hold the design above: the Ø110 stack from sewage drop B down through the
+    // ground-floor slab, placed exactly under the drop as the owner drew it.
+    (function addSewageStackBOnce() {
+        const MIGRATION_KEY = 'jetski_pipe_migration_sewage_stack_b_v1';
+        const STACK_ID = 'PIPE_SEWAGE_STACK_B';
+        try {
+            if (typeof window === 'undefined' || !window.localStorage) return;
+            if (PersistenceService.getAdapterName() !== 'localStorage') return;
+            if (window.localStorage.getItem(MIGRATION_KEY) === '1') return;
+            const seed = PersistenceService.getDefaults(ENTITY_TYPE).find(p => p.id === STACK_ID);
+            const withStack = (pipes) => {
+                if (!Array.isArray(pipes) || !pipes.some(p => p.id === 'PIPE_SEWAGE_UP_B')) return null;
+                const [x, y] = seed.segments[0].p1;
+                const drop = pipes.filter(p => p.id !== STACK_ID).flatMap(p => p.segments || []).find(g => g.system === 'sewage' &&
+                    Math.hypot(g.p1[0] - g.p2[0], g.p1[1] - g.p2[1]) < 1 && Math.hypot(g.p1[0] - x, g.p1[1] - y) <= 40 &&
+                    Math.min(g.p1[2], g.p2[2]) < CONCRETE_Z_BOT && Math.max(g.p1[2], g.p2[2]) > CONCRETE_Z_TOP);
+                if (!drop) return null;
+                const bottom = drop.p1[2] <= drop.p2[2] ? drop.p1 : drop.p2;
+                const stack = JSON.parse(JSON.stringify(seed));
+                stack.segments.forEach(g => [g.p1, g.p2].forEach(pt => { pt[0] = bottom[0]; pt[1] = bottom[1]; }));
+                stack.segments[0].p1[2] = bottom[2];
+                return pipes.filter(p => p.id !== STACK_ID).concat([stack]);
+            };
+            if (PersistenceService.getAdapter().readRaw(ENTITY_TYPE) !== null) {
+                const next = withStack(PersistenceService.getAll(ENTITY_TYPE));
+                if (next) PersistenceService.saveAll(ENTITY_TYPE, next);
+            }
+            const versions = PersistenceService.getAll(VERSIONS_ENTITY_TYPE) || [];
+            let changed = false;
+            versions.forEach(v => {
+                const next = withStack(v.pipes);
+                if (next) { v.pipes = next; changed = true; }
+            });
+            if (changed) PersistenceService.saveAll(VERSIONS_ENTITY_TYPE, versions);
+            window.localStorage.setItem(MIGRATION_KEY, '1');
+        } catch (err) {
+            console.warn('PipeStore: could not add sewage stack B');
+        }
+    }());
+
     // =========================================================================
     // GEOMETRY HELPERS: POINT-IN-SLAB, LAYER CLEARANCE, 3D CYLINDERS & HUBS
     // =========================================================================
