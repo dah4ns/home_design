@@ -135,6 +135,12 @@
         draggingFitting: null,
         altFreeKey: false,
 
+        // Duct builder (js/duct-builder.js): the open duct end being worked on
+        ductEnd: null,
+        ductEndBefore: null,
+        ductWarning: '',
+        moveDuctsWithDevice: true,
+
         // 2D Multi-View Mode: 'plan' (Top X-Y) | 'front_xz' (W<->E x Z) | 'side_yz' (N<->S x Z)
         view2DMode: 'plan',
         elevCutY: 3800,
@@ -225,6 +231,7 @@
         if (type === 'hp_nibe_s1157') return 28;
         if (type === 'hp_tank_bast9030' || type === 'hp_buffer_ukv100' || type === 'ws_ecowater_400_boost') return 25;
         if (type === 'recup_manifold') return state.manifoldTrunkDn || 200;
+        if (type === 'recup_slot_diffuser') return 75;
         if (type === 'recup_silencer_h' || type === 'recup_silencer_v' || type === 'recup_wall_grille') {
             return Math.max(125, state.activeDiameterMm);
         }
@@ -379,6 +386,87 @@
         render2DPlan
     } = engine2D;
 
+    const ductBuilder = window.DuctBuilder.createPanel({
+        state,
+        createEl,
+        showToast,
+        nextUid,
+        selectFitting,
+        selectSegment,
+        setActiveSystem,
+        setToolMode,
+        pickEquipment: id => pickCatalogFitting(PipeStore.getFittingSpec(id)),
+        getWallsForZ: z => {
+            const slice = getActivePlanSlice(z < PipeStore.CONCRETE_Z_BOT ? 'ground' : 'first');
+            return (slice.exteriorWalls || []).concat(slice.internalWalls || []);
+        },
+        getSlabForZ: z => {
+            const floor = z >= PipeStore.CONCRETE_Z_TOP - 10 && z <= PipeStore.FLOORING_Z_TOP + 100 ? WallService.getFloor3DById('FLOOR_UPPER_INSULATION') : null;
+            return floor ? floor.footprint2D : null;
+        },
+        render2DPlan,
+        render3D
+    });
+    document.getElementById('recup-system-block').before(ductBuilder.panel);
+
+    /** Select tool: clicking an open stub or duct end makes it the end to build from. */
+    function pickDuctEndAt(clientX, clientY) {
+        const elev = isElevationView();
+        const [u, v] = elev ? screenToSvg2D(clientX, clientY) : screenToWorld2D(clientX, clientY);
+        const planFloor = getActivePlanFloor();
+        const cutDepth = getElevDepthCoord();
+        let best = null, bestD = Infinity;
+        window.DuctBuilder.openEnds(PipeStore.getAll()).forEach(end => {
+            if (!elev && !isPointZOnPlanFloor(end.pt[2], planFloor)) return;
+            if (elev && !state.elevShowAllDepth && Math.abs(worldToElevDepth(end.pt[0], end.pt[1]) - cutDepth) > 450) return;
+            const [eu, ev] = elev ? worldToElevUV(end.pt[0], end.pt[1], end.pt[2]) : [end.pt[0], end.pt[1]];
+            const d = Math.hypot(eu - u, ev - v);
+            // Stubs in line with each other (side view): the bigger one is the one you see
+            const closer = best && Math.abs(d - bestD) < 20 ? end.dn > best.dn : d < bestD;
+            if (d <= Math.max(end.dn / 2 + 10, 60) && closer) {
+                best = end;
+                bestD = d;
+            }
+        });
+        if (!best || (state.ductEnd && state.ductEnd.key === best.key)) return;
+        // Select its part as well: the redraw below would swallow the browser's own click on it
+        if (best.fittingId) selectFitting(best.pipeId, best.fittingId);
+        else selectSegment(best.pipeId, best.ownerId);
+        ductBuilder.setEnd(best);
+    }
+
+    /** Move or turn a placed part. A recuperator takes the ducts joined to it along, so nothing comes apart. */
+    function moveFitting(pipeId, fit, patch) {
+        if (fit.type !== 'recup_unit' || !state.moveDuctsWithDevice) {
+            PipeStore.updateFitting(pipeId, fit.id, patch);
+            return;
+        }
+        const pos = patch.pos || fit.pos;
+        const next = window.DuctBuilder.moveWithDucts(PipeStore.getAll(), pipeId, fit.id, {
+            dx: pos[0] - fit.pos[0],
+            dy: pos[1] - fit.pos[1],
+            dz: pos[2] - fit.pos[2],
+            dyaw: patch.yawDeg === undefined ? 0 : patch.yawDeg - fit.yawDeg
+        });
+        if (next) PipeStore.saveAll(next);
+    }
+
+    /** Route tool: leave an upright stub sideways through a real 90° bend. True when the click was handled. */
+    function routeOffUprightDuctEnd(x, y) {
+        if (state.activeTrade !== 'recuperation' || !state.activeChain) return false;
+        const end = ductBuilder.routeFromUprightEnd(state.activeChain, x, y);
+        if (!end) return false;
+        const pt = end.pt.map(Math.round);
+        ensureWallsVisibleForZ(pt[2]);
+        state.activeChain = { pipeId: end.pipeId, pt };
+        state.routeZMm = pt[2];
+        state.customZOverride = true;
+        document.getElementById('route-z-input').value = String(pt[2]);
+        render2DPlan();
+        render3D();
+        return true;
+    }
+
     function getActiveEffectiveHalfHeightMm() {
         if (state.activeTrade === 'recuperation') {
             const base = state.activeProfile !== 'round' ? (state.activeHeightMm * 0.5) : (state.activeDiameterMm * 0.5);
@@ -429,7 +517,7 @@
                 if (state.activeFittingType === 'recup_anemostat_1' || state.activeFittingType === 'recup_anemostat_2') {
                     return isFirstLike ? 6050 : 2760;
                 }
-                if (state.activeFittingType === 'recup_wall_diffuser') return isFirstLike ? 5850 : 2580;
+                if (state.activeFittingType === 'recup_wall_diffuser' || state.activeFittingType === 'recup_slot_diffuser') return isFirstLike ? 5850 : 2580;
                 if (state.activeFittingType === 'recup_wall_grille') return isFirstLike ? 5600 : 2350;
             }
             if (isFirstLike) {
@@ -631,6 +719,24 @@
         });
     }
 
+    /** Select a part from the catalog and switch to placing it in the plan. */
+    function pickCatalogFitting(fit) {
+        state.activeFittingType = fit.id;
+        state.lastFittingByTrade[state.activeTrade] = fit.id;
+        state.fittingAttachPortOffset = 0;
+        state.fittingSecondaryDn = PipeStore.getDefaultSecondaryDn(state.activeDiameterMm, state.activeSystem, fit.id);
+        if (state.activeSystem === 'sewage' && !state.activeChain) {
+            state.customZOverride = false;
+        }
+        setToolMode('elbow');
+        if (!state.customZOverride) syncDefaultRouteZForUnattached();
+        syncView2DSubbarUI();
+        renderElbowCatalogMenu();
+        showToast(fit.id === 'water_shutoff_valve'
+            ? 'Selected Water Shut-Off Valve — click onto any existing water pipe to place (T: rotate, F: flip lever)'
+            : `Selected ${fit.name} — click on 2D plan to place (hover walls/ports to auto-snap; T: rotate, F: flip)`);
+    }
+
     function renderElbowCatalogMenu() {
         const grid = document.getElementById('elbow-catalog-grid');
         if (!grid) return;
@@ -652,22 +758,7 @@
             wrap.appendChild(buildFittingThumbnailSvg(fit.id, sysSpec));
             card.appendChild(wrap);
             card.appendChild(createEl('span', 'elbow-card-label', fit.name));
-            card.addEventListener('click', () => {
-                state.activeFittingType = fit.id;
-                state.lastFittingByTrade[state.activeTrade] = fit.id;
-                state.fittingAttachPortOffset = 0;
-                state.fittingSecondaryDn = PipeStore.getDefaultSecondaryDn(state.activeDiameterMm, state.activeSystem, fit.id);
-                if (state.activeSystem === 'sewage' && !state.activeChain) {
-                    state.customZOverride = false;
-                }
-                setToolMode('elbow');
-                if (!state.customZOverride) syncDefaultRouteZForUnattached();
-                syncView2DSubbarUI();
-                renderElbowCatalogMenu();
-                showToast(fit.id === 'water_shutoff_valve'
-                    ? 'Selected Water Shut-Off Valve — click onto any existing water pipe to place (T: rotate, F: flip lever)'
-                    : `Selected ${fit.name} — click on 2D plan to place (hover walls/ports to auto-snap; T: rotate, F: flip)`);
-            });
+            card.addEventListener('click', () => pickCatalogFitting(fit));
             grid.appendChild(card);
         });
         syncElbowOrientationUI();
@@ -1014,6 +1105,8 @@
         state.customZOverride = true;
         document.getElementById('route-z-input').value = String(rPt[2]);
         state.activeChain = { pipeId: pipe.id, pt: rPt };
+        const ductEnd = targetTrade === 'recuperation' && ductBuilder.endAt(pipe.id, fit.id, port.id);
+        if (ductEnd) ductBuilder.setEnd(ductEnd);
         render2DPlan();
         render3D();
         showToast(`Attached ${PipeStore.getSystemSpec(targetSys).code} route to ${fit.typeName} ${port.id} (Ø${port.dn || fit.diameterMm}, Z=${rPt[2]} mm)`);
@@ -1738,7 +1831,7 @@
                 inp.addEventListener('change', () => {
                     const nextPos = selFit.pos.slice();
                     nextPos[idx] = Math.round(Number(inp.value) || 0);
-                    PipeStore.updateFitting(selPipe.id, selFit.id, { pos: nextPos });
+                    moveFitting(selPipe.id, selFit, { pos: nextPos });
                 });
                 fld.appendChild(inp);
                 posGrid.appendChild(fld);
@@ -1756,18 +1849,31 @@
             rotInput.type = 'number'; rotInput.step = '1';
             rotInput.value = String(Math.round(selFit.yawDeg));
             rotInput.addEventListener('change', () => {
-                PipeStore.updateFitting(selPipe.id, selFit.id, { yawDeg: Number(rotInput.value) || 0 });
+                moveFitting(selPipe.id, selFit, { yawDeg: Number(rotInput.value) || 0 });
             });
             rotGrid.appendChild(rotInput);
             [['-45°', -45], ['+15°', 15], ['+45°', 45]].forEach(([lbl, delta]) => {
                 const rb = createEl('button', 'ctrl-btn', lbl);
                 rb.type = 'button';
                 rb.addEventListener('click', () => {
-                    PipeStore.updateFitting(selPipe.id, selFit.id, { yawDeg: (selFit.yawDeg + delta + 360) % 360 });
+                    moveFitting(selPipe.id, selFit, { yawDeg: (selFit.yawDeg + delta + 360) % 360 });
                 });
                 rotGrid.appendChild(rb);
             });
             rotBox.appendChild(rotGrid);
+            if (isHRV) {
+                const followRow = createEl('label', 'checkbox-row');
+                followRow.style.marginTop = '5px';
+                const followLeft = createEl('span', 'checkbox-left');
+                const followCb = createEl('input');
+                followCb.type = 'checkbox';
+                followCb.checked = state.moveDuctsWithDevice;
+                followCb.addEventListener('change', () => { state.moveDuctsWithDevice = followCb.checked; });
+                followLeft.appendChild(followCb);
+                followLeft.appendChild(createEl('span', '', 'Move all connected ducts with the device'));
+                followRow.appendChild(followLeft);
+                rotBox.appendChild(followRow);
+            }
             body.appendChild(rotBox);
 
             // Route out of Ports (color-coded for HRV, compact grid for 1->N Manifold!)
@@ -1876,6 +1982,49 @@
             ));
         }
         body.appendChild(clr);
+
+        // Insert a part into the middle of a straight ventilation duct
+        if (selSeg.flexPath) {
+            const flex = PipeStore.flexInfo(selSeg);
+            body.appendChild(createEl('div', 'small-hint', `Flexible duct, ${(flex.lengthMm / 1000).toFixed(1)} m, tightest bend ${Math.round(flex.minBendMm)} mm. After moving the manifold or a diffuser, press "Connect" under Flexible ducts again.`));
+        }
+        if (selSeg.isRecuperation && !selSeg.flexPath && (!selSeg.profile || selSeg.profile === 'round')) {
+            const upright = Math.hypot(selSeg.p2[0] - selSeg.p1[0], selSeg.p2[1] - selSeg.p1[1]) < 1;
+            const silencer = upright ? 'recup_silencer_v' : 'recup_silencer_h';
+            const insBox = createEl('div');
+            insBox.id = 'duct-insert-box';
+            insBox.style.marginTop = '6px';
+            insBox.appendChild(createEl('div', 'meta-tag', 'INSERT INTO THIS DUCT'));
+            const insGrid = createEl('div', 'btn-grid-2');
+            insGrid.style.marginTop = '4px';
+            [
+                ['🔇 Silencer 600', silencer, { silencerLengthMm: 600 }, 'a 600 mm silencer'],
+                ['🔇 Silencer 900', silencer, { silencerLengthMm: 900 }, 'a 900 mm silencer'],
+                ['Damper', 'recup_damper', {}, 'a damper']
+            ].forEach(([lbl, type, opts, what]) => {
+                const b = createEl('button', 'ctrl-btn', lbl);
+                b.type = 'button';
+                b.addEventListener('click', () => ductBuilder.insertIntoDuct(selPipe.id, selSeg.id, type, opts, what));
+                insGrid.appendChild(b);
+            });
+            insBox.appendChild(insGrid);
+
+            // Split: this duct goes on, a new one leaves it at 90°
+            const DIRS = window.DuctBuilder.DIRECTIONS;
+            const len = Math.hypot(...[0, 1, 2].map(k => selSeg.p2[k] - selSeg.p1[k])) || 1;
+            const ways = Object.keys(DIRS).filter(k => Math.abs([0, 1, 2].reduce((sum, i) => sum + DIRS[k][i] * (selSeg.p2[i] - selSeg.p1[i]), 0)) / len < 0.02);
+            insBox.appendChild(createEl('div', 'meta-tag', `SPLIT WITH A 90° BRANCH TO${upright ? ' (UNDER THE CEILING IF IT REACHES)' : ''}`));
+            const splitGrid = createEl('div', 'btn-grid-4');
+            splitGrid.style.marginTop = '4px';
+            ways.forEach(k => {
+                const b = createEl('button', 'ctrl-btn', k.charAt(0).toUpperCase() + k.slice(1));
+                b.type = 'button';
+                b.addEventListener('click', () => ductBuilder.insertIntoDuct(selPipe.id, selSeg.id, 'recup_split_90', { toward: DIRS[k] }, `a split to ${k}`));
+                splitGrid.appendChild(b);
+            });
+            insBox.appendChild(splitGrid);
+            body.appendChild(insBox);
+        }
 
         // 3-Pipe Slot Pipe Spacing (Pitch) Editor when any pipe inside a 3-pipe slot is selected
         if (selSeg.slotGroupId && typeof PipeStore.updateTripleSlotSpacing === 'function') {
@@ -2224,6 +2373,7 @@
     }
 
     function renderAll() {
+        ductBuilder.refresh();
         render2DPlan();
         render3D();
         renderInspector();
@@ -3266,6 +3416,7 @@
         const slopeDirBlock = document.getElementById('slope-dir-block');
         const jBtn = document.getElementById('z-preset-jastrych');
 
+        ductBuilder.refresh();
         if (waterSys) waterSys.classList.toggle('trade-hidden', tr !== 'water');
         if (waterLagBox) waterLagBox.classList.toggle('trade-hidden', tr !== 'water');
         if (triBtn) triBtn.classList.toggle('trade-hidden', tr !== 'water');
@@ -3628,7 +3779,15 @@
             scheduleSaveLocation(true);
         });
     });
+    /** The vertical buttons go on from the end picked in the duct builder, not from the first port of the selected part. */
+    function startFromDuctEnd() {
+        if (state.activeTrade !== 'recuperation' || state.activeChain || !state.ductEnd) return;
+        setActiveSystem(state.ductEnd.system, state.ductEnd.dn);
+        state.activeChain = { pipeId: state.ductEnd.pipeId, pt: state.ductEnd.pt.map(Math.round) };
+    }
+
     document.getElementById('btn-jump-vert-ceiling').addEventListener('click', () => {
+        startFromDuctEnd();
         const fl = getActivePlanFloor();
         if (state.activeSystem === 'sewage') {
             if (fl === 'ground') {
@@ -3646,6 +3805,7 @@
         jumpVerticalToElevation(getCeilingPlaneZ(fl), 'Ceiling');
     });
     document.getElementById('btn-jump-vert-floor').addEventListener('click', () => {
+        startFromDuctEnd();
         const fl = getActivePlanFloor();
         if (state.activeSystem === 'sewage') {
             const zFlr = PipeStore.getDefaultSewageHorizontalZ(fl, state.activeDiameterMm, 'up');
@@ -3660,6 +3820,18 @@
     });
     document.getElementById('btn-jump-vert-other-floor').addEventListener('click', () => {
         const fl = getActivePlanFloor();
+        if (state.activeTrade === 'recuperation' && fl === 'ground') {
+            // A duct to the upper floor ends on the concrete; go on from there with the duct builder
+            startFromDuctEnd();
+            jumpVerticalToElevation(PipeStore.CONCRETE_Z_TOP, 'Upper Concrete (+3.16 m)');
+            const top = state.activeChain && state.activeChain.pt;
+            const end = top && window.DuctBuilder.openEnds(PipeStore.getAll()).find(d => Math.hypot(d.pt[0] - top[0], d.pt[1] - top[1], d.pt[2] - top[2]) < 6);
+            if (end) {
+                setToolMode('select');
+                ductBuilder.setEnd(end);
+            }
+            return;
+        }
         const zOther = state.activeSystem === 'sewage'
             ? (fl === 'ground' ? PipeStore.getDefaultSewageHorizontalZ('first', state.activeDiameterMm, 'up') : getCeilingPlaneZ('ground'))
             : (fl === 'ground' ? 3200 : getCeilingPlaneZ('ground'));
@@ -4292,6 +4464,13 @@
         }
     }
 
+    // Capture phase: parts redraw the drawing in their own handlers, so the end has to be picked first
+    planSvg.addEventListener('mousedown', e => {
+        if (e.button === 0 && !e.shiftKey && state.toolMode === 'select' && state.activeTrade === 'recuperation') {
+            pickDuctEndAt(e.clientX, e.clientY);
+        }
+    }, true);
+
     planSvg.addEventListener('mousedown', e => {
         if (e.button === 1 || e.button === 2 || e.shiftKey) {
             state.pan2D = { startX: e.clientX, startY: e.clientY, vbX: state.vb.x, vbY: state.vb.y };
@@ -4385,6 +4564,7 @@
                 const a = state.activeChain.pt;
                 const segLen = Math.hypot(snap.x - a[0], snap.y - a[1], snap.z - a[2]);
                 if (segLen < 10) return;
+                if (state.toolMode === 'route' && Math.hypot(snap.x - a[0], snap.y - a[1]) > Math.abs(snap.z - a[2]) && routeOffUprightDuctEnd(snap.x, snap.y)) return;
                 const isVert = Math.hypot(snap.x - a[0], snap.y - a[1]) < 15 && Math.abs(snap.z - a[2]) >= 15;
                 const passesConcrete = isVert && Math.min(a[2], snap.z) < PipeStore.CONCRETE_Z_TOP && Math.max(a[2], snap.z) > PipeStore.CONCRETE_Z_BOT;
                 const segKind = isVert
@@ -4479,6 +4659,7 @@
             const a = state.activeChain.pt;
             const segLen = Math.hypot(snap.x - a[0], snap.y - a[1], snap.z - a[2]);
             if (segLen < 10) return;
+            if (routeOffUprightDuctEnd(snap.x, snap.y)) return;
 
             const endZ = snap.z;
             const segId = nextUid('SEG');
@@ -4547,7 +4728,7 @@
                 const ny = e.altKey ? Math.round(w[1]) : snapCoordToGrid(w[1]);
                 const nz = e.altKey ? Math.round(w[2]) : snapCoordToGrid(w[2]);
                 if (fit.pos[0] !== nx || fit.pos[1] !== ny || fit.pos[2] !== nz) {
-                    PipeStore.updateFitting(pipe.id, fit.id, { pos: [nx, ny, nz] });
+                    moveFitting(pipe.id, fit, { pos: [nx, ny, nz] });
                 }
                 return;
             }
@@ -4571,7 +4752,7 @@
             const nx = e.altKey ? Math.round(rawX) : snapCoordToGrid(rawX);
             const ny = e.altKey ? Math.round(rawY) : snapCoordToGrid(rawY);
             if (fit.pos[0] !== nx || fit.pos[1] !== ny) {
-                PipeStore.updateFitting(pipe.id, fit.id, { pos: [nx, ny, fit.pos[2]] });
+                moveFitting(pipe.id, fit, { pos: [nx, ny, fit.pos[2]] });
             }
             return;
         }
@@ -4838,6 +5019,7 @@
                 render3D();
                 return;
             }
+            if (state.ductEnd) ductBuilder.setEnd(null);
             const hadChain = !!state.activeChain;
             const hadMeasure = !!(state.measure.pt1 || state.measure.pt2 || state.toolMode === 'measure');
             const hadLastFit = !!state.lastPlacedFitting;

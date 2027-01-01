@@ -1,6 +1,8 @@
 (function (global) {
     'use strict';
 
+    const DuctBuilder = global.DuctBuilder || null;
+
     function create(deps) {
         const {
             catalog,
@@ -749,6 +751,10 @@
         return true;
     }
 
+    function portTrade(sys) {
+        return PipeStore.getTradeForSystem(sys);
+    }
+
     function findPipeSnap2D(wx, wy, thresholdMm, targetSystem) {
         const thresh = thresholdMm || 72;
         const targetTrade = targetSystem ? PipeStore.getTradeForSystem(targetSystem) : null;
@@ -784,7 +790,8 @@
                     if (targetSystem && !isMultiPortRecup && !isMultiPortHp && !isMultiPortWs && portSys !== targetSystem) return;
                     // In recuperation mode, allow snapping onto any HRV spigot (auto-switches air stream!) or matching air stream
                     if (targetTrade === 'recuperation' && fit.type !== 'recup_unit' && portSys !== targetSystem) return;
-                    const d = Math.hypot(wx - port.pt[0], wy - port.pt[1]);
+                    const reach = portTrade(portSys) === 'recuperation' ? Math.max(thresh, (port.dn || 0) * 0.5 + 12) : thresh;
+                    const d = Math.hypot(wx - port.pt[0], wy - port.pt[1]) * thresh / reach;
                     if (isBetterSnap(d, port.pt[2])) {
                         bestDist = d;
                         bestZDiff = Math.abs(port.pt[2] - preferredZ);
@@ -848,7 +855,7 @@
 
                 // 3. Snap to mid-segment barrel for branching tee (tight radius so nearby free clicks aren't hijacked)
                 const len2 = sdx * sdx + sdy * sdy;
-                if (len2 > 400) {
+                if (len2 > 400 && !seg.flexPath) {
                     const t = Math.max(0.05, Math.min(0.95, ((wx - seg.p1[0]) * sdx + (wy - seg.p1[1]) * sdy) / len2));
                     const px = seg.p1[0] + t * sdx;
                     const py = seg.p1[1] + t * sdy;
@@ -895,7 +902,8 @@
             const depthDiff = Math.abs(worldToElevDepth(pt[0], pt[1]) - cutDepth);
             if (!state.elevShowAllDepth && depthDiff > 450) return;
             const [pu] = worldToElevUV(pt[0], pt[1], pt[2]);
-            const d = Math.hypot(uRaw - pu, zRaw - pt[2]);
+            const reach = portTrade(candidate.system) === 'recuperation' ? Math.max(thresh, (candidate.diameterMm || 0) * 0.5 + 12) : thresh;
+            const d = Math.hypot(uRaw - pu, zRaw - pt[2]) * thresh / reach;
             if (d >= thresh) return;
             // Strongly prefer items near the active cut plane, while still allowing snapping to room-depth items
             const score = d + (depthDiff <= 450 ? 0 : 18);
@@ -1186,6 +1194,8 @@
         }
 
         const snap = computeSnappedTargetElev2D(uRaw, vRaw, bypassSnap);
+        const ductFit = mateToDuctEnd(snap.snappedToPipe, fitType, fitOpts);
+        if (ductFit) return ductFit;
         const yawDeg = state.fittingYawDeg;
         const elevPosZ = state.activeSystem === 'sewage'
             ? PipeStore.clampSewageFittingZ(snap.z, fitType, primaryDn, secDn, state.fittingFlip, fitOpts)
@@ -1422,6 +1432,36 @@
         return best;
     }
 
+    /** Preview of a ventilation part mounted on the snapped stub / duct end, or null when it does not apply. */
+    function mateToDuctEnd(hit, fitType, fitOpts) {
+        if (!hit || !DuctBuilder || fitType === 'recup_unit' || portTrade(hit.system) !== 'recuperation') return null;
+        const end = {
+            pt: hit.pt, dir: hit.dir, dn: hit.diameterMm, system: hit.system,
+            profile: hit.profile, widthMm: hit.widthMm, heightMm: hit.heightMm
+        };
+        const upright = Math.abs(hit.dir[2]) > 0.9;
+        const type = (fitType === 'recup_silencer_h' || fitType === 'recup_silencer_v')
+            ? (upright ? 'recup_silencer_v' : 'recup_silencer_h')
+            : fitType;
+        const secondary = getEffectiveSecondaryDn();
+        const m = DuctBuilder.mate(end, type, Object.assign({}, fitOpts, {
+            flip: state.fittingFlip,
+            yawDeg: state.fittingYawDeg,
+            portOffset: state.fittingAttachPortOffset,
+            secondaryDiameterMm: PipeStore.getFittingSpec(type).hasSecondaryDn && secondary !== end.dn ? secondary : undefined
+        })) || DuctBuilder.mate(end, type, Object.assign({}, fitOpts, { yawDeg: state.fittingYawDeg }));
+        if (!m) return null;
+        const fitting = Object.assign({ id: 'PREVIEW' }, m.fitting);
+        delete fitting.portOffset;
+        return {
+            fitting,
+            geom: PipeStore.computeFittingWorldGeom(fitting),
+            snappedToPipe: hit,
+            snappedToWall: null,
+            attachedPortId: m.inPortId
+        };
+    }
+
     function computeElbowPreviewAt(rawX, rawY, bypassSnap) {
         const freeAlt = Boolean(bypassSnap || state.altFreeKey);
         const fitType = state.activeFittingType;
@@ -1467,18 +1507,23 @@
         let wallHit = null;
         let attachedPortId = null;
 
+        // Ventilation parts dropped on a stub or duct end take its size and line up with it (before any wall snapping)
+        const ductFit = !freeAlt && state.pipeSnap ? mateToDuctEnd(findPipeSnap2D(rawX, rawY, 88, state.activeSystem), fitType, fitOpts) : null;
+        if (ductFit) return ductFit;
+
         // 1. Wall-mount magnetic snap for HRV unit, heat pump equipment, wall diffusers, exterior grilles (and wall-hug manifolds!)
         const isFloorEquip = (fitType === 'hp_nibe_s1157' || fitType === 'hp_tank_bast9030' || fitType === 'hp_buffer_ukv100' || fitType === 'ws_ecowater_400_boost');
         if (!freeAlt && state.wallSnap && fitSpec && fitSpec.wallMountable) {
             const sc = getActiveScope();
             const planFloor = sc.floor === 'ground' ? 'ground' : (sc.floor === 'basement' ? 'basement' : 'first');
             const localTmp = PipeStore.computeFittingLocalGeom(fitType, primaryDn, secDn, state.fittingFlip, fitOpts);
-            const wallRange = (fitType === 'recup_unit' || isFloorEquip || fitType === 'recup_wall_diffuser' || fitType === 'recup_wall_grille') ? 320 : 140;
+            const wallRange = (fitType === 'recup_unit' || isFloorEquip || fitType === 'recup_wall_diffuser' || fitType === 'recup_slot_diffuser' || fitType === 'recup_wall_grille') ? 320 : 140;
             const wh = findNearestWallFace2D(rawX, rawY, getActivePlanSlice(planFloor), wallRange, localTmp.mountDepthHalfMm || 40);
             if (wh) {
                 wallHit = wh;
                 pos = [wh.mountPt[0], wh.mountPt[1], pos[2]];
-                yawDeg = wh.yawDeg;
+                // The slot diffuser blows along its own X axis, the other wall parts along Y
+                yawDeg = fitType === 'recup_slot_diffuser' ? (wh.yawDeg + 90) % 360 : wh.yawDeg;
             }
         }
 
@@ -2541,7 +2586,7 @@
                     ? (segLag > 0 ? seg.diameterMm : Math.max(seg.diameterMm * 1.15, 22))
                     : Math.max(seg.diameterMm, 44));
 
-            if (spanUV < 16) {
+            if (spanUV < 16 && !seg.flexPath) {
                 // Pipe runs perpendicular to elevation view (into/out of screen) -> cross-section circle/rect!
                 const cx = 0.5 * (uFull1 + uFull2), cy = 0.5 * (vFull1 + vFull2);
                 const r = isWater
@@ -2578,7 +2623,7 @@
                 cG.appendChild(svgEl('line', { x1: cx + cr, y1: cy - cr, x2: cx - cr, y2: cy + cr, stroke: '#fff', 'stroke-width': 7, 'pointer-events': 'none' }));
                 pipesG.appendChild(cG);
             } else {
-                const cap = isFlat ? 'butt' : 'round';
+                const cap = (isFlat || (isRecup && seg.isVertical)) ? 'butt' : 'round';
                 const hasElevCurve = Array.isArray(seg.centerline3D) && seg.centerline3D.length > 2;
                 let elevPathD = '';
                 if (hasElevCurve) {
@@ -2777,13 +2822,13 @@
                     d: dStr, fill: 'none',
                     stroke: isSel ? '#ffffff' : (br.isEquipDetail ? '#0f172a' : brSpec.borderHex),
                     'stroke-width': sw + (isSel ? 20 : (br.isEquipDetail ? 8 : 12)),
-                    'stroke-linecap': br.isEquipDetail ? 'butt' : 'round', 'stroke-linejoin': 'round'
+                    'stroke-linecap': (br.isEquipDetail || brSpec.isRecuperation) ? 'butt' : 'round', 'stroke-linejoin': 'round'
                 }));
                 fg.appendChild(svgEl('path', {
                     d: dStr, fill: 'none',
                     stroke: (isSel && !br.isEquipDetail) ? brSpec.highlightHex : brColor,
                     'stroke-width': sw,
-                    'stroke-linecap': br.isEquipDetail ? 'butt' : 'round', 'stroke-linejoin': 'round',
+                    'stroke-linecap': (br.isEquipDetail || brSpec.isRecuperation) ? 'butt' : 'round', 'stroke-linejoin': 'round',
                     style: (!isPrev && state.toolMode === 'select') ? 'cursor: grab;' : ''
                 }));
             });
@@ -2997,6 +3042,8 @@
             svg.appendChild(prevG);
         }
 
+        drawDuctEndMarker(svg, p => worldToElevUV(p[0], p[1], p[2]));
+
         // 6. 2-Point Elevation Measure Overlay (Total, ΔHoriz, ΔZ!)
         const m = state.measure;
         if (m && (m.pt1 || (state.toolMode === 'measure' && m.hoverPt))) {
@@ -3035,6 +3082,27 @@
         } else {
             chainHud.style.display = 'none';
         }
+    }
+
+    /** Ring and arrow on the open duct end that the duct builder is working on. */
+    function drawDuctEndMarker(svg, projectFn) {
+        const end = state.ductEnd;
+        if (!end || state.activeTrade !== 'recuperation') return;
+        const [u, v] = projectFn(end.pt);
+        const [u2, v2] = projectFn([end.pt[0] + end.dir[0] * 100, end.pt[1] + end.dir[1] * 100, end.pt[2] + end.dir[2] * 100]);
+        const r = Math.max(end.dn * 0.5 + 24, 70);
+        const g = svgEl('g', { 'pointer-events': 'none' });
+        g.appendChild(svgEl('circle', { cx: u, cy: v, r, fill: 'none', stroke: '#fde047', 'stroke-width': 16, 'stroke-dasharray': '46,24' }));
+        const len = Math.hypot(u2 - u, v2 - v);
+        if (len > 20) {
+            const dx = (u2 - u) / len, dy = (v2 - v) / len, tip = r + 130, base = r + 50;
+            g.appendChild(svgEl('polygon', {
+                points: [[u + dx * tip, v + dy * tip], [u + dx * base - dy * 45, v + dy * base + dx * 45], [u + dx * base + dy * 45, v + dy * base - dx * 45]]
+                    .map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' '),
+                fill: '#fde047', stroke: '#070b14', 'stroke-width': 6
+            }));
+        }
+        svg.appendChild(g);
     }
 
     function render2DPlan() {
@@ -3581,8 +3649,11 @@
                     const p2D = seg.drawP2 || seg.p2;
                     const sx1 = toSvgX(p1D[0]), sy1 = p1D[1];
                     const sx2 = toSvgX(p2D[0]), sy2 = p2D[1];
-                    const hasArc = Array.isArray(seg.crossovers) && seg.crossovers.length > 0;
-                    const pathD = build2DPathWithCrossovers(sx1, sy1, sx2, sy2, seg.crossovers);
+                    const isFlexible = !!seg.flexPath && Array.isArray(seg.centerline3D);
+                    const hasArc = isFlexible || (Array.isArray(seg.crossovers) && seg.crossovers.length > 0);
+                    const pathD = isFlexible
+                        ? seg.centerline3D.map((p, k) => `${k === 0 ? 'M' : 'L'} ${toSvgX(p[0]).toFixed(1)} ${p[1].toFixed(1)}`).join(' ')
+                        : build2DPathWithCrossovers(sx1, sy1, sx2, sy2, seg.crossovers);
                     const lineCap = isFlat ? 'butt' : 'round';
                     const segOp = String((isBelowSlab && planFloor === 'first' ? 0.65 : 1) * baseOp);
 
@@ -3694,7 +3765,12 @@
                     pipesG.appendChild(mainLine);
 
                     // Overhead ceiling / duct centerline highlight stripe for crisp visual elevation reading
-                    if (isRecup) {
+                    if (isFlexible) {
+                        pipesG.appendChild(svgEl('path', {
+                            d: pathD, fill: 'none', stroke: sysSpec.highlightHex, 'stroke-width': 10,
+                            opacity: String(0.75 * baseOp), 'pointer-events': 'none'
+                        }));
+                    } else if (isRecup) {
                         pipesG.appendChild(svgEl('line', {
                             x1: sx1, y1: sy1, x2: sx2, y2: sy2,
                             stroke: sysSpec.highlightHex,
@@ -4412,6 +4488,10 @@
                     drawWallDistanceRulers2D(svg, ss.p1[0], ss.p1[1], ss.diameterMm, slice);
                 }
             }
+        }
+
+        if (state.ductEnd && isPointZOnPlanFloor(state.ductEnd.pt[2], planFloor)) {
+            drawDuctEndMarker(svg, p => [toSvgX(p[0]), p[1]]);
         }
 
         // 9. 2-Point Distance Check Overlay (persists until cleared)

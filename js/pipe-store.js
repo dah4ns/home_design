@@ -43,6 +43,7 @@
     const ALLOWED_DUCT_TYPES = ['peflex', 'spiro', 'oval', 'rect', 'flex_iso'];
     const ALLOWED_FLOORS = ['basement', 'ground', 'first', 'all'];
     const UPPER_CEILING_Z = 6300;
+    const UPRIGHT_FITTING_TYPES = new Set(['reducer', 'recup_damper', 'recup_wye_y', 'recup_split_90', 'recup_slot_diffuser', 'tee_90', 'wye_45', 'recup_oval_round']);
 
     const FALLBACK_FITTINGS_CATALOG = [
         { id: 'elbow_88_floor', name: '88° Floor ↓→↘', shortName: '88° Floor', category: 'vertical', angleDeg: 88, isVertical: true, hasSecondaryDn: false, description: 'Vertical from floor (jastrych) bending 88° into 2% decline' },
@@ -62,6 +63,8 @@
         { id: 'u_bend_180', name: '180° U-Bend', shortName: '180° U', category: 'horizontal', angleDeg: 180, isVertical: false, hasSecondaryDn: false, description: '180° U-return bend' },
         { id: 'wye_45', name: '45° Wye (Y)', shortName: '45° Wye', category: 'branch', angleDeg: 45, isVertical: false, hasSecondaryDn: true, description: '45° lateral Y-branch' },
         { id: 'tee_90', name: '90° Tee', shortName: '90° Tee', category: 'branch', angleDeg: 90, isVertical: false, hasSecondaryDn: true, description: '90° perpendicular tee' },
+        { id: 'recup_split_90', name: 'Straight + 90° Split', shortName: 'Split 90°', category: 'branch', angleDeg: 90, isVertical: false, hasSecondaryDn: true, description: 'One duct goes straight on, one leaves at 90° (trójnik wentylacyjny 90°)' },
+        { id: 'recup_slot_diffuser', name: 'Slot Diffuser 4×75', shortName: 'Slot 4×75', category: 'diffuser', angleDeg: 0, isVertical: false, wallMountable: true, hasSecondaryDn: false, description: 'Straight-through PE-FLEX box 500×145×90 mm with 4× Ø75 at the back, closed by a 530 mm two-slot diffuser (Skrzynka rozprężna 4-75 przelotowa + nawiewnik szczelinowy)' },
         { id: 'cross_45', name: 'Double 45° Y', shortName: '2×45° Y', category: 'branch', angleDeg: 45, isVertical: false, hasSecondaryDn: true, description: 'Symmetrical double 45° Y-cross' },
         { id: 'cross_90', name: '90° Cross', shortName: '90° Cross', category: 'branch', angleDeg: 90, isVertical: false, hasSecondaryDn: true, description: '4-way 90° cross fitting' },
         { id: 'p_trap', name: 'P-Trap Siphon', shortName: 'P-Trap', category: 'special', angleDeg: 180, isVertical: true, hasSecondaryDn: false, description: 'U-trap + 90° outlet siphon' },
@@ -547,6 +550,73 @@
         return z;
     }
 
+    /**
+     * Flexible duct: corner points [x, y, z, bend radius] from p1 to p2. When an end has been moved, its first corner
+     * moves along, so the duct still leaves the connection straight. Returns null for anything that is not a valid path.
+     */
+    function normalizeFlexPath(raw, p1, p2) {
+        if (!Array.isArray(raw) || raw.length < 3 || raw.length > 60) return null;
+        const path = raw.map(p => (Array.isArray(p) ? [0, 1, 2, 3].map(k => Number(p[k] || 0)) : null));
+        if (path.some(p => !p || p.some(v => !Number.isFinite(v) || Math.abs(v) > 1e6))) return null;
+        const last = path.length - 1;
+        [[0, 1, p1], [last, last - 1, p2]].forEach(([end, next, pt]) => {
+            const d = [0, 1, 2].map(k => pt[k] - path[end][k]);
+            if (path.length > 3) [0, 1, 2].forEach(k => { path[next][k] += d[k]; });
+            [0, 1, 2].forEach(k => { path[end][k] = pt[k]; });
+        });
+        return path.map(p => p.map((v, k) => Math.round((k === 3 ? Math.max(0, v) : v) * 10) / 10));
+    }
+
+    /** Smooth centre line of a flexible duct: straight pieces joined by arcs. */
+    function flexCurve(seg, onBend) {
+        const path = seg.flexPath, out = [path[0].slice(0, 3)], n = path.length;
+        const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len3 = (v) => Math.hypot(v[0], v[1], v[2]);
+        // Tangent length each bend asks for; where two bends share a short piece, both give way in proportion
+        const pieces = [], want = new Array(n).fill(0), share = new Array(n).fill(1);
+        for (let i = 1; i < n; i++) {
+            const d = sub3(path[i], path[i - 1]), l = len3(d);
+            pieces.push({ l, u: d.map(v => v / (l || 1)) });
+        }
+        const turn = (i) => {
+            const u = pieces[i - 1].u, w = pieces[i].u;
+            return Math.acos(Math.max(-1, Math.min(1, u[0] * w[0] + u[1] * w[1] + u[2] * w[2])));
+        };
+        for (let i = 1; i < n - 1; i++) {
+            const angle = turn(i);
+            if (angle > 0.01 && angle < 3.1) want[i] = (path[i][3] || 0) * Math.tan(angle / 2);
+        }
+        pieces.forEach((q, i) => {
+            const f = want[i] + want[i + 1] > q.l ? q.l / (want[i] + want[i + 1]) : 1;
+            share[i] = Math.min(share[i], f);
+            share[i + 1] = Math.min(share[i + 1], f);
+        });
+        for (let i = 1; i < n - 1; i++) {
+            const V = path[i], u = pieces[i - 1].u, w = pieces[i].u, angle = turn(i);
+            if (pieces[i - 1].l < 1 || pieces[i].l < 1) continue;
+            if (angle < 0.01 || angle > 3.1) { out.push(V.slice(0, 3)); continue; }
+            const t = want[i] * share[i], r = t / Math.tan(angle / 2);
+            if (onBend) onBend(r, angle);
+            const bis = sub3(w, u), lbis = len3(bis), h = r / Math.cos(angle / 2);
+            const C = [0, 1, 2].map(k => V[k] + bis[k] / lbis * h);
+            const A = sub3([0, 1, 2].map(k => V[k] - u[k] * t), C), B = sub3([0, 1, 2].map(k => V[k] + w[k] * t), C);
+            const steps = Math.max(1, Math.ceil(angle / 0.2));
+            for (let s = 0; s <= steps; s++) {
+                const f = s / steps, ka = Math.sin((1 - f) * angle) / Math.sin(angle), kb = Math.sin(f * angle) / Math.sin(angle);
+                out.push([0, 1, 2].map(k => C[k] + A[k] * ka + B[k] * kb));
+            }
+        }
+        out.push(path[n - 1].slice(0, 3));
+        return out;
+    }
+
+    /** Length and tightest bend of a flexible duct (bends under 6° do not count). */
+    function flexInfo(seg) {
+        let minBendMm = Infinity, lengthMm = 0;
+        const c = flexCurve(seg, (r, angle) => { if (angle > 0.105) minBendMm = Math.min(minBendMm, r); });
+        for (let i = 1; i < c.length; i++) lengthMm += Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1], c[i][2] - c[i - 1][2]);
+        return { lengthMm, minBendMm };
+    }
+
     function normalizeSegment(seg, idx, parentSystem) {
         if (!seg || typeof seg !== 'object') return null;
         let p1 = sanitizePoint3D(seg.p1);
@@ -589,6 +659,11 @@
             }
             if (seg.insulated) {
                 out.insulated = true;
+            }
+            const flexPath = profile === 'round' ? normalizeFlexPath(seg.flexPath, p1, p2) : null;
+            if (flexPath) {
+                out.flexPath = flexPath;
+                if (seg.flexFrom) out.flexFrom = sanitizeText(String(seg.flexFrom), 48);
             }
         }
         if (seg.slotGroupId) {
@@ -633,6 +708,14 @@
             flip: Boolean(fit.flip),
             label
         };
+
+        // Inline parts mounted on an upright pipe: local +X (flow axis) points up or down
+        if (UPRIGHT_FITTING_TYPES.has(type) && (fit.mountAxis === 'up' || fit.mountAxis === 'down')) {
+            out.mountAxis = fit.mountAxis;
+        }
+        if (type === 'recup_split_90' && (fit.branchAxis === 'up' || fit.branchAxis === 'down')) {
+            out.branchAxis = fit.branchAxis;
+        }
 
         // Recuperation Equipment & Duct Fitting Parametric Config
         if (type === 'recup_manifold') {
@@ -2656,22 +2739,27 @@
             const pitch = branchDn >= 90 ? 116 : 98;
             const boxX = Math.max(230, trunkDn + 70);
             const boxY = Math.max(240, perRow * pitch + 56);
-            const boxZ = boxRows === 2
-                ? Math.max(trunkDn + 36, branchDn * 2 + 64)
-                : Math.max(trunkDn + 24, branchDn + 44);
+            // A duct from above or below opens into the flat face, so the box is only as high as its outlets need
+            // (one row of Ø75: 80 mm) and sits directly on the duct end. A level duct needs a box as high as itself.
+            const flatEntry = inletStyle === 'top';
+            const boxZ = flatEntry
+                ? (boxRows === 2 ? branchDn * 2 + 30 : branchDn + 5)
+                : (boxRows === 2 ? Math.max(trunkDn + 36, branchDn * 2 + 64) : Math.max(trunkDn + 24, branchDn + 44));
+            const bandZ = flatEntry ? 4 : 10;
+            const bodyTop = flatEntry ? boxZ * 0.5 - bandZ : boxZ * 0.5;
             const trunkStub = 76;
             const brStub = 68;
             mountDepthHalfMm = Math.round(boxX * 0.5);
 
             // Galvanized steel insulated plenum housing
             boxes.push({
-                x0: -boxX * 0.5, x1: boxX * 0.5, y0: -boxY * 0.5, y1: boxY * 0.5, z0: -boxZ * 0.5, z1: boxZ * 0.5,
+                x0: -boxX * 0.5, x1: boxX * 0.5, y0: -boxY * 0.5, y1: boxY * 0.5, z0: -boxZ * 0.5, z1: bodyTop,
                 colorRgb: [0.64, 0.70, 0.76], wireColorRgba: [0.38, 0.78, 0.96, 0.90],
                 fillHex: '#475569', strokeHex: '#94a3b8', label: `Manifold 1×Ø${trunkDn}→${branchCount}×Ø${branchDn}`, isMainBody: true
             });
             // Color-coded air-stream identification top band (Cyan=SUP / Gold=ETA)
             boxes.push({
-                x0: -boxX * 0.44, x1: boxX * 0.44, y0: -boxY * 0.48, y1: boxY * 0.48, z0: boxZ * 0.5, z1: boxZ * 0.5 + 10,
+                x0: -boxX * 0.44, x1: boxX * 0.44, y0: -boxY * 0.48, y1: boxY * 0.48, z0: bodyTop, z1: bodyTop + bandZ,
                 useSystemColor: true, wireColorRgba: [1, 1, 1, 0.4],
                 label: 'Air Stream Band'
             });
@@ -2684,8 +2772,8 @@
                 inDir = [0, -s, 0];
             } else if (inletStyle === 'top') {
                 isVertical = true;
-                inStart = [0, 0, s * boxZ * 0.5];
-                inEnd = [0, 0, s * (boxZ * 0.5 + trunkStub)];
+                inStart = [0, 0, s * (boxZ * 0.5 - 30)];
+                inEnd = [0, 0, s * boxZ * 0.5];
                 inDir = [0, 0, s];
             } else {
                 inStart = [-boxX * 0.5, 0, 0];
@@ -2694,7 +2782,7 @@
             }
             branches.push({ pts: [inStart, inEnd], dn: trunkDn });
             ports.push({ id: 'trunk_in', pt: inEnd, dir: inDir, dn: trunkDn });
-            sockets.push({ pt: inEnd, dir: [-inDir[0], -inDir[1], -inDir[2]], dn: trunkDn });
+            if (!flatEntry) sockets.push({ pt: inEnd, dir: [-inDir[0], -inDir[1], -inDir[2]], dn: trunkDn });
 
             // N Branch Spigots OUT along +X
             const zRows = boxRows === 2 ? [-(branchDn * 0.5 + 14), (branchDn * 0.5 + 14)] : [0];
@@ -2797,6 +2885,32 @@
             branches.push({ pts: [pA, pB], dn: brDn });
             ports.push({ id: 'inlet', pt: pB, dir: [0, -1, 0], dn: brDn });
             sockets.push({ pt: pB, dir: [0, 1, 0], dn: brDn });
+        } else if (type === 'recup_slot_diffuser') {
+            // One part: PE-FLEX 4-75 straight-through box (500 × 145 × 90) and the two-slot diffuser (530 long) closing it.
+            // Air goes along +X; x = 0 is the finished wall or ceiling face, the box sits behind it.
+            const len = 500, depth = 145, high = 90, rim = 15, face = 8, collar = 45, pitch = 110;
+            mountDepthHalfMm = 1;
+            boxes.push({
+                x0: -depth, x1: 0, y0: -len / 2, y1: len / 2, z0: -high / 2, z1: high / 2,
+                colorRgb: [0.60, 0.66, 0.73], wireColorRgba: [0.38, 0.80, 0.96, 0.85],
+                fillHex: '#475569', strokeHex: '#94a3b8', label: 'Slot diffuser box 4×Ø75', isMainBody: true
+            });
+            boxes.push({
+                x0: 0, x1: face, y0: -len / 2 - rim, y1: len / 2 + rim, z0: -high / 2 - rim, z1: high / 2 + rim,
+                colorRgb: [0.95, 0.96, 0.98], wireColorRgba: [0.08, 0.78, 0.92, 0.95],
+                fillHex: '#f1f5f9', strokeHex: '#06b6d4', label: 'Two-slot diffuser'
+            });
+            [-22, 22].forEach(z => boxes.push({
+                x0: face, x1: face + 2, y0: -235, y1: 235, z0: z - 10, z1: z + 10,
+                colorRgb: [0.06, 0.07, 0.09], wireColorRgba: [0.15, 0.17, 0.20, 0.9],
+                fillHex: '#0f172a', strokeHex: '#0f172a', label: 'Slot'
+            }));
+            [-1.5, -0.5, 0.5, 1.5].forEach((k, i) => {
+                const y = s * k * pitch, back = -depth - collar;
+                branches.push({ pts: [[-depth, y, 0], [back, y, 0]], dn: 75 });
+                ports.push({ id: `in_${i + 1}`, pt: [back, y, 0], dir: [-1, 0, 0], dn: 75 });
+                sockets.push({ pt: [back, y, 0], dir: [1, 0, 0], dn: 75 });
+            });
         } else if (type === 'recup_wall_grille') {
             isVertical = true;
             const gDn = Math.max(125, D);
@@ -3191,6 +3305,27 @@
                 { pt: [halfL, 0, 0], dir: [-1, 0, 0], dn: D },
                 { pt: brEnd, dir: [-c45, -s * c45, 0], dn: D2 }
             );
+        } else if (type === 'recup_split_90') {
+            // Ventilation tee: 40 mm collars around the branch. On a level duct the branch can also point up or down.
+            const halfL = Math.round(D2 * 0.5 + 40);
+            const brL = Math.round(D * 0.5 + 60);
+            const upright = opts.mountAxis === 'up' || opts.mountAxis === 'down';
+            const brDir = (!upright && opts.branchAxis === 'up') ? [0, 0, 1] : ((!upright && opts.branchAxis === 'down') ? [0, 0, -1] : [0, s, 0]);
+            const brEnd = brDir.map(v => v * brL);
+            branches.push(
+                { pts: [[-halfL, 0, 0], [halfL, 0, 0]], dn: D },
+                { pts: [[0, 0, 0], brEnd], dn: D2 }
+            );
+            ports.push(
+                { id: 'inlet', pt: [-halfL, 0, 0], dir: [-1, 0, 0], dn: D },
+                { id: 'outlet', pt: [halfL, 0, 0], dir: [1, 0, 0], dn: D },
+                { id: 'branch', pt: brEnd, dir: brDir, dn: D2 }
+            );
+            sockets.push(
+                { pt: [-halfL, 0, 0], dir: [1, 0, 0], dn: D },
+                { pt: [halfL, 0, 0], dir: [-1, 0, 0], dn: D },
+                { pt: brEnd, dir: brDir.map(v => -v), dn: D2 }
+            );
         } else if (type === 'tee_90') {
             const halfL = Math.max(D * 1.2, 36);
             const brL = Math.max(D * 1.25, 38);
@@ -3323,6 +3458,22 @@
             );
         } else {
             pushHorizElbow(45, 0.95);
+        }
+
+        if (UPRIGHT_FITTING_TYPES.has(type) && (opts.mountAxis === 'up' || opts.mountAxis === 'down')) {
+            // Turn the whole part about its Y axis so that local +X points up (or down)
+            const turn = opts.mountAxis === 'up' ? (p => [-p[2], p[1], p[0]]) : (p => [p[2], p[1], -p[0]]);
+            isVertical = true;
+            branches.forEach(br => { br.pts = br.pts.map(turn); });
+            ports.forEach(pt => { pt.pt = turn(pt.pt); pt.dir = turn(pt.dir); });
+            sockets.forEach(sk => { sk.pt = turn(sk.pt); sk.dir = turn(sk.dir); });
+            caps.forEach(cp => { cp.pt = turn(cp.pt); cp.dir = turn(cp.dir); });
+            boxes.forEach(bx => {
+                const a = turn([bx.x0, bx.y0, bx.z0]), b = turn([bx.x1, bx.y1, bx.z1]);
+                bx.x0 = Math.min(a[0], b[0]); bx.x1 = Math.max(a[0], b[0]);
+                bx.y0 = Math.min(a[1], b[1]); bx.y1 = Math.max(a[1], b[1]);
+                bx.z0 = Math.min(a[2], b[2]); bx.z1 = Math.max(a[2], b[2]);
+            });
         }
 
         let maxR = D;
@@ -3863,6 +4014,8 @@
                 if (!geom || !Array.isArray(geom.ports)) return;
                 const fitSys = sanitizeSegmentSystem(fit.system, fallbackSys);
                 geom.ports.forEach((port, portIdx) => {
+                    // A flat distribution box sits directly on the duct end: nothing to couple
+                    if (fit.type === 'recup_manifold' && fit.inletStyle === 'top' && port.id === 'trunk_in') return;
                     const portSys = port.system || fitSys;
                     const portTrade = getTradeForSystem(portSys);
                     const matchBr = (geom.branches || []).find(br =>
@@ -3907,6 +4060,7 @@
                 if (!seg || !seg.p1 || !seg.p2) return;
                 const segProfile = (seg.profile === 'oval' || seg.profile === 'rect') ? seg.profile : 'round';
                 if (segProfile !== 'round') return; // Flat/oval ducts use dedicated flat bends
+                if (seg.flexPath) return; // Flexible ducts bend by themselves
                 const len = Math.hypot(seg.p2[0] - seg.p1[0], seg.p2[1] - seg.p1[1], seg.p2[2] - seg.p1[2]);
                 if (len < 35) return;
                 const segSys = sanitizeSegmentSystem(seg.system, fallbackSys);
@@ -4208,7 +4362,8 @@
                     crossovers = findWaterCrossovers(seg, 'recirculation', allColdAndHotSegs, hotCrossoversByKey);
                 }
             }
-            const centerline3D = crossovers.length > 0 ? buildCenterlineWithCrossovers(seg, crossovers) : null;
+            const centerline3D = seg.flexPath ? flexCurve(seg) : (crossovers.length > 0 ? buildCenterlineWithCrossovers(seg, crossovers) : null);
+            if (seg.flexPath) analysis.isVertical = false;
 
             // Adjust segment length and outer Z clearance to reflect any crossover arch rise
             let segActualLenMm = analysis.totalLenMm;
@@ -4223,7 +4378,7 @@
                 }
                 segActualLenMm = Math.round(polyLen);
                 const maxApexOuter = Math.max(...crossovers.map(c => Math.round(c.zApex + laggedOuterR)));
-                if (maxApexOuter > analysis.zOuterMax) {
+                if (crossovers.length > 0 && maxApexOuter > analysis.zOuterMax) {
                     analysis.zOuterMax = maxApexOuter;
                     if (!analysis.penetratesUpperConcrete && analysis.zOuterMin >= CONCRETE_Z_TOP - 1) {
                         if (analysis.zOuterMax <= INSULATION_Z_TOP + 1) {
@@ -4308,6 +4463,17 @@
                     seg.profileAngleDeg || 0,
                     true
                 );
+            } else if (seg.flexPath) {
+                barrelPart = buildSweptTubePart(
+                    `${pipe.id}_${seg.id}_BARREL`,
+                    `${sysSpec.shortName} flexible Ø${seg.diameterMm} (${segActualLenMm} mm)`,
+                    'pipe_pvc_barrel',
+                    drawPoly3D,
+                    outerR,
+                    sysSpec.colorRgb,
+                    12,
+                    true
+                );
             } else if (drawPoly3D.length > 2) {
                 barrelPart = buildCurvedTubePart(
                     `${pipe.id}_${seg.id}_BARREL`,
@@ -4341,7 +4507,7 @@
             }
 
             // 1b. Thermal / Acoustic Insulation Jacket (+22 mm) on insulated recuperation ducts
-            if (isRecup && seg.insulated && analysis.totalLenMm >= 90) {
+            if (isRecup && seg.insulated && !seg.flexPath && analysis.totalLenMm >= 90) {
                 const axis = normalizeVec3([seg.p2[0] - seg.p1[0], seg.p2[1] - seg.p1[1], seg.p2[2] - seg.p1[2]]);
                 const insetS = Math.max(trimStartMm + (connStart ? 10 : 0), Math.min(45, analysis.totalLenMm * 0.12));
                 const insetE = Math.max(trimEndMm + (connEnd ? 10 : 0), Math.min(45, analysis.totalLenMm * 0.12));
@@ -5274,7 +5440,108 @@
     // =========================================================================
     // PUBLIC STORE API
     // =========================================================================
+    /**
+     * Brings saved ventilation ducts in line with two rules: a riser through the slab ends on the concrete (3160, it used
+     * to be the finished floor 3330), and a distribution box fed from above or below is flat and sits on the duct end.
+     * Everything joined further on moves along; the first upright duct on the way takes up the height difference.
+     * Returns a corrected copy, or null when there is nothing to change.
+     */
+    function lowerDuctsToConcrete(pipes) {
+        if (!Array.isArray(pipes)) return null;
+        const list = JSON.parse(JSON.stringify(pipes));
+        const parts = [];
+        list.forEach(pipe => {
+            const isDuct = (sys) => getTradeForSystem(sys || pipe.system) === 'recuperation';
+            (pipe.segments || []).forEach(g => {
+                if (!isDuct(g.system)) return;
+                parts.push({ seg: g, ends: [{ id: 'p1', pt: g.p1.slice() }, { id: 'p2', pt: g.p2.slice() }] });
+            });
+            (pipe.fittings || []).forEach(f => {
+                const geom = isDuct(f.system) || f.type === 'recup_unit' ? computeFittingWorldGeom(f) : null;
+                if (!geom) return;
+                const part = { fit: f, rise: 0, ends: geom.ports.map(p => ({ id: p.id, pt: p.pt.slice() })) };
+                const trunk = f.type === 'recup_manifold' && f.inletStyle === 'top' && part.ends.find(e => e.id === 'trunk_in');
+                if (trunk) {
+                    // Ends as they were with the old, tall box and its 76 mm collar
+                    const t = Math.max(125, Number(f.diameterMm) || 0), b = Number(f.branchDn) === 90 ? 90 : 75;
+                    const tall = Number(f.boxRows) === 2 && (Number(f.branchCount) || 8) >= 4 ? Math.max(t + 36, b * 2 + 64) : Math.max(t + 24, b + 44);
+                    const side = f.flip ? -1 : 1;
+                    const flat = Math.abs(trunk.pt[2] - f.pos[2]);
+                    trunk.pt[2] = f.pos[2] + side * (tall / 2 + 76);
+                    part.rise = side * (tall / 2 + 76 - flat);
+                }
+                parts.push(part);
+            });
+        });
+        const joinedTo = (part, end) => parts.flatMap(o => (o === part ? [] : o.ends
+            .filter(e => Math.hypot(e.pt[0] - end.pt[0], e.pt[1] - end.pt[1], e.pt[2] - end.pt[2]) <= 6).map(e => ({ part: o, end: e }))));
+        const moved = new Set();
+        let changed = false;
+        const pushOn = (part, except, dz) => part.ends.filter(e => e !== except).forEach(e => joinedTo(part, e).forEach(j => shift(j.part, j.end, dz)));
+        const shift = (part, via, dz) => {
+            if (Math.abs(dz) < 0.5 || moved.has(part) || (part.fit && part.fit.type === 'recup_unit')) return;
+            moved.add(part);
+            changed = true;
+            if (part.fit) {
+                const own = dz + part.rise;
+                part.fit.pos[2] = Math.round(part.fit.pos[2] + own);
+                pushOn(part, via, own);
+                return;
+            }
+            const g = part.seg, near = g[via.id], far = via.id === 'p1' ? g.p2 : g.p1;
+            const upright = Math.hypot(near[0] - far[0], near[1] - far[1]) < 1;
+            const before = far[2] - near[2], after = before - dz;
+            near[2] = Math.round(near[2] + dz);
+            if (upright && before * after > 0 && Math.abs(after) >= 20) return;
+            far[2] = Math.round(far[2] + dz);
+            pushOn(part, via, dz);
+        };
+        parts.filter(p => p.seg).forEach(part => {
+            const g = part.seg, top = part.ends[g.p1[2] > g.p2[2] ? 0 : 1], bottom = part.ends[g.p1[2] > g.p2[2] ? 1 : 0];
+            if (Math.hypot(g.p1[0] - g.p2[0], g.p1[1] - g.p2[1]) >= 1) return;
+            if (Math.abs(top.pt[2] - FLOORING_Z_TOP) > 2 || bottom.pt[2] > CONCRETE_Z_BOT + 1 || moved.has(part)) return;
+            moved.add(part);
+            changed = true;
+            const dz = CONCRETE_Z_TOP - top.pt[2];
+            g[top.id][2] = CONCRETE_Z_TOP;
+            joinedTo(part, top).forEach(j => shift(j.part, j.end, dz));
+        });
+        parts.filter(p => p.fit && p.rise && !moved.has(p)).forEach(part => {
+            moved.add(part);
+            changed = true;
+            part.fit.pos[2] = Math.round(part.fit.pos[2] + part.rise);
+            pushOn(part, part.ends.find(e => e.id === 'trunk_in'), part.rise);
+        });
+        return changed ? list : null;
+    }
+
+    (function lowerSavedDuctsOnce() {
+        const MIGRATION_KEY = 'jetski_pipe_migration_ducts_on_concrete_v1';
+        try {
+            if (typeof window === 'undefined' || !window.localStorage) return;
+            if (PersistenceService.getAdapterName() !== 'localStorage') return;
+            if (window.localStorage.getItem(MIGRATION_KEY) === '1') return;
+            if (PersistenceService.getAdapter().readRaw(ENTITY_TYPE) !== null) {
+                const next = lowerDuctsToConcrete(PersistenceService.getAll(ENTITY_TYPE));
+                if (next) PersistenceService.saveAll(ENTITY_TYPE, next);
+            }
+            const versions = PersistenceService.getAll(VERSIONS_ENTITY_TYPE) || [];
+            let changed = false;
+            versions.forEach(v => {
+                const next = lowerDuctsToConcrete(v.pipes);
+                if (next) { v.pipes = next; changed = true; }
+            });
+            if (changed) PersistenceService.saveAll(VERSIONS_ENTITY_TYPE, versions);
+            window.localStorage.setItem(MIGRATION_KEY, '1');
+        } catch (err) {
+            console.warn('PipeStore: could not lower saved ducts to the concrete');
+        }
+    }());
+
     const PipeStore = {
+        lowerDuctsToConcrete,
+        flexCurve,
+        flexInfo,
         ENTITY_TYPE,
         ALLOWED_DIAMETERS,
         ALLOWED_SEWAGE_DIAMETERS,
