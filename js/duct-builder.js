@@ -22,7 +22,7 @@
     const WALL_GAP_MM = 40;
     const ARROWS = { up: '⬆ Up', down: '⬇ Down', north: 'North', south: 'South', west: 'West', east: 'East' };
     // Inline parts that can also be turned upright (pipe-store: mountAxis)
-    const TURNABLE = new Set(['reducer', 'recup_damper', 'recup_wye_y', 'recup_split_90', 'recup_slot_diffuser', 'tee_90', 'wye_45', 'recup_oval_round']);
+    const TURNABLE = new Set(['reducer', 'recup_damper', 'recup_wye_y', 'recup_split_90', 'recup_slot_diffuser', 'recup_manifold_flat', 'tee_90', 'wye_45', 'recup_oval_round']);
     const SPLITS = new Set(['recup_split_90', 'recup_wye_y', 'tee_90', 'wye_45']);
     const DIRECTIONS = {
         up: [0, 0, 1], down: [0, 0, -1], north: [0, -1, 0], south: [0, 1, 0], west: [1, 0, 0], east: [-1, 0, 0]
@@ -48,7 +48,7 @@
     }
 
     function sizeLabel(end) {
-        return isRound(end) ? `Ø${end.dn}` : `${end.heightMm}×${end.widthMm}`;
+        return isRound(end) ? `Ø${end.dn}` : (end.profile === 'rect' ? `${end.widthMm}×${end.heightMm}` : `${end.heightMm}×${end.widthMm}`);
     }
 
     function pipeFallbackSystem(pipe) {
@@ -74,6 +74,7 @@
                         key: `${pipe.id}|${fit.id}|${port.id}`, pipeId: pipe.id, ownerId: fit.id, fittingId: fit.id, fittingType: fit.type,
                         portId: port.id, pt: port.pt.slice(), dir: port.dir.slice(), dn: port.dn || fit.diameterMm, system: sys,
                         profile: port.profile || 'round', widthMm: port.widthMm || null, heightMm: port.heightMm || null,
+                        widthDeg: normDeg((Number(fit.yawDeg) || 0) + 90) % 180, // the wide side of flat parts lies along their own Y axis
                         isDevicePort: fit.type === 'recup_unit',
                         label: fit.type === 'recup_unit' ? port.id : `${spec.shortName || spec.name} ${port.id.replace(/_/g, ' ')}`
                     });
@@ -94,7 +95,8 @@
                     ends.push({
                         key: `${pipe.id}|${seg.id}|${endKey}`, pipeId: pipe.id, ownerId: seg.id, segId: seg.id, portId: endKey,
                         pt: pt.slice(), dir: dir.map(v => (Object.is(v, -0) ? 0 : v)), dn: seg.diameterMm, system: sys,
-                        profile: seg.profile || 'round', widthMm: seg.widthMm || null, heightMm: seg.heightMm || null, label: 'Duct end'
+                        profile: seg.profile || 'round', widthMm: seg.widthMm || null, heightMm: seg.heightMm || null,
+                        widthDeg: normDeg(Number(seg.profileAngleDeg) || 0) % 180, label: 'Duct end'
                     });
                 });
             });
@@ -161,7 +163,7 @@
         };
         return pipes.map(p => ({
             ...p,
-            segments: (p.segments || []).map(g => (!parts.has(`${p.id}|${g.id}`) ? g : (g.flexPath ? bendEnds(p, g) : { ...g, p1: xf(g.p1), p2: xf(g.p2) }))),
+            segments: (p.segments || []).map(g => (!parts.has(`${p.id}|${g.id}`) ? g : (g.flexPath ? bendEnds(p, g) : { ...g, p1: xf(g.p1), p2: xf(g.p2), ...(g.profileAngleDeg === undefined ? {} : { profileAngleDeg: normDeg(g.profileAngleDeg + (Number(move.dyaw) || 0)) }) }))),
             fittings: (p.fittings || []).map(f => (parts.has(`${p.id}|${f.id}`)
                 ? { ...f, pos: xf(f.pos), yawDeg: normDeg((Number(f.yawDeg) || 0) + (Number(move.dyaw) || 0)) }
                 : f))
@@ -175,7 +177,9 @@
         const o = Object.assign({}, opts);
         if (type === 'recup_manifold') {
             o.inletStyle = isVert(end.dir) ? 'top' : 'end';
-        } else if (type === 'recup_anemostat_1' || type === 'recup_anemostat_2' || type === 'recup_wall_diffuser') {
+        } else if (type === 'recup_anemostat_2' || type === 'recup_anemostat_3') {
+            if (!o.mount) o.mount = 'ceiling';
+        } else if (type === 'recup_anemostat_1' || type === 'recup_wall_diffuser') {
             o.branchDn = end.dn === 90 ? 90 : 75;
         } else if (type === 'recup_flat_elbow_90' || type === 'recup_flat_elbow_v' || type === 'recup_oval_round') {
             if (!isRound(end)) {
@@ -194,7 +198,7 @@
 
     function portSizeMatches(end, port) {
         if (isRound(end) !== (!port.profile || port.profile === 'round')) return false;
-        return isRound(end) ? Math.abs((port.dn || 0) - end.dn) < 1 : port.widthMm === end.widthMm && port.heightMm === end.heightMm;
+        return isRound(end) ? Math.abs((port.dn || 0) - end.dn) < 1 : port.profile === end.profile && port.widthMm === end.widthMm && port.heightMm === end.heightMm;
     }
 
     /**
@@ -210,7 +214,9 @@
         axes.forEach(axis => flips.forEach(flip => {
             const o = Object.assign({}, base, { flip });
             if (axis) o.mountAxis = axis; else delete o.mountAxis;
-            const local = PipeStore.computeFittingLocalGeom(type, end.dn, secondary, flip, o);
+            const primary = (!isRound(end) && Number(base.roundDn)) || end.dn; // adapter back to another round size
+            delete o.roundDn;
+            const local = PipeStore.computeFittingLocalGeom(type, primary, secondary, flip, o);
             local.ports.forEach(port => {
                 if (port.system && port.system !== end.system) return;
                 if (!portSizeMatches(end, port)) return;
@@ -218,6 +224,12 @@
                 if (isVert(end.dir)) {
                     if (dot(port.dir, end.dir) > -0.98) return;
                     yaw = Number(base.yawDeg) || 0;
+                    // The wide side of an upright flat duct is fixed: parts have to line up with it
+                    if (!isRound(end) && Number.isFinite(end.widthDeg)) {
+                        if (base.yawDeg === undefined) yaw = end.widthDeg - 90;
+                        const off = normDeg(yaw + 90 - end.widthDeg) % 180;
+                        if (off > 1 && off < 179) return;
+                    }
                 } else {
                     if (!isFlat(end.dir) || !isFlat(port.dir)) return;
                     yaw = (Math.atan2(-end.dir[1], -end.dir[0]) - Math.atan2(port.dir[1], port.dir[0])) * 180 / Math.PI;
@@ -225,7 +237,7 @@
                 yaw = Math.round(normDeg(yaw) * 10) / 10;
                 const lp = worldDir(port.pt, yaw);
                 const fitting = Object.assign({}, o, {
-                    type, system: end.system, diameterMm: end.dn, secondaryDiameterMm: secondary, yawDeg: yaw, flip,
+                    type, system: end.system, diameterMm: primary, secondaryDiameterMm: secondary, yawDeg: yaw, flip,
                     pos: [0, 1, 2].map(k => Math.round(end.pt[k] - lp[k]))
                 });
                 const geom = PipeStore.computeFittingWorldGeom(fitting);
@@ -252,7 +264,7 @@
                 if (isVert(end.dir)) {
                     const o = cand.outlets[0];
                     if (!o || !isFlat(o.dir) || !isFlat(target)) continue;
-                    const turn = (Math.atan2(target[1], target[0]) - Math.atan2(o.dir[1], o.dir[0])) * 180 / Math.PI;
+                    const turn = cand.fitting.yawDeg + (Math.atan2(target[1], target[0]) - Math.atan2(o.dir[1], o.dir[0])) * 180 / Math.PI;
                     c = mateCandidates(end, type, { yawDeg: turn, flip: cand.fitting.flip }).find(m => m.inPortId === cand.inPortId);
                 }
                 if (c && c.outlets[0] && dot(c.outlets[0].dir, target) > 0.999) return c;
@@ -388,18 +400,32 @@
         return segDist(along(p1, u, t1), along(q1, u, -t1), along(p2, w, t2), along(q2, w, -t2)) < reach;
     }
 
+    /** A flat or rectangular duct as round pieces side by side across its wide side. */
+    function flatLines(g) {
+        const iso = g.insulated ? 44 : 0, w = (g.widthMm || g.diameterMm) + iso, h = (g.heightMm || g.diameterMm) + iso;
+        const thin = Math.min(w, h), wide = Math.max(w, h), len = dist(g.p1, g.p2) || 1, d = sub(g.p2, g.p1).map(v => v / len);
+        const a = (Number(g.profileAngleDeg) || 0) * Math.PI / 180, flat = Math.hypot(d[0], d[1]) || 1;
+        let side = isVert(d) ? [Math.cos(a), Math.sin(a), 0] : [-d[1] / flat, d[0] / flat, 0];
+        if (h > w) side = isVert(d) ? [-Math.sin(a), Math.cos(a), 0] : [0, 0, 1];
+        const n = Math.ceil(wide / thin), step = n > 1 ? (wide - thin) / (n - 1) : 0;
+        return Array.from({ length: n }, (_, i) => {
+            const o = -(wide - thin) / 2 + i * step;
+            return { pts: [along(g.p1, side, o), along(g.p2, side, o)], r: thin / 2 };
+        });
+    }
+
     function bodiesOf(pipes) {
         const list = [];
         (pipes || []).forEach(pipe => {
             (pipe.segments || []).forEach(g => list.push({
-                key: `${pipe.id}|${g.id}`, name: g.label || g.id, lines: [{ pts: g.flexPath ? PipeStore.flexCurve(g) : [g.p1, g.p2], r: ((g.profile && g.profile !== 'round') ? Math.max(g.widthMm || 0, g.heightMm || 0) : g.diameterMm) / 2 + (g.insulated ? 22 : 0) + (Number(g.laggingMm) || 0) }]
+                key: `${pipe.id}|${g.id}`, name: g.label || g.id, lines: g.profile && g.profile !== 'round' ? flatLines(g) : [{ pts: g.flexPath ? PipeStore.flexCurve(g) : [g.p1, g.p2], r: g.diameterMm / 2 + (g.insulated ? 22 : 0) + (Number(g.laggingMm) || 0) }]
             }));
             (pipe.fittings || []).forEach(f => {
                 const geom = PipeStore.computeFittingWorldGeom(f);
                 if (!geom) return;
                 list.push({
                     key: `${pipe.id}|${f.id}`, name: PipeStore.getFittingSpec(f.type).name,
-                    lines: geom.branches.map(b => ({ pts: b.pts, r: b.dn / 2 })),
+                    lines: geom.branches.filter(b => !(b.isEquipDetail && /^recup_anemostat_/.test(f.type))).map(b => ({ pts: b.pts, r: (b.profile && b.profile !== 'round' ? Math.min(b.heightMm, b.widthMm) : b.dn) / 2 })),
                     boxes: geom.boxes.filter(b => b.isMainBody).map(b => ({ b: b.localBox, pos: f.pos, yaw: (Number(f.yawDeg) || 0) * Math.PI / 180 }))
                 });
             });
@@ -450,7 +476,7 @@
     function createPanel(deps) {
         const { state, createEl, showToast, nextUid, selectFitting, selectSegment, setActiveSystem, setToolMode, pickEquipment, getWallsForZ, getSlabForZ, render2DPlan, render3D } = deps;
         const history = []; // parts added here, newest last: { pipeId, segIds, fitIds, end }
-        const ui = { length: 500, reduceTo: null, splitDn: null, splitAtCeiling: true, slotYaw: 0, slotThroughWall: false, flexPick: new Map(), flexNote: '' };
+        const ui = { length: 500, reduceTo: null, splitDn: null, splitAtCeiling: true, slotYaw: 0, slotThroughWall: false, flexPick: new Map(), flexNote: '', rectW: 200, rectH: 100, rectYaw: 0, roundDn: null, flexTurn: true };
         const panel = createEl('div', 'sub-config-box cyan');
         panel.id = 'duct-builder-panel';
 
@@ -521,7 +547,7 @@
 
         /** Straight length that leaves room for a 90° bend running along the ceiling, floor slab or wall ahead. */
         function lengthToSurface(end) {
-            const r = (isRound(end) ? end.dn : end.heightMm) / 2 + (state.activeInsulated ? 22 : 0);
+            const r = (isRound(end) ? end.dn : (isVert(end.dir) ? end.heightMm : end.widthMm)) / 2 + (state.activeInsulated ? 22 : 0);
             let free = null, name = '';
             if (end.dir[2] > 0.9) {
                 free = ceilingAbove(end.pt[2]) - end.pt[2];
@@ -540,6 +566,7 @@
                 p.widthMm = end.widthMm;
                 p.heightMm = end.heightMm;
                 p.ductType = end.profile;
+                if (isVert(end.dir)) p.profileAngleDeg = Math.round(end.widthDeg || 0);
             } else {
                 p.ductType = end.dn <= 90 ? 'peflex' : 'spiro';
             }
@@ -679,6 +706,157 @@
                 return false;
             }
             return addMated(end, m, what);
+        }
+
+        function addToFlat(widthMm, heightMm, yawDeg) {
+            const end = currentEnd(), w = Math.round(Number(widthMm)), h = Math.round(Number(heightMm));
+            if (!(w >= 60 && w <= 400 && h >= 40 && h <= 220)) {
+                showToast('Use a width of 60 to 400 mm and a height of 40 to 220 mm');
+                return false;
+            }
+            const opts = { profile: 'rect', widthMm: w, heightMm: h };
+            if (end && isVert(end.dir)) opts.yawDeg = yawDeg || 0;
+            const m = end && isRound(end) && mate(end, 'recup_oval_round', opts);
+            if (!m) {
+                showToast('The adapter needs a level or upright round duct end');
+                return false;
+            }
+            const id = nextUid('FIT');
+            return commit(end, [Object.assign({}, m.fitting, { id, label: `Adapter Ø${end.dn} to ${w}×${h}` })], { partId: id, portId: mainOutlet(m, end).id }, `adapter to ${w}×${h}`);
+        }
+
+        /**
+         * Copy of `pipes` with the rectangular run that ends at `end` set to another size, or null when a part of it
+         * would no longer meet its neighbour.
+         */
+        function resizeFlat(pipes, end, w, h) {
+            const keyOf = (e) => `${e.pipeId}|${e.ownerId}`;
+            const ends = allEnds(pipes), run = new Set([keyOf(end)]), queue = [keyOf(end)];
+            while (queue.length > 0) {
+                const cur = queue.pop();
+                ends.filter(e => keyOf(e) === cur && !isRound(e)).forEach(e => ends.forEach(o => {
+                    if (!isRound(o) && touches(e, o) && !run.has(keyOf(o))) { run.add(keyOf(o)); queue.push(keyOf(o)); }
+                }));
+            }
+            const size = { widthMm: w, heightMm: h };
+            const next = pipes.map(p => ({
+                ...p,
+                segments: (p.segments || []).map(g => (run.has(`${p.id}|${g.id}`) ? { ...g, ...size } : g)),
+                fittings: (p.fittings || []).map(f => (run.has(`${p.id}|${f.id}`) ? { ...f, ...size } : f))
+            }));
+            const after = new Map(allEnds(next).map(e => [e.key, e]));
+            const kept = ends.every(e => !run.has(keyOf(e)) || ends.every(o => !touches(e, o) || dist(after.get(e.key).pt, after.get(o.key).pt) <= JOIN_TOL_MM));
+            return kept ? next : null;
+        }
+
+        /** Flat box 8×Ø75 with a 200×90 inlet; brings its own adapter on a round end. */
+        function addFlatBox() {
+            let end = currentEnd();
+            const type = 'recup_manifold_flat', W = 200, H = 90;
+            if (!end) return false;
+            const named = (m) => Object.assign({}, m.fitting, { id: nextUid('FIT'), label: 'Flat box 8×Ø75, inlet 200×90' });
+            if (isRound(end)) {
+                const opts = { profile: 'rect', widthMm: W, heightMm: H };
+                if (isVert(end.dir)) opts.yawDeg = ui.rectYaw;
+                const a = mate(end, 'recup_oval_round', opts);
+                const o = a && mainOutlet(a, end);
+                const m = o && mate(Object.assign({}, end, o, { system: end.system, widthDeg: normDeg(a.fitting.yawDeg + 90) % 180 }), type, {});
+                if (!m) {
+                    showToast('The flat box needs a level or upright duct end');
+                    return false;
+                }
+                return commit(end, [Object.assign({}, a.fitting, { id: nextUid('FIT'), label: `Adapter Ø${end.dn} to ${W}×${H}` }), named(m)], null, 'adapter and flat box 8×75');
+            }
+            if (end.profile === 'rect' && end.widthMm === W && end.heightMm === H) {
+                const m = mate(end, type, {});
+                return m ? commit(end, [named(m)], null, 'flat box 8×75') : false;
+            }
+            const was = sizeLabel(end);
+            const next = end.profile === 'rect' ? resizeFlat(PipeStore.getAll(), end, W, H) : null;
+            if (!next) {
+                showToast(`The box has a 200×90 inlet and this duct is ${was}. Change back to round first, then add the box.`);
+                return false;
+            }
+            PipeStore.beginBatch();
+            try {
+                PipeStore.saveAll(next);
+                end = openEnds(PipeStore.getAll()).find(e => e.key === end.key);
+                const m = end && mate(end, type, {});
+                return m ? commit(end, [named(m)], null, `flat box 8×75; the duct is now ${W}×${H} instead of ${was}`) : false;
+            } finally {
+                PipeStore.endBatch();
+            }
+        }
+
+        function addToRound(dn) {
+            const end = currentEnd();
+            const m = end && !isRound(end) && mate(end, 'recup_oval_round', { roundDn: Number(dn) });
+            if (!m) {
+                showToast('The adapter does not fit here');
+                return false;
+            }
+            const id = nextUid('FIT');
+            return commit(end, [Object.assign({}, m.fitting, { id, label: `Adapter ${sizeLabel(end)} to Ø${dn}` })], { partId: id, portId: mainOutlet(m, end).id }, `adapter to Ø${dn}`);
+        }
+
+        function shapeSection(end) {
+            const box = createEl('div');
+            box.id = 'duct-shape-section';
+            const area = (mm2) => `${Math.round(mm2 / 100)} cm²`;
+            const level = isFlat(end.dir), upright = isVert(end.dir);
+            if (isRound(end)) {
+                box.appendChild(createEl('div', 'meta-tag', 'CHANGE TO RECTANGULAR: WIDTH × HEIGHT (MM)'));
+                const inputs = [['rectW', 'Width in mm', 60, 400], ['rectH', 'Height in mm', 40, 220]].map(([key, name, min, max]) => {
+                    const inp = createEl('input', 'form-input mono');
+                    inp.type = 'number';
+                    inp.min = String(min);
+                    inp.max = String(max);
+                    inp.value = String(ui[key]);
+                    inp.setAttribute('aria-label', name);
+                    inp.addEventListener('keydown', ev => ev.stopPropagation());
+                    inp.addEventListener('input', () => { ui[key] = Number(inp.value); hint(); });
+                    return inp;
+                });
+                box.appendChild(row('btn-grid-3', inputs.concat([
+                    button('➕ Adapter', 'Adds a round-to-rectangular adapter; the next parts are rectangular', () => addToFlat(ui.rectW, ui.rectH, ui.rectYaw), 'emerald', !level && !upright)
+                ])));
+                box.appendChild(row('btn-grid-4', [[200, 90], [200, 100], [250, 150], [300, 150]].map(([w, h]) =>
+                    button(`${w}×${h}`, '', () => { ui.rectW = w; ui.rectH = h; refresh(); }, ui.rectW === w && ui.rectH === h ? 'active' : ''))));
+                if (upright) {
+                    box.appendChild(row('btn-grid-2', [[0, 'Wide side N–S'], [90, 'Wide side E–W']].map(([deg, txt]) =>
+                        button(txt, '', () => { ui.rectYaw = deg; refresh(); }, ui.rectYaw === deg ? 'active' : ''))));
+                }
+                const note = createEl('div', 'small-hint');
+                const hint = () => {
+                    const a = Math.PI * end.dn * end.dn / 4, b = ui.rectW * ui.rectH;
+                    note.textContent = `Ø${end.dn} has ${area(a)}, ${ui.rectW}×${ui.rectH} has ${area(b)}${b < a * 0.9 ? ': narrower, the air runs faster' : ''}.`;
+                };
+                hint();
+                box.appendChild(note);
+            } else {
+                const sizes = (systemSpec(end.system).diameters || []);
+                const same = Math.sqrt(4 * end.widthMm * end.heightMm / Math.PI);
+                const pick = sizes.includes(ui.roundDn) ? ui.roundDn : sizes.slice().sort((a, b) => Math.abs(a - same) - Math.abs(b - same))[0];
+                box.appendChild(createEl('div', 'meta-tag', 'CHANGE BACK TO ROUND'));
+                const sel = createEl('select', 'form-select');
+                sel.setAttribute('aria-label', 'Round duct size');
+                sizes.forEach(d => {
+                    const o = createEl('option', '', `Ø${d}`);
+                    o.value = String(d);
+                    o.selected = d === pick;
+                    sel.appendChild(o);
+                });
+                sel.addEventListener('change', () => { ui.roundDn = Number(sel.value); });
+                box.appendChild(row('btn-grid-2', [sel, button('➕ Adapter', 'Adds a rectangular-to-round adapter', () => addToRound(Number(sel.value)), 'emerald')]));
+                box.appendChild(createEl('div', 'small-hint', 'Splits, silencers, dampers and boxes need a round duct: change back first.'));
+            }
+            const rightSize = end.widthMm === 200 && end.heightMm === 90;
+            box.appendChild(createEl('div', 'meta-tag', 'FLAT BOX 8×75, INLET 200×90 (ROZDZIELACZ PŁASKI)'));
+            box.appendChild(button('➕ Flat box 8×75', isRound(end) ? 'Adds the adapter and the box' : 'Adds the box', addFlatBox, 'emerald', !level && !upright));
+            if (isRound(end)) box.appendChild(createEl('div', 'small-hint', `Comes with an adapter from Ø${end.dn} to 200×90.`));
+            else if (!rightSize) box.appendChild(createEl('div', 'small-hint', `This duct is ${sizeLabel(end)}; adding the box changes it to 200×90.`));
+            Array.from(box.children).forEach(c => { c.style.marginTop = '4px'; });
+            return box;
         }
 
         /** Split towards `target`, and how much straight duct has to come first when the branch should run under the ceiling. */
@@ -850,7 +1028,7 @@
             const pipes = PipeStore.getAll();
             const box = pipes.flatMap(p => p.fittings || []).find(f => f.id === manifoldId);
             const z = box ? box.pos[2] : 0;
-            const res = root().FlexDucts.plan(pipes, manifoldId, diffuserIds, { walls: getWallsForZ(z), slab: getSlabForZ(z) });
+            const res = root().FlexDucts.plan(pipes, manifoldId, diffuserIds, { walls: getWallsForZ(z), slab: getSlabForZ(z), turn: ui.flexTurn });
             if (res.error) {
                 showToast(res.error);
                 return false;
@@ -859,7 +1037,7 @@
             const before = pipes.map(p => ({
                 ...p,
                 segments: (p.segments || []).filter(g => !res.remove.has(`${p.id}|${g.id}`)).concat(p.id === res.pipeId ? segs : []),
-                fittings: (p.fittings || []).filter(f => !res.remove.has(`${p.id}|${f.id}`))
+                fittings: (p.fittings || []).filter(f => !res.remove.has(`${p.id}|${f.id}`)).map(f => (f.id in res.turn ? { ...f, yawDeg: res.turn[f.id] } : f))
             })).filter(p => p.segments.length + p.fittings.length > 0);
             PipeStore.saveAll(before);
             state.activeChain = null;
@@ -889,9 +1067,9 @@
             box.id = 'flex-ducts-section';
             box.appendChild(createEl('div', 'meta-tag', 'FLEXIBLE DUCTS: MANIFOLD TO DIFFUSERS'));
             list.forEach(m => {
-                const name = `Manifold ${m.outlets}×Ø${m.dn} (${systemSpec(m.fit.system).code})`;
+                const name = `${m.fit.type === 'recup_manifold' ? `Manifold ${m.outlets}×Ø${m.dn}` : PipeStore.getFittingSpec(m.fit.type).name} (${systemSpec(m.fit.system).code})`;
                 if (m.diffusers.length === 0) {
-                    box.appendChild(createEl('div', 'small-hint', `${name}: no Ø${m.dn} diffuser with the same air stream on this floor yet.`));
+                    box.appendChild(createEl('div', 'small-hint', `${name}: no Ø${m.dn} anemostat or diffuser with the same air stream on this floor yet.`));
                     return;
                 }
                 box.appendChild(createEl('div', 'small-hint', name));
@@ -911,12 +1089,42 @@
                     return { d, cb };
                 });
                 const picked = boxes.filter(b => b.cb.checked).map(b => b.d);
+                if (picked.some(d => d.fit.mount)) {
+                    const lbl = createEl('label', 'checkbox-row'), left = createEl('span', 'checkbox-left'), cb = createEl('input');
+                    cb.type = 'checkbox';
+                    cb.checked = ui.flexTurn;
+                    cb.addEventListener('change', () => { ui.flexTurn = cb.checked; });
+                    left.appendChild(cb);
+                    left.appendChild(createEl('span', '', 'Turn anemostats to face the ducts'));
+                    lbl.appendChild(left);
+                    box.appendChild(lbl);
+                }
                 const need = picked.reduce((s, d) => s + d.inlets, 0);
                 box.appendChild(button(need > m.outlets ? `${need} ducts needed, ${m.outlets} outlets` : `Connect ${need}×Ø${m.dn}`,
                     'Lays all ducts at once and replaces the ones already drawn between them. Undo brings those back.',
                     () => connectDiffusers(m.fit.id, picked.map(d => d.fit.id)), 'emerald', need === 0 || need > m.outlets));
             });
             if (ui.flexNote) box.appendChild(createEl('div', 'small-hint', ui.flexNote));
+            Array.from(box.children).forEach(c => { c.style.marginTop = '4px'; });
+            return box;
+        }
+
+        /** Ceiling anemostats: place them in the plan, then connect them under "Flexible ducts". */
+        function anemostatSection(end) {
+            const box = createEl('div');
+            box.id = 'anemostat-section';
+            const mount = state.anemostatMount || 'ceiling';
+            box.appendChild(createEl('div', 'meta-tag', 'CEILING ANEMOSTAT Ø125'));
+            box.appendChild(row('btn-grid-2', [['ceiling', 'Under the ceiling'], ['floor', 'On the slab, for the room below']].map(([m, txt]) =>
+                button(txt, m === 'floor' ? 'The box lies in the upper floor, the anemostat shows in the ceiling below' : 'Box and anemostat under the ceiling of this floor, 100 mm in total',
+                    () => { state.anemostatMount = m; refresh(); }, mount === m ? 'active' : ''))));
+            box.appendChild(row('btn-grid-2', [2, 3].map(n =>
+                button(`Place ${n}×75`, 'Then click in the plan; click again for more', () => pickEquipment(`recup_anemostat_${n}`), 'emerald'))));
+            if (end && isRound(end) && end.dn === 75 && isFlat(end.dir)) {
+                box.appendChild(row('btn-grid-2', [2, 3].map(n =>
+                    button(`${n}×75 on this duct`, 'Joins its first inlet to the picked duct end', () => addPart(`recup_anemostat_${n}`, { mount }, `anemostat ${n}×75`)))));
+            }
+            box.appendChild(createEl('div', 'small-hint', 'Place them in the plan, then press "Connect" under Flexible ducts.'));
             Array.from(box.children).forEach(c => { c.style.marginTop = '4px'; });
             return box;
         }
@@ -1024,6 +1232,7 @@
             }
             if (!end) {
                 panel.appendChild(createEl('div', 'small-hint', 'No end selected.'));
+                panel.appendChild(anemostatSection(null));
                 panel.appendChild(slotSection(null));
                 if (history.length > 0) panel.appendChild(button('↶ Remove last part', '', removeLast, 'danger'));
                 return;
@@ -1059,6 +1268,8 @@
                 panel.appendChild(button(`⬆ Through the slab to the upper floor (${upLen})`, 'Straight up, ends level with the concrete upstairs, z 3160 mm', () => addStraight(upLen)));
             }
 
+            panel.appendChild(shapeSection(end));
+            panel.appendChild(anemostatSection(end));
             panel.appendChild(slotSection(end));
 
             // Split: one duct straight on, one at 90°
@@ -1159,7 +1370,7 @@
             return ns + we;
         }
 
-        return { panel, refresh, setEnd, endAt, insertIntoDuct, routeFromUprightEnd, addStraight, addBend, addPart, addSplit, addSlotDiffuser, connectDiffusers, addGrille, removeLast };
+        return { panel, refresh, setEnd, endAt, insertIntoDuct, routeFromUprightEnd, addStraight, addBend, addPart, addSplit, addSlotDiffuser, connectDiffusers, addToFlat, addToRound, addFlatBox, addGrille, removeLast };
     }
 
     return {

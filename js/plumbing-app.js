@@ -139,6 +139,7 @@
         ductEnd: null,
         ductEndBefore: null,
         ductWarning: '',
+        anemostatMount: 'ceiling', // 'ceiling' | 'floor' (box on the slab, for the room below)
         moveDuctsWithDevice: true,
 
         // 2D Multi-View Mode: 'plan' (Top X-Y) | 'front_xz' (W<->E x Z) | 'side_yz' (N<->S x Z)
@@ -210,7 +211,10 @@
         if (t === 'recup_silencer_h' || t === 'recup_silencer_v') {
             return { silencerLengthMm: state.silencerLengthMm };
         }
-        if (t === 'recup_anemostat_1' || t === 'recup_anemostat_2' || t === 'recup_wall_diffuser') {
+        if (t === 'recup_anemostat_2' || t === 'recup_anemostat_3') {
+            return { mount: state.anemostatMount };
+        }
+        if (t === 'recup_anemostat_1' || t === 'recup_wall_diffuser') {
             return { branchDn: state.activeDiameterMm === 90 ? 90 : 75 };
         }
         if (t === 'recup_oval_round' || t === 'recup_flat_elbow_90' || t === 'recup_flat_elbow_v') {
@@ -231,7 +235,8 @@
         if (type === 'hp_nibe_s1157') return 28;
         if (type === 'hp_tank_bast9030' || type === 'hp_buffer_ukv100' || type === 'ws_ecowater_400_boost') return 25;
         if (type === 'recup_manifold') return state.manifoldTrunkDn || 200;
-        if (type === 'recup_slot_diffuser') return 75;
+        if (type === 'recup_slot_diffuser' || type === 'recup_anemostat_2' || type === 'recup_anemostat_3') return 75;
+        if (type === 'recup_manifold_flat') return 160;
         if (type === 'recup_silencer_h' || type === 'recup_silencer_v' || type === 'recup_wall_grille') {
             return Math.max(125, state.activeDiameterMm);
         }
@@ -514,7 +519,11 @@
         if (state.activeTrade === 'recuperation') {
             if (state.toolMode === 'elbow') {
                 if (state.activeFittingType === 'recup_unit') return isFirstLike ? 4650 : 1550;
-                if (state.activeFittingType === 'recup_anemostat_1' || state.activeFittingType === 'recup_anemostat_2') {
+                if (state.activeFittingType === 'recup_anemostat_2' || state.activeFittingType === 'recup_anemostat_3') {
+                    // Ceiling face: 100 mm under the slab, or its underside when the box lies on the slab above
+                    return state.anemostatMount === 'floor' ? PipeStore.CONCRETE_Z_BOT : (isFirstLike ? PipeStore.UPPER_CEILING_Z : PipeStore.CONCRETE_Z_BOT) - 100;
+                }
+                if (state.activeFittingType === 'recup_anemostat_1') {
                     return isFirstLike ? 6050 : 2760;
                 }
                 if (state.activeFittingType === 'recup_wall_diffuser' || state.activeFittingType === 'recup_slot_diffuser') return isFirstLike ? 5850 : 2580;
@@ -725,7 +734,7 @@
         state.lastFittingByTrade[state.activeTrade] = fit.id;
         state.fittingAttachPortOffset = 0;
         state.fittingSecondaryDn = PipeStore.getDefaultSecondaryDn(state.activeDiameterMm, state.activeSystem, fit.id);
-        if (state.activeSystem === 'sewage' && !state.activeChain) {
+        if ((state.activeSystem === 'sewage' && !state.activeChain) || /^recup_anemostat_[23]$/.test(fit.id)) {
             state.customZOverride = false;
         }
         setToolMode('elbow');
@@ -1594,6 +1603,40 @@
                 mRow2.appendChild(rowSel);
                 mBox.appendChild(mRow2);
                 body.appendChild(mBox);
+            }
+
+            if (selFit.mount && /^recup_anemostat_/.test(selFit.type)) {
+                const aBox = createEl('div', 'sub-config-box cyan');
+                aBox.id = 'anemostat-config';
+                aBox.style.marginTop = '6px';
+                aBox.appendChild(createEl('div', 'meta-tag', 'HOW IT IS MOUNTED'));
+                const aGrid = createEl('div', 'btn-grid-2');
+                const upper = selFit.pos[2] > PipeStore.FLOORING_Z_TOP;
+                [['ceiling', 'Under the ceiling'], ['floor', 'On the slab, for the room below']].forEach(([m, txt]) => {
+                    const b = createEl('button', `ctrl-btn${selFit.mount === m ? ' active' : ''}`, txt);
+                    b.type = 'button';
+                    b.addEventListener('click', () => PipeStore.updateFitting(selPipe.id, selFit.id, {
+                        mount: m, dropMm: m === 'floor' ? 200 : 40,
+                        pos: [selFit.pos[0], selFit.pos[1], m === 'floor' ? PipeStore.CONCRETE_Z_BOT : (upper ? PipeStore.UPPER_CEILING_Z : PipeStore.CONCRETE_Z_BOT) - 100]
+                    }));
+                    aGrid.appendChild(b);
+                });
+                aBox.appendChild(aGrid);
+                aBox.appendChild(createEl('div', 'meta-tag', 'CEILING FACE BELOW THE BOX (MM)'));
+                const dropIn = createEl('input', 'form-input mono');
+                dropIn.type = 'number';
+                dropIn.min = '40';
+                dropIn.max = '1500';
+                dropIn.value = String(selFit.dropMm);
+                dropIn.setAttribute('aria-label', 'Distance from the box down to the ceiling face in mm');
+                dropIn.addEventListener('change', () => {
+                    // The box stays where it is, the anemostat moves down or up
+                    const d = Math.max(40, Math.min(1500, Math.round(Number(dropIn.value)) || selFit.dropMm));
+                    PipeStore.updateFitting(selPipe.id, selFit.id, { dropMm: d, pos: [selFit.pos[0], selFit.pos[1], selFit.pos[2] + selFit.dropMm - d] });
+                });
+                aBox.appendChild(dropIn);
+                aBox.appendChild(createEl('div', 'small-hint', selFit.mount === 'floor' ? '200 goes through the slab to its underside. Add the gap to a suspended ceiling.' : '40 is the collar itself. More means an extension Ø125.'));
+                body.appendChild(aBox);
             }
 
             if (isSilencer) {

@@ -745,6 +745,8 @@
     function isFittingOnPlanFloor(fit, planFloor) {
         if (!fit || !Array.isArray(fit.pos)) return false;
         const zc = fit.pos[2];
+        // Box on the upper slab, anemostat in the ceiling below: belongs to both plans
+        if (fit.mount === 'floor' && zc < PipeStore.CONCRETE_Z_TOP && zc > 0) return planFloor === 'first' || planFloor === 'ground';
         if (planFloor === 'first') return zc >= PipeStore.CONCRETE_Z_BOT;
         if (planFloor === 'ground') return zc < PipeStore.CONCRETE_Z_BOT && zc >= -450;
         if (planFloor === 'basement') return zc < 50;
@@ -3918,7 +3920,7 @@
                         tkLbl.textContent = isUkv ? 'UKV 100' : 'BA-ST 300L';
                         fg.appendChild(tkLbl);
                     }
-                    if (fit.type === 'recup_anemostat_1' || fit.type === 'recup_anemostat_2') {
+                    if (/^recup_anemostat_/.test(fit.type) && br.dn >= 160 && br.dn <= 170) {
                         fg.appendChild(svgEl('line', { x1: cx - rC * 0.6, y1: cy, x2: cx + rC * 0.6, y2: cy, stroke: '#0f172a', 'stroke-width': 7, 'pointer-events': 'none' }));
                         fg.appendChild(svgEl('line', { x1: cx, y1: cy - rC * 0.6, x2: cx, y2: cy + rC * 0.6, stroke: '#0f172a', 'stroke-width': 7, 'pointer-events': 'none' }));
                     }

@@ -22,7 +22,8 @@
     const GAP = 30;            // clearance to walls, pipes and the slab edge
     const CELL = 50;           // routing grid
     const COST_WALL = 25, COST_PIPE = 60, COST_OFF_SLAB = 400;
-    const DIFFUSERS = new Set(['recup_slot_diffuser', 'recup_wall_diffuser', 'recup_anemostat_1', 'recup_anemostat_2']);
+    const BOXES = new Set(['recup_manifold', 'recup_manifold_flat']);
+    const DIFFUSERS = new Set(['recup_slot_diffuser', 'recup_wall_diffuser', 'recup_anemostat_1', 'recup_anemostat_2', 'recup_anemostat_3']);
 
     const dist2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -72,11 +73,35 @@
         return portsOf(manifold).filter(p => /^out_/.test(p.id));
     }
 
+    /**
+     * Outlets ready for routing, all facing the same way. Ducts from the sides of a box first turn to the front next to it.
+     * Each: { id, pt, dir, dn, pre, side }, `pre` being the path from the real outlet up to `pt`.
+     */
+    function launch(manifold) {
+        const outs = outletsOf(manifold);
+        const inlet = portsOf(manifold).find(p => p.id === 'trunk_in');
+        const mixed = outs.some(o => o.dir.some((v, k) => Math.abs(v - outs[0].dir[k]) > 0.01));
+        const direct = (o) => ({ id: o.id, pt: o.pt, dir: o.dir, dn: o.dn, pre: [[...o.pt, 0]], side: false });
+        if (!mixed) return outs.map(direct);
+        const front = inlet.dir.map(v => -v), C = manifold.pos;
+        const ahead = (p) => [0, 1, 2].reduce((sum, k) => sum + (p[k] - C[k]) * front[k], 0);
+        const isFront = (o) => o.dir[0] * front[0] + o.dir[1] * front[1] + o.dir[2] * front[2] > 0.9;
+        const far = Math.max(...outs.map(o => ahead(o.pt)));
+        // The outlet nearest the front turns tightest, those behind it go round outside it
+        const bendOf = (o) => MIN_BEND + PITCH * outs.filter(q => !isFront(q) && q.dir[0] * o.dir[0] + q.dir[1] * o.dir[1] + q.dir[2] * o.dir[2] > 0.9 && ahead(q.pt) > ahead(o.pt) + 1).length;
+        const line = Math.max(far, ...outs.filter(o => !isFront(o)).map(o => ahead(o.pt) + bendOf(o))) + 10;
+        return outs.map(o => {
+            if (isFront(o)) return { id: o.id, pt: o.pt.map((v, k) => v + front[k] * (line - ahead(o.pt))), dir: front, dn: o.dn, pre: [[...o.pt, 0]], side: false };
+            const r = bendOf(o), corner = o.pt.map((v, k) => v + o.dir[k] * r);
+            return { id: o.id, pt: corner.map((v, k) => v + front[k] * (line - ahead(corner))), dir: front, dn: o.dn, pre: [[...o.pt, 0], [...corner, r]], side: true, direct: direct(o) };
+        });
+    }
+
     /** Distribution boxes and, for each, the diffusers on the same floor and air stream that its outlets fit. */
     function options(pipes) {
         const fits = pipes.flatMap(p => (p.fittings || []).map(f => ({ pipeId: p.id, fit: f })));
         const upstairs = (z) => z >= PipeStore.CONCRETE_Z_BOT;
-        return fits.filter(o => o.fit.type === 'recup_manifold').map(m => {
+        return fits.filter(o => BOXES.has(o.fit.type)).map(m => {
             const outs = outletsOf(m.fit);
             const list = fits.filter(o => DIFFUSERS.has(o.fit.type) && o.fit.system === m.fit.system).map(o => {
                 const ins = portsOf(o.fit);
@@ -210,8 +235,8 @@
         return sum / (n + 1) * len;
     }
 
-    /** `ends`: directions in which the route has to leave and arrive; `bend`: bend radius of the bundle's outermost duct. */
-    function route(grid, cost, from, to, ends, bend) {
+    /** Cells of the cheapest way from one point to another. */
+    function gridRoute(grid, cost, from, to) {
         const { nx, ny } = grid;
         const cell = (p) => [clamp(Math.round((p[0] - grid.x0) / CELL), 0, nx - 1), clamp(Math.round((p[1] - grid.y0) / CELL), 0, ny - 1)];
         const [si, sj] = cell(from), [ti, tj] = cell(to);
@@ -274,6 +299,12 @@
         cells.reverse();
         cells[0] = from;
         cells[cells.length - 1] = to;
+        return cells;
+    }
+
+    /** `ends`: directions in which the route has to leave and arrive; `bend`: bend radius of the bundle's outermost duct. */
+    function route(grid, cost, from, to, ends, bend) {
+        const cells = gridRoute(grid, cost, from, to);
         return pullTight(grid, cost, cells, ends, bend);
     }
 
@@ -373,7 +404,7 @@
         const dirs = mid.slice(1).map((p, i) => { const l = dist2(mid[i], p) || 1; return [(p[0] - mid[i][0]) / l, (p[1] - mid[i][1]) / l]; });
         const ducts = A.map((a, i) => {
             const o = (i - (n - 1) / 2) * PITCH, b = B[i];
-            const path = [[...a.pt, 0], [a.pt[0] + dS[0] * 60, a.pt[1] + dS[1] * 60, a.pt[2], MIN_BEND]];
+            const path = [...a.pre, [a.pt[0] + dS[0] * 60, a.pt[1] + dS[1] * 60, a.pt[2], MIN_BEND]];
             for (let k = 1; k < mid.length - 1; k++) {
                 const n1 = left(dirs[k - 1]), n2 = left(dirs[k]);
                 const f = o / Math.max(0.3, 1 + n1[0] * n2[0] + n1[1] * n2[1]);
@@ -390,7 +421,47 @@
             .concat(end.riser ? ducts.map(d => { const p = d.path[d.path.length - 3]; return { a: p, b: p, r: rd }; }) : []);
         const inWall = new Set();
         floorRun.forEach(c => c.forEach(p => ctx.walls.forEach(w => { if (rectDist(p[0], p[1], w) < 1) inWall.add(w.id); })));
-        return { ducts, cost: found.cost, obstacles, walls: Array.from(inWall), riser: !!end.riser };
+        // What the finished ducts are like: bends under the limit, and ducts that touch each other or the bundles laid before
+        const tight = Math.min(...ducts.map(d => PipeStore.flexInfo({ flexPath: d.path }).minBendMm));
+        let faults = tight < MIN_BEND - 1 ? 3000 + 40 * (MIN_BEND - tight) : 0;
+        const fine = floorRun.map(c => c.flatMap((p, k) => {
+            if (k === 0) return [p];
+            const m = Math.ceil(dist2(c[k - 1], p) / 40);
+            return Array.from({ length: m }, (_, i) => c[k - 1].map((v, j) => v + (p[j] - v) * (i + 1) / m));
+        }));
+        const touching = fine.some((c, i) => c.some(p => extra.some(o => segDist2(p[0], p[1], o.a, o.b) < rd + o.r - 3)
+            || floorRun.some((q, j) => j > i && q.some((v, k) => k > 0 && segDist2(p[0], p[1], q[k - 1], v) < 2 * rd - 3))));
+        if (touching) faults += 6000;
+        return { ducts, cost: found.cost + faults, faults, obstacles, walls: Array.from(inWall), riser: !!end.riser };
+    }
+
+    /**
+     * Round anemostats can face any way: turn their inlets to where the ducts come from, in steps of 45°, and away from
+     * walls. Returns { fittingId: yawDeg }.
+     */
+    function turnToBox(pipes, box, fits, walls, slab, z0) {
+        const turn = {}, round = fits.filter(f => f.mount && /^recup_anemostat_/.test(f.type));
+        if (round.length === 0) return turn;
+        const from = mean(outletsOf(box).map(o => o.pt));
+        const grid = makeGrid([from].concat(round.map(f => f.pos)), slab);
+        const cost = baseCost({ grid, slab, walls, cache: new Map(), obstacles: pipesAt(pipes.map(p => ({ ...p, fittings: (p.fittings || []).filter(f => f.id !== box.id && !round.includes(f)) })), new Set(), z0, 37.5).filter(o => o.r > 0) }, 100);
+        round.forEach(f => {
+            const way = gridRoute(grid, cost, [from[0], from[1]], [f.pos[0], f.pos[1]]).reverse();
+            const seen = way.find(p => dist2(p, f.pos) > 800) || way[way.length - 1];
+            const bearing = Math.atan2(seen[1] - f.pos[1], seen[0] - f.pos[0]);
+            let best = null;
+            for (let k = 0; k < 8; k++) {
+                const a = k * Math.PI / 4, d = [Math.cos(a), Math.sin(a)];
+                let c = Math.abs(Math.atan2(Math.sin(a - bearing), Math.cos(a - bearing)));
+                for (let l = -100; l <= 500; l += 50) {
+                    const x = f.pos[0] + d[0] * l, y = f.pos[1] + d[1] * l;
+                    if (walls.some(w => rectDist(x, y, w) < (l < 200 ? 130 : 110))) c += 0.6;
+                }
+                if (!best || c < best.c) best = { c, yaw: (k * 45 + 180) % 360 };
+            }
+            turn[f.id] = best.yaw;
+        });
+        return turn;
     }
 
     function permutations(list) {
@@ -402,7 +473,8 @@
      * Plan the ducts. `env`: { walls, slab }, `slab` being the floor outline at the height of the box (or null).
      * Returns { segments, remove, lengthMm, minBendMm, walls, risers } or { error }.
      */
-    function plan(pipes, manifoldId, diffuserIds, env) {
+    function plan(allPipes, manifoldId, diffuserIds, env) {
+        let pipes = allPipes;
         const opt = options(pipes).find(o => o.fit.id === manifoldId);
         if (!opt) return { error: 'The manifold is gone' };
         const chosen = opt.diffusers.filter(d => diffuserIds.includes(d.fit.id));
@@ -411,33 +483,76 @@
         if (chosen.length > 4) return { error: 'Connect up to four diffusers at a time' };
         if (need > opt.outlets) return { error: `These diffusers need ${need} ducts, the manifold has ${opt.outlets} outlets` };
         const remove = ductsBetween(pipes, manifoldId, chosen.map(d => d.fit.id), opt.dn);
-        const outs = outletsOf(opt.fit), dS = outs[0].dir, S = mean(outs.map(o => o.pt));
+        const outs = launch(opt.fit), dS = outs[0].dir, S = mean(outs.map(o => o.pt));
+        if (Math.abs(dS[2]) > 0.1) return { error: 'The box stands upright. Put it on a level duct first.' };
         const across = (p) => -(p.pt[0] - S[0]) * dS[1] + (p.pt[1] - S[1]) * dS[0];
         outs.sort((a, b) => across(a) - across(b) || a.pt[2] - b.pt[2]);
         const z0 = outs[0].pt[2], rd = opt.dn / 2;
-        const targets = chosen.map(d => ({ id: d.fit.id, inlets: portsOf(d.fit) }));
+        const walls = solidWalls(env.walls);
+        const turn = env.turn ? turnToBox(pipes, opt.fit, chosen.map(d => d.fit), walls, env.slab || null, z0) : {};
+        if (Object.keys(turn).length > 0) pipes = pipes.map(p => ({ ...p, fittings: (p.fittings || []).map(f => (f.id in turn ? { ...f, yawDeg: turn[f.id] } : f)) }));
+        const targets = chosen.map(d => ({ id: d.fit.id, inlets: portsOf(d.fit.id in turn ? { ...d.fit, yawDeg: turn[d.fit.id] } : d.fit) }));
         const ctx = {
-            walls: solidWalls(env.walls), slab: env.slab || null, cache: new Map(),
+            walls, slab: env.slab || null, cache: new Map(),
             grid: makeGrid(outs.map(o => o.pt).concat(targets.flatMap(t => t.inlets.map(i => i.pt))), env.slab),
             obstacles: pipesAt(pipes, remove, z0, rd)
         };
-        // Which outlets go to which diffuser, and which bundle is laid first: take the cheapest combination
+        // Which outlets go to which diffuser: rank all orderly distributions by a rough estimate, then lay the best few
+        const E = new Map(targets.map(t => [t, mean(t.inlets.map(i => i.pt))]));
+        const rough = (group, t) => {
+            const from = mean(group.map(o => o.pt)), to = E.get(t), l = dist2(from, to) || 1, d = group[0].dir;
+            const angle = Math.acos(clamp(((to[0] - from[0]) * d[0] + (to[1] - from[1]) * d[1]) / l, -1, 1));
+            return { from, to, c: l + 400 * angle + 400 * group.filter(o => o.side).length };
+        };
+        const crosses = (a, b) => {
+            const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+            return o(a.from, a.to, b.from) !== o(a.from, a.to, b.to) && o(b.from, b.to, a.from) !== o(b.from, b.to, a.to);
+        };
+        const ranked = [];
+        const place = (list, k, at, groups) => {
+            if (k === list.length) {
+                const r = groups.map(g => g.r);
+                let c = r.reduce((sum, x) => sum + x.c, 0);
+                r.forEach((a, i) => r.slice(i + 1).forEach(b => { if (crosses(a, b)) c += 4000; }));
+                ranked.push({ groups, c });
+                return;
+            }
+            const n = list[k].inlets.length, left = list.slice(k).reduce((sum, t) => sum + t.inlets.length, 0);
+            for (let start = at; start + left <= outs.length; start++) {
+                const gathered = outs.slice(start, start + n);
+                // Outlets on one side of a flat box may also run straight out of that side
+                const direct = gathered.every(o => o.direct && o.direct.dir.join() === gathered[0].direct.dir.join()) ? gathered.map(o => o.direct) : null;
+                const a = rough(gathered, list[k]), b = direct && rough(direct, list[k]);
+                const use = b && b.c < a.c ? { t: list[k], outs: direct, r: b } : { t: list[k], outs: gathered, r: a };
+                place(list, k + 1, start + n, groups.concat([use]));
+            }
+        };
+        permutations(targets).forEach(list => place(list, 0, 0, []));
+        ranked.sort((a, b) => a.c - b.c);
         let best = null;
-        permutations(targets).forEach(list => {
-            let at = 0;
-            const groups = list.map(t => { const g = { t, outs: outs.slice(at, at + t.inlets.length) }; at += t.inlets.length; return g; });
-            (groups.length > 1 ? [groups, groups.slice().reverse()] : [groups]).forEach(seq => {
+        const first = new Map();
+        const lay = (g, extra) => {
+            if (extra.length > 0) return bundle(ctx, g.outs, g.t.inlets, extra);
+            const key = `${g.t.id}|${g.outs.map(o => `${o.id}${o.dir.join()}`).join('|')}`;
+            if (!first.has(key)) first.set(key, bundle(ctx, g.outs, g.t.inlets, extra));
+            return first.get(key);
+        };
+        ranked.slice(0, 24).forEach(({ groups }, tried) => {
+            if (tried >= 12 && best && best.faults === 0) return; // good enough; keep looking only while something is wrong
+            const near = groups.slice().sort((a, b) => a.r.c - b.r.c);
+            (groups.length > 1 ? [near, near.slice().reverse()] : [groups]).forEach(seq => {
                 const extra = [], done = [];
-                let cost = 0;
+                let cost = 400 * seq.reduce((sum, g) => sum + g.outs.filter(o => o.side).length, 0), faults = 0;
                 for (const g of seq) {
-                    const b = bundle(ctx, g.outs, g.t.inlets, extra);
+                    const b = lay(g, extra);
                     if (!b) return;
                     cost += b.cost;
+                    faults += b.faults;
                     if (best && cost >= best.cost) return;
                     extra.push(...b.obstacles);
                     done.push(b);
                 }
-                best = { cost, done };
+                best = { cost, done, faults };
             });
         });
         if (!best) return { error: 'A diffuser cannot be reached from this height. Its inlets have to face the floor ducts.' };
@@ -449,7 +564,7 @@
         }));
         const info = segments.map(g => PipeStore.flexInfo(g));
         return {
-            segments, remove, pipeId: opt.pipeId,
+            segments, remove, turn, pipeId: opt.pipeId,
             lengthMm: Math.round(info.reduce((s, i) => s + i.lengthMm, 0)),
             minBendMm: Math.round(Math.min(...info.map(i => i.minBendMm))),
             walls: Array.from(new Set(best.done.flatMap(b => b.walls))),

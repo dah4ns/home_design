@@ -43,7 +43,7 @@
     const ALLOWED_DUCT_TYPES = ['peflex', 'spiro', 'oval', 'rect', 'flex_iso'];
     const ALLOWED_FLOORS = ['basement', 'ground', 'first', 'all'];
     const UPPER_CEILING_Z = 6300;
-    const UPRIGHT_FITTING_TYPES = new Set(['reducer', 'recup_damper', 'recup_wye_y', 'recup_split_90', 'recup_slot_diffuser', 'tee_90', 'wye_45', 'recup_oval_round']);
+    const UPRIGHT_FITTING_TYPES = new Set(['reducer', 'recup_damper', 'recup_wye_y', 'recup_split_90', 'recup_slot_diffuser', 'recup_manifold_flat', 'tee_90', 'wye_45', 'recup_oval_round']);
 
     const FALLBACK_FITTINGS_CATALOG = [
         { id: 'elbow_88_floor', name: '88° Floor ↓→↘', shortName: '88° Floor', category: 'vertical', angleDeg: 88, isVertical: true, hasSecondaryDn: false, description: 'Vertical from floor (jastrych) bending 88° into 2% decline' },
@@ -65,6 +65,8 @@
         { id: 'tee_90', name: '90° Tee', shortName: '90° Tee', category: 'branch', angleDeg: 90, isVertical: false, hasSecondaryDn: true, description: '90° perpendicular tee' },
         { id: 'recup_split_90', name: 'Straight + 90° Split', shortName: 'Split 90°', category: 'branch', angleDeg: 90, isVertical: false, hasSecondaryDn: true, description: 'One duct goes straight on, one leaves at 90° (trójnik wentylacyjny 90°)' },
         { id: 'recup_slot_diffuser', name: 'Slot Diffuser 4×75', shortName: 'Slot 4×75', category: 'diffuser', angleDeg: 0, isVertical: false, wallMountable: true, hasSecondaryDn: false, description: 'Straight-through PE-FLEX box 500×145×90 mm with 4× Ø75 at the back, closed by a 530 mm two-slot diffuser (Skrzynka rozprężna 4-75 przelotowa + nawiewnik szczelinowy)' },
+        { id: 'recup_manifold_flat', name: 'Flat Box 8×75 (200×90)', shortName: 'Flat Box 8×75', category: 'equipment', angleDeg: 0, isVertical: false, hasSecondaryDn: false, description: 'Flat galvanised distribution box 349×181×93 mm: rectangular 200×90 inlet, 8× Ø75 outlets, 4 in front and 2 on each side (Rozdzielacz płaski 8x75/200x90)' },
+        { id: 'recup_anemostat_3', name: 'Anemostat 3×75', shortName: 'Anemostat 3×75', category: 'diffuser', angleDeg: 0, isVertical: true, hasSecondaryDn: false, description: 'Ceiling anemostat Ø125 on a flat PE-FLEX box with 3× Ø75, 60 mm body; hangs under the ceiling (100 mm in total) or lies on the slab for the room below (Skrzynka rozprężna 3x75/125)' },
         { id: 'cross_45', name: 'Double 45° Y', shortName: '2×45° Y', category: 'branch', angleDeg: 45, isVertical: false, hasSecondaryDn: true, description: 'Symmetrical double 45° Y-cross' },
         { id: 'cross_90', name: '90° Cross', shortName: '90° Cross', category: 'branch', angleDeg: 90, isVertical: false, hasSecondaryDn: true, description: '4-way 90° cross fitting' },
         { id: 'p_trap', name: 'P-Trap Siphon', shortName: 'P-Trap', category: 'special', angleDeg: 180, isVertical: true, hasSecondaryDn: false, description: 'U-trap + 90° outlet siphon' },
@@ -764,6 +766,9 @@
             out.deviceModelId = 'ecowater_evolution_400_boost';
         } else if (type === 'recup_silencer_h' || type === 'recup_silencer_v') {
             out.silencerLengthMm = clampNum(fit.silencerLengthMm, 400, 1200, 600);
+        } else if (type === 'recup_anemostat_3' || (type === 'recup_anemostat_2' && ['ceiling', 'floor'].includes(fit.mount))) {
+            out.mount = fit.mount === 'floor' ? 'floor' : 'ceiling';
+            out.dropMm = Math.round(clampNum(fit.dropMm, 40, 1500, out.mount === 'floor' ? 200 : 40));
         } else if (type === 'recup_anemostat_1' || type === 'recup_anemostat_2' || type === 'recup_wall_diffuser') {
             out.branchDn = (Number(fit.branchDn) === 90) ? 90 : 75;
         } else if (type === 'recup_oval_round' || type === 'recup_flat_elbow_90' || type === 'recup_flat_elbow_v') {
@@ -2838,6 +2843,45 @@
                     { pt: [halfB + endStub, 0, 0], dir: [-1, 0, 0], dn: D }
                 );
             }
+        } else if (type === 'recup_anemostat_3' || (type === 'recup_anemostat_2' && (opts.mount === 'ceiling' || opts.mount === 'floor'))) {
+            // PE-FLEX 2x75/125 and 3x75/125: body 250 × 60, 240 deep, collar Ø125 × 40, inlets 88 mm high over 191 or 271 mm.
+            // z = 0 is the ceiling face of the room, the anemostat shows below it. `dropMm`: from there up to the body.
+            // 'ceiling': hung under a slab, inlets level with the top (100 mm in total). 'floor': lying on a slab, inlets
+            // level with the underside (128 mm in total), collar going down through the slab.
+            isVertical = true;
+            const n = type === 'recup_anemostat_3' ? 3 : 2;
+            const onSlab = opts.mount === 'floor';
+            const drop = Math.max(40, Number(opts.dropMm) || (onSlab ? 200 : 40));
+            const z0 = drop, z1 = drop + 60, zIn = onSlab ? drop + 44 : drop + 16;
+            const pitch = n === 3 ? 91.5 : 103, mouth = -170, front = -110;
+            const body = { colorRgb: [0.34, 0.37, 0.41], colorHex: '#4b5563', isEquipDetail: true };
+            branches.push(
+                { pts: [[-30, 0, z0], [-30, 0, z1]], dn: 200, sides: 24, ...body },
+                { pts: [[0, 0, 0], [0, 0, drop]], dn: 125, sides: 20, ...body },
+                { pts: [[0, 0, -12], [0, 0, 0]], dn: 165, sides: 24, colorRgb: [0.95, 0.96, 0.98], colorHex: '#f8fafc', isEquipDetail: true }
+            );
+            boxes.push({
+                x0: front, x1: -30, y0: -125, y1: 125, z0, z1,
+                colorRgb: [0.34, 0.37, 0.41], wireColorRgba: [0.38, 0.80, 0.96, 0.85],
+                fillHex: '#4b5563', strokeHex: '#94a3b8', label: `Anemostat box ${n}×Ø75`, isMainBody: true
+            });
+            boxes.push({
+                x0: -30, x1: 25, y0: -80, y1: 80, z0: z0 + 3, z1: z1 - 3,
+                colorRgb: [0.34, 0.37, 0.41], wireColorRgba: [0.34, 0.37, 0.41, 0],
+                fillHex: '#4b5563', strokeHex: '#4b5563', label: 'Anemostat box', isMainBody: true
+            });
+            // The collar and the anemostat itself, hidden inside the round parts: nothing may pass through them
+            boxes.push({
+                x0: -43, x1: 43, y0: -43, y1: 43, z0: -12, z1: drop,
+                colorRgb: [0.34, 0.37, 0.41], wireColorRgba: [0.34, 0.37, 0.41, 0],
+                fillHex: '#4b5563', strokeHex: '#4b5563', label: 'Anemostat collar', isMainBody: true
+            });
+            for (let i = 0; i < n; i++) {
+                const y = (i - (n - 1) / 2) * pitch;
+                branches.push({ pts: [[front, y, zIn], [mouth, y, zIn]], dn: 75 });
+                ports.push({ id: `in_${i + 1}`, pt: [mouth, y, zIn], dir: [-1, 0, 0], dn: 75 });
+                sockets.push({ pt: [mouth, y, zIn], dir: [1, 0, 0], dn: 75 });
+            }
         } else if (type === 'recup_anemostat_1' || type === 'recup_anemostat_2') {
             isVertical = true;
             const nPorts = (type === 'recup_anemostat_2') ? 2 : 1;
@@ -2885,6 +2929,32 @@
             branches.push({ pts: [pA, pB], dn: brDn });
             ports.push({ id: 'inlet', pt: pB, dir: [0, -1, 0], dn: brDn });
             sockets.push({ pt: pB, dir: [0, 1, 0], dn: brDn });
+        } else if (type === 'recup_manifold_flat') {
+            // Prodmax SK 8x75/200x90: body 349 × 181 × 93, inlet 200×90 at the back, outlets 87 mm apart: 4 in front, 2 on each side
+            const w = 349, d = 181, h = 93, pitch = 87, outLen = 53, inLen = 50;
+            mountDepthHalfMm = Math.round(d / 2);
+            boxes.push({
+                x0: -d / 2, x1: d / 2, y0: -w / 2, y1: w / 2, z0: -h / 2, z1: h / 2 - 3,
+                colorRgb: [0.66, 0.71, 0.76], wireColorRgba: [0.38, 0.78, 0.96, 0.90],
+                fillHex: '#475569', strokeHex: '#94a3b8', label: 'Flat box 8×Ø75', isMainBody: true
+            });
+            boxes.push({
+                x0: -d * 0.42, x1: d * 0.42, y0: -w * 0.46, y1: w * 0.46, z0: h / 2 - 3, z1: h / 2,
+                useSystemColor: true, wireColorRgba: [1, 1, 1, 0.4], label: 'Air Stream Band'
+            });
+            const back = -d / 2 - inLen;
+            branches.push({ pts: [[-d / 2, 0, 0], [back, 0, 0]], dn: 160, profile: 'rect', widthMm: 200, heightMm: 90 });
+            ports.push({ id: 'trunk_in', pt: [back, 0, 0], dir: [-1, 0, 0], dn: 160, profile: 'rect', widthMm: 200, heightMm: 90 });
+            const outlet = (from, dir) => {
+                const to = [from[0] + dir[0] * outLen, from[1] + dir[1] * outLen, 0];
+                branches.push({ pts: [from, to], dn: 75 });
+                ports.push({ id: `out_${ports.length}`, pt: to, dir, dn: 75 });
+                sockets.push({ pt: to, dir: [-dir[0], -dir[1], 0], dn: 75 });
+            };
+            // Numbered around the box: left side, front, right side
+            [-0.5, 0.5].forEach(k => outlet([k * pitch, -s * w / 2, 0], [0, -s, 0]));
+            [-1.5, -0.5, 0.5, 1.5].forEach(k => outlet([d / 2, s * k * pitch, 0], [1, 0, 0]));
+            [0.5, -0.5].forEach(k => outlet([k * pitch, s * w / 2, 0], [0, s, 0]));
         } else if (type === 'recup_slot_diffuser') {
             // One part: PE-FLEX 4-75 straight-through box (500 × 145 × 90) and the two-slot diffuser (530 long) closing it.
             // Air goes along +X; x = 0 is the finished wall or ceiling face, the box sits behind it.
@@ -3944,7 +4014,8 @@
         'hp_tank_bast9030',
         'hp_buffer_ukv100',
         'recup_unit',
-        'recup_manifold'
+        'recup_manifold',
+        'recup_manifold_flat'
     ]);
 
     function trimPolyline3D(pts, trimStartMm, trimEndMm) {

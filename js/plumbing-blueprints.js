@@ -45,7 +45,7 @@
         const spec = PipeStore.getFittingSpec(type);
         const useSideView = !!(spec && (
             spec.isVertical || type === 'cleanout' || type === 'reducer' || type === 'recup_unit'
-        )) && type !== 'recup_anemostat_1' && type !== 'recup_anemostat_2' && type !== 'recup_wall_diffuser' && type !== 'recup_wall_grille';
+        )) && type !== 'recup_anemostat_1' && type !== 'recup_anemostat_2' && type !== 'recup_anemostat_3' && type !== 'recup_wall_diffuser' && type !== 'recup_wall_grille';
         const sampleDn = (type === 'recup_unit' || type === 'recup_manifold' || type === 'recup_silencer_h' || type === 'recup_silencer_v' || type === 'recup_wall_grille') ? 160 : (type === 'hp_nibe_s1157' ? 28 : ((type === 'hp_tank_bast9030' || type === 'hp_buffer_ukv100' || type === 'ws_ecowater_400_boost') ? 25 : 24));
         const secDn = (type === 'reducer' || type === 'recup_wye_y') ? Math.round(sampleDn * 0.65) : sampleDn;
         const sampleOpts = type === 'recup_manifold'
@@ -125,7 +125,7 @@
                 x1: 3, y1: topY.toFixed(1), x2: 61, y2: topY.toFixed(1),
                 stroke: '#facc15', 'stroke-width': 1.4, 'stroke-dasharray': '3,2', opacity: '0.85'
             }));
-        } else if (spec && spec.isVertical && type !== 'recup_unit' && type !== 'recup_anemostat_1' && type !== 'recup_anemostat_2') {
+        } else if (spec && spec.isVertical && type !== 'recup_unit' && type !== 'recup_anemostat_1' && type !== 'recup_anemostat_2' && type !== 'recup_anemostat_3') {
             svg.appendChild(svgEl('line', {
                 x1: 4, y1: 44, x2: 60, y2: 44,
                 stroke: 'rgba(148, 163, 184, 0.25)', 'stroke-width': 1, 'stroke-dasharray': '2,2'

@@ -52,7 +52,8 @@ function joints(label) {
         if (a.ownerId === c.ownerId || dist(a.pt, c.pt) > 6) return;
         n++;
         check(`${label}: joint faces`, dot(a.dir, c.dir) < -0.999, `${a.label} / ${c.label} ${dot(a.dir, c.dir)}`);
-        check(`${label}: joint size`, a.dn === c.dn, `${a.label} Ø${a.dn} / ${c.label} Ø${c.dn}`);
+        const size = (e) => (e.profile === 'round' ? `Ø${e.dn}` : `${e.profile} ${e.widthMm}×${e.heightMm}${Math.abs(e.dir[2]) > 0.9 ? ` turned ${Math.round(e.widthDeg) % 180}°` : ''}`);
+        check(`${label}: joint size`, size(a) === size(c), `${a.label} ${size(a)} / ${c.label} ${size(c)}`);
         check(`${label}: joint stream`, a.system === c.system, `${a.system} / ${c.system}`);
     }));
     return n;
@@ -480,7 +481,196 @@ PARTS.forEach(([type, opts]) => {
     check('a broken path is dropped', bad && !bad.flexPath);
 }
 
-// 14. Refusals
+// 14. Rectangular ducts
+{
+    const start = (way, dn) => {
+        const r = setup();
+        const C = [9000, 5600, 2000];
+        PS.addSegment(r.pipeId, { id: 'R', system: 'recup_supply', p1: C.map((v, k) => v - D[way][k] * 400), p2: C, diameterMm: dn, kind: 'branch' });
+        r.b.setEnd(r.b.endAt(r.pipeId, 'R', 'p2'));
+        return r;
+    };
+    Object.keys(D).forEach(way => [125, 160, 200, 250].forEach(dn => [[200, 100], [300, 150]].forEach(([w, h]) => [0, 90].forEach(yaw => {
+        const { b, state } = start(way, dn);
+        const name = `Ø${dn} to ${w}×${h} ${way} turned ${yaw}°`;
+        check(`${name} adapter`, b.addToFlat(w, h, yaw) === true, toasts.at(-1));
+        check(`${name} end`, state.ductEnd && state.ductEnd.profile === 'rect' && state.ductEnd.widthMm === w && state.ductEnd.heightMm === h && dot(state.ductEnd.dir, D[way]) > 0.999);
+        check(`${name} straight`, b.addStraight(600) === true && state.ductEnd.profile === 'rect');
+        const ways = Object.keys(D).filter(k => DB.bend(state.ductEnd, D[k], 90));
+        const upright = way === 'up' || way === 'down';
+        check(`${name} bends`, ways.length === (upright ? 2 : 4), ways.join());
+        if (upright) check(`${name} bends across the wide side`, ways.every(k => (yaw === 0) === (Math.abs(D[k][0]) > 0.5)), ways.join());
+        check(`${name} bend`, b.addBend(D[ways[0]], 90, ways[0]) === true);
+        b.addStraight(500);
+        check(`${name} back to round`, b.addToRound(160) === true && state.ductEnd.profile === 'round' && state.ductEnd.dn === 160, toasts.at(-1));
+        b.addStraight(300);
+        check(`${name} round parts fit again`, b.addPart('recup_damper', {}, 'damper') === true);
+        check(`${name} no false warning`, state.ductWarning === '', state.ductWarning);
+        check(`${name} joints`, joints(name) === 7, String(joints(name)));
+        PS.saveAll(JSON.parse(JSON.stringify(PS.getAll())));
+        check(`${name} joints after reload`, joints(name) === 7);
+    }))));
+    // Turning the device turns upright flat ducts too
+    const { b, state, pipeId } = setup();
+    b.setEnd(b.endAt(pipeId, 'HRV', 'SUP'));
+    b.addToFlat(200, 100, 90);
+    b.addStraight(400);
+    b.addBend(D.north, 90, 'north');
+    PS.saveAll(DB.moveWithDucts(PS.getAll(), pipeId, 'HRV', { dyaw: 90 }));
+    check('turned flat ducts stay joined', joints('turned flat') === 3, String(joints('turned flat')));
+    // A 100 mm high duct passes 100 mm above a pipe, a 150 mm offset to the side still hits
+    [[2000 + 50 + 25 + 15, false], [2000 + 50 + 10, true]].forEach(([z, hit]) => {
+        const r = start('west', 160);
+        PS.addSegment(r.pipeId, { id: 'P', system: 'recup_extract', p1: [9600, 5670, z], p2: [9600, 5400, z], diameterMm: 50, kind: 'branch' });
+        const dn = PS.getAll().flatMap(p => p.segments).find(g => g.id === 'P').diameterMm;
+        PS.updateSegment(r.pipeId, 'P', { p1: [9600, 5670, z + (dn - 50) / 2], p2: [9600, 5400, z + (dn - 50) / 2] });
+        r.b.addToFlat(200, 100, 0);
+        r.b.addStraight(800);
+        check(`flat duct under a pipe at ${z}: ${hit ? 'hit' : 'clear'}`, /overlaps/.test(r.state.ductWarning) === hit, r.state.ductWarning);
+    });
+    const bad = start('west', 160);
+    check('odd sizes are refused', bad.b.addToFlat('abc', 100) === false && bad.b.addToFlat(900, 100) === false);
+    bad.b.addToFlat(200, 100);
+    check('round parts are refused on a flat end', bad.b.addPart('recup_damper', {}, 'damper') === false);
+}
+
+// 15. Flat box 8×75 with a 200×90 inlet
+{
+    const flatBox = () => PS.getAll().flatMap(p => p.fittings).find(f => f.type === 'recup_manifold_flat');
+    const start = (way, dn) => {
+        const r = setup();
+        const C = [9000, 5600, 2000];
+        PS.addSegment(r.pipeId, { id: 'R', system: 'recup_supply', p1: C.map((v, k) => v - D[way][k] * 400), p2: C, diameterMm: dn, kind: 'branch' });
+        r.b.setEnd(r.b.endAt(r.pipeId, 'R', 'p2'));
+        return r;
+    };
+    Object.keys(D).forEach(way => [125, 160, 200, 250].forEach(dn => {
+        const a = start(way, dn);
+        const name = `flat box on Ø${dn} ${way}`;
+        check(`${name} with adapter`, a.b.addFlatBox() === true, toasts.at(-1));
+        check(`${name} joints`, joints(name) === 2, String(joints(name)));
+        check(`${name} is clear`, a.state.ductWarning === '', a.state.ductWarning);
+        const outs = PS.computeFittingWorldGeom(flatBox()).ports.filter(p => /^out_/.test(p.id));
+        const ahead = outs.filter(p => dot(p.dir, D[way]) > 0.99).length, side = outs.filter(p => Math.abs(dot(p.dir, D[way])) < 0.01).length;
+        check(`${name}: four outlets ahead, four to the sides`, outs.length === 8 && ahead === 4 && side === 4);
+        const body = PS.computeFittingWorldGeom(flatBox()).boxes;
+        check(`${name} is 349 × 181 × 93`, near(body[0].localBox.z1 - body[0].localBox.z0 + (way === 'up' || way === 'down' ? 0 : 3), way === 'up' || way === 'down' ? 181 : 93));
+        // On a 200×100 duct the run is changed to 200×90, in one undo step
+        const b = start(way, dn);
+        b.b.addToFlat(200, 100, 0);
+        b.b.addStraight(500);
+        const before = JSON.stringify(PS.getAll());
+        check(`${name} after 200×100 duct`, b.b.addFlatBox() === true, toasts.at(-1));
+        check(`${name} after duct: joints`, joints(name) === 3, String(joints(name)));
+        check(`${name}: duct is 200×90 now`, PS.getAll().flatMap(p => p.segments).filter(g => g.profile === 'rect').every(g => g.widthMm === 200 && g.heightMm === 90));
+        PS.undo();
+        check(`${name}: one undo`, JSON.stringify(PS.getAll()) === before);
+    }));
+    // A bend upwards depends on the duct height, so that run cannot simply be resized
+    const c = start('west', 160);
+    c.b.addToFlat(200, 100, 0);
+    c.b.addBend(D.up, 90, 'up');
+    c.b.addStraight(300);
+    const text = JSON.stringify(PS.getAll());
+    check('resizing that would open a joint is refused', c.b.addFlatBox() === false && JSON.stringify(PS.getAll()) === text);
+
+    // Flexible ducts from all three sides
+    const slice = ctx.WallService.getFloorPlanSlice('first', 1200);
+    const houseWalls = slice.exteriorWalls.concat(slice.internalWalls), slab = ctx.WallService.getFloor3DById('FLOOR_UPPER_INSULATION').footprint2D;
+    const nop = () => {};
+    const lay = (pos, yawDeg, slots, ids) => {
+        PS.saveAll(house.concat([{
+            id: 'RUN', name: 'Supply', system: 'recuperation', roomId: '1.03', floor: 'first', segments: [],
+            fittings: [{ id: 'BOX', type: 'recup_manifold_flat', system: 'recup_supply', diameterMm: 160, yawDeg, pos }].concat(slots.map(([id, x, y, z, yaw]) => ({ id, type: 'recup_slot_diffuser', system: 'recup_supply', diameterMm: 75, yawDeg: yaw, pos: [x, y, z] })))
+        }]));
+        const state = { activeTrade: 'recuperation', activeSystem: 'recup_supply', ductEnd: null };
+        const b = DB.createPanel({
+            state, createEl: el, showToast: t => toasts.push(t), nextUid: p => `${p}_${++uid}`, selectFitting: nop, selectSegment: nop, setActiveSystem: nop, setToolMode: nop,
+            getWallsForZ: () => houseWalls, getSlabForZ: () => slab, render2DPlan: nop, render3D: nop
+        });
+        return { ok: b.connectDiffusers('BOX', ids || slots.map(v => v[0])), state };
+    };
+    const two = [['SD1', 6314, 7460, 5850, 180], ['SD2', 6314, 9980, 5850, 180]];
+    [['hall, facing the diffusers', [12500, 7700, 3207], 180], ['bedroom', [9300, 8600, 3207], 180], ['bathroom, facing the door', [13725, 5850, 3207], 90]].forEach(([where, pos, yaw]) => {
+        const r = lay(pos, yaw, two), ducts = PS.getAll().flatMap(p => p.segments).filter(g => g.flexPath);
+        check(`flat box in the ${where}: eight ducts`, r.ok && ducts.length === 8, toasts.at(-1));
+        check(`flat box in the ${where}: joints`, joints(where) === 16, String(joints(where)));
+        check(`flat box in the ${where}: no overlap, bends from 150 mm`, r.state.ductWarning === '', r.state.ductWarning);
+    });
+    const four = lay([9300, 8600, 3207], 180, two, ['SD1']), used = PS.getAll().flatMap(p => p.segments).filter(g => g.flexPath).map(g => g.label.slice(-1)).sort().join('');
+    check('one diffuser uses the front outlets', four.ok && used === '3456', used);
+}
+
+// 16. Anemostats 2×75 and 3×75 (PE-FLEX 2x75/125, 3x75/125) and their connection to a splitter
+{
+    const part = (n, mount, pos, yawDeg = 0, dropMm) => ({ id: `A${n}_${++uid}`, type: `recup_anemostat_${n}`, system: 'recup_supply', diameterMm: 75, mount, dropMm, yawDeg, pos });
+    const geom = (f) => PS.computeFittingWorldGeom(f);
+    [2, 3].forEach(n => {
+        PS.saveAll([{ id: 'RUN', name: 'x', system: 'recuperation', roomId: '1.03', floor: 'first', segments: [], fittings: [part(n, 'ceiling', [9000, 9000, 6200]), part(n, 'floor', [9000, 7000, 2960])] }]);
+        const [c, f] = PS.getAll()[0].fittings;
+        check(`${n}×75 keeps its mounting`, c.mount === 'ceiling' && c.dropMm === 40 && f.mount === 'floor' && f.dropMm === 200);
+        const gc = geom(c), gf = geom(f), ins = gc.ports;
+        check(`${n}×75 has ${n} inlets Ø75`, ins.length === n && ins.every(p => p.dn === 75));
+        // 88 mm high inlets: 191 or 271 mm over all, level with the top (ceiling) or the underside (floor) of the 60 mm body
+        check(`${n}×75 inlets span ${n === 2 ? 191 : 271} mm`, near(Math.max(...ins.map(p => p.pt[1])) - Math.min(...ins.map(p => p.pt[1])) + 88, n === 2 ? 191 : 271, 0.5));
+        const box = (g) => g.boxes.find(b => b.isMainBody);
+        check(`${n}×75 under the ceiling: 100 mm in total`, box(gc).zMax === 6300 && box(gc).zMin === 6240 && near(ins[0].pt[2] + 44, 6300));
+        check(`${n}×75 on the slab: 128 mm in total`, box(gf).zMin === 3160 && box(gf).zMax === 3220 && near(gf.ports[0].pt[2] - 44, 3160) && near(gf.ports[0].pt[2] + 44 - (3160 - 40), 128));
+        const depth = gc.branches.flatMap(b => b.pts.map(p => p[0] + (b.dn === 200 ? 100 : 0)));
+        check(`${n}×75 is 240 mm deep`, near(Math.max(...depth) - Math.min(...ins.map(p => p.pt[0])), 240, 0.5), `${Math.max(...depth)} ${ins[0].pt[0]}`);
+    });
+    // The earlier, taller 2× version in saved plans keeps its shape and joints
+    PS.saveAll([{ id: 'RUN', name: 'x', system: 'recuperation', roomId: '1.03', floor: 'first', segments: [], fittings: [{ id: 'OLD', type: 'recup_anemostat_2', system: 'recup_supply', diameterMm: 75, branchDn: 75, yawDeg: 0, pos: [9000, 9000, 6050] }] }]);
+    check('saved older anemostats are unchanged', geom(PS.getAll()[0].fittings[0]).ports[0].pt[2] === 6165);
+
+    // On a duct end
+    [2, 3].forEach(n => ['ceiling', 'floor'].forEach(mount => {
+        const r = setup();
+        PS.addSegment(r.pipeId, { id: 'R', system: 'recup_supply', p1: [9500, 5600, 2916], p2: [9000, 5600, 2916], diameterMm: 75, kind: 'branch' });
+        r.b.setEnd(r.b.endAt(r.pipeId, 'R', 'p2'));
+        check(`${n}×75 ${mount} on a duct`, r.b.addPart(`recup_anemostat_${n}`, { mount }, 'anemostat') === true && joints('anemostat') === 1, toasts.at(-1));
+    }));
+
+    const nop = () => {};
+    const W = (fl) => { const q = ctx.WallService.getFloorPlanSlice(fl, 1200); return q.exteriorWalls.concat(q.internalWalls); };
+    const upSlab = ctx.WallService.getFloor3DById('FLOOR_UPPER_INSULATION').footprint2D;
+    const lay = (fl, box, parts) => {
+        PS.saveAll(house.concat([{ id: 'RUN', name: 'Supply', system: 'recuperation', roomId: '1.03', floor: fl, segments: [], fittings: [box].concat(parts) }]));
+        PS.clearHistory();
+        const state = { activeTrade: 'recuperation', activeSystem: 'recup_supply', ductEnd: null };
+        const b = DB.createPanel({
+            state, createEl: el, showToast: t => toasts.push(t), nextUid: p => `${p}_${++uid}`, selectFitting: nop, selectSegment: nop, setActiveSystem: nop, setToolMode: nop,
+            getWallsForZ: () => W(fl), getSlabForZ: () => (fl === 'first' ? upSlab : null), render2DPlan: nop, render3D: nop
+        });
+        const t0 = Date.now();
+        return { ok: b.connectDiffusers(box.id, parts.map(p => p.id)), state, ms: Date.now() - t0 };
+    };
+    const flat = (pos, yawDeg) => ({ id: 'BOX', type: 'recup_manifold_flat', system: 'recup_supply', diameterMm: 160, yawDeg, pos });
+    const row = (pos, yawDeg) => ({ id: 'BOX', type: 'recup_manifold', system: 'recup_supply', diameterMm: 250, branchCount: 8, branchDn: 75, inletStyle: 'top', boxRows: 1, flip: true, yawDeg, pos });
+    const up = (n, x, y) => part(n, 'floor', [x, y, 2960]), down = (n, x, y) => part(n, 'ceiling', [x, y, 2860]);
+    const scenes = {
+        'four 2×75 around a flat box upstairs': ['first', flat([8500, 8600, 3207], 180), () => [up(2, 7300, 7600), up(2, 7300, 10300), up(2, 9600, 10400), up(2, 9800, 7700)]],
+        'two 2×75 upstairs': ['first', flat([8500, 8600, 3207], 180), () => [up(2, 7200, 8000), up(2, 7200, 9800)]],
+        'two 3×75 upstairs': ['first', flat([8500, 8600, 3207], 180), () => [up(3, 7200, 7800), up(3, 7300, 10200)]],
+        '3×75, 3×75 and 2×75 upstairs': ['first', flat([8900, 8600, 3207], 180), () => [up(3, 7300, 7500), up(3, 7300, 9300), up(2, 8700, 10600)]],
+        'through doors from the bathroom': ['first', row([13828, 5850, 3200], 90), () => [up(2, 9000, 8600), up(3, 7600, 9800)]],
+        'under the ground-floor ceiling': ['ground', flat([8700, 7600, 2860], 180), () => [down(2, 7300, 6300), down(2, 7300, 9500), down(3, 9500, 9700)]]
+    };
+    Object.keys(scenes).forEach(name => {
+        const [fl, box, make] = scenes[name], parts = make(), n = parts.reduce((t, p) => t + Number(p.type.slice(-1)), 0);
+        const r = lay(fl, box, parts), ducts = PS.getAll().flatMap(p => p.segments).filter(g => g.flexPath);
+        check(`${name}: ${n} ducts`, r.ok && ducts.length === n, toasts.at(-1));
+        check(`${name}: joints`, joints(name) === n * 2, `${joints(name)} of ${n * 2}`);
+        check(`${name}: no overlap, no tight bend`, r.state.ductWarning === '', r.state.ductWarning);
+        check(`${name}: anemostats stay where they were put`, parts.every(p => PS.getById('RUN').fittings.find(f => f.id === p.id).pos.join() === p.pos.join()));
+        check(`${name}: quick enough`, r.ms < 4000, `${r.ms} ms`);
+        console.log(`${name}: ${r.ms} ms, ${toasts.at(-1)}`);
+        PS.undo();
+        check(`${name}: one undo`, !PS.getAll().some(p => p.segments.some(g => g.flexPath)));
+    });
+}
+
+// 17. Refusals
 {
     const { b, pipeId } = setup();
     b.setEnd(b.endAt(pipeId, 'HRV', 'SUP'));
